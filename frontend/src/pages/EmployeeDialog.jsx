@@ -6,7 +6,7 @@ import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { get, patch, post } from '../api/client.js';
-import { EMPLOYMENT_TYPES, GENDER_OPTIONS, MIN_PASSWORD, buildCreate, buildPatch, changeDepartment, emptyForm, employeeSaveError, formFromEmployee, needsCurrentSalary, positionOptions, salaryPlan, savedMessage, validateForm } from './employeeForm.js';
+import { EMPLOYMENT_TYPES, GENDER_OPTIONS, MIN_PASSWORD, MAX_PROBATION_DAYS, probationRequired, buildCreate, buildPatch, changeDepartment, emptyForm, employeeSaveError, formFromEmployee, needsCurrentSalary, positionOptions, salaryPlan, savedMessage, validateForm } from './employeeForm.js';
 import { MARITAL_STATUS_OPTIONS } from './employeePersonalData.js';
 import { JobGradePicker } from './PositionGrades.jsx';
 import PositionSalaryPreview from './PositionSalaryPreview.jsx';
@@ -171,6 +171,8 @@ export default function EmployeeDialog({ employee, departments, shifts, onClose,
         )}
         <Field label="Start date" type="date" {...bind('startDate')} />
         <Field as="select" label="Employment type" options={EMPLOYMENT_TYPES} {...bind('employmentType')} />
+        {form.employmentType === 'intern' && <Field label="Probation period (days)" type="number" min={1} max={MAX_PROBATION_DAYS} step={1}
+          required={probationRequired(employee)} placeholder="e.g. 90" {...bind('probationDays')} />}
         <Field as="select" label="Shift" options={shifts.map((s) => ({ value: s.id, label: `${s.name} (${s.startTime}–${s.endTime})` }))} {...bind('shiftId')} />
         <PositionSalaryPreview plan={plan} profile={profile} busy={busy} gradeName={String(grade?.id) === form.jobGradeId ? grade.name : undefined}
           onApplyChange={(apply) => setForm((f) => ({ ...f, applyPositionSalary: apply }))}

@@ -263,3 +263,27 @@ test('extended field validation matches server formats and lengths', () => {
   const errors = validateForm({...filled,emergencyContactPhone:'abc',maritalStatus:'other',childrenNames:['x'.repeat(121)],tinNumber:'x'.repeat(51)}, 'create');
   assert.deepEqual(Object.keys(errors).sort(),['childrenNames','emergencyContactPhone','maritalStatus','tinNumber']);
 });
+
+test('probation is required only for new or newly reassigned interns and is stored as days', () => {
+  const intern = {...filled, employmentType:'intern', probationDays:'90'};
+  assert.deepEqual(validateForm(intern,'create'),{});
+  assert.equal(buildCreate(intern).probationDays,90);
+  for (const probationDays of ['','0','-1','3.5','abc','2147483648']) {
+    assert.ok(validateForm({...intern,probationDays},'create').probationDays);
+  }
+  assert.equal('probationDays' in buildCreate({...intern,employmentType:'full_time'}),false);
+  assert.deepEqual(buildPatch({...formFromEmployee(employee),employmentType:'intern',probationDays:'60'},employee),{employmentType:'intern',probationDays:60});
+  assert.ok(validateForm({...formFromEmployee(employee),employmentType:'intern'},'edit',employee).probationDays);
+});
+test('intern probation edits preserve the duration and clear it when changing employment type', () => {
+  const intern={...employee,employmentType:'intern',probationDays:90};
+  const form=formFromEmployee(intern);
+  assert.equal(form.probationDays,'90');
+  assert.deepEqual(buildPatch(form,intern),{});
+  assert.deepEqual(buildPatch({...form,probationDays:'30'},intern),{probationDays:30});
+  assert.deepEqual(buildPatch({...form,employmentType:'contract'},intern),{employmentType:'contract',probationDays:null});
+  assert.ok(validateForm({...form,probationDays:''},'edit',intern).probationDays);
+  const legacy={...intern,probationDays:null};
+  assert.deepEqual(validateForm(formFromEmployee(legacy),'edit',legacy),{});
+  assert.deepEqual(buildPatch({...formFromEmployee(legacy),fullName:'New name'},legacy),{fullName:'New name'});
+});

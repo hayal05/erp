@@ -401,6 +401,10 @@ Migration `018_required_employee_personal_details.sql` backfills the two user-su
 
 HR changes retain independent approval; General Admin changes remain immediate. Employees can view these facts in their profile but cannot modify them through self-service. New internal-vacancy applications include the saved facts in the immutable profile snapshot; previously submitted applications keep their original snapshot.
 
+#### Intern probation period
+
+Migration `032_intern_probation_days.sql` adds the **Probation period (days)** field. It appears only for the Intern employment type in employee registration and editing; new interns and employees changing to Intern require a positive whole number of days. Existing interns with no recorded duration can be edited without inventing one. A recorded period cannot be cleared while the employee is an intern; switching to another employment type clears it. The value is available in individual employee and self-service profiles and in the employee profile report. This records a duration only; it does not automatically change employment status.
+
 #### Extended personal data
 
 Migration `031_extended_employee_personal_data.sql` adds optional family information (marital status, spouse and a repeatable list of children's full names), emergency contact name/relationship/phone/address, residential address (region, city, sub-city/zone, woreda, kebele, house number and additional details), pension registration number and TIN. Existing records retain their values and start with the new fields empty. Registration and the Edit employee dialog include the new sections; the employee's own profile displays the HR-managed values read-only.

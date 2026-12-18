@@ -147,3 +147,9 @@ test('extended details accept optional text and an ordered list without a fixed 
   assert.equal('childrenNames' in parse(employeeCreate,goodEmployee).value,false);
   for(const childrenNames of [42,'Child',[{}],[''],['x'.repeat(121)]])assert.ok(parse(employeeUpdate,{childrenNames}).errors.childrenNames);
 });
+
+test('probation days must be a positive whole number when supplied', () => {
+  assert.equal(parse(employeeCreate,{...goodEmployee,employmentType:'intern',probationDays:90}).value.probationDays,90);
+  assert.deepEqual(parse(employeeUpdate,{probationDays:null}).value,{probationDays:null});
+  for(const probationDays of [0,-1,2.5,'90',2147483648])assert.ok(parse(employeeUpdate,{probationDays}).errors.probationDays);
+});

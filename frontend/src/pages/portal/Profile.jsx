@@ -11,7 +11,7 @@ import {initials} from '../../components/hrNav.js';
 import { get, put } from '../../api/client.js';
 import { useToast } from '../../components/Toast.jsx';
 import { formatWorkDate } from '../attendanceForm.js';
-import { tenure, employmentLabel } from './profileView.js';
+import { tenure, employmentLabel, probationLabel } from './profileView.js';
 const SIZE = 10;
 export default function Profile() {
   const pageRefresh = usePageRefresh();
@@ -48,7 +48,7 @@ export default function Profile() {
 
 export function ProfileDetails({profile,history,page,onPage,onRetry,summary,editing,busy,saveError,onSummaryChange,onSave,onEdit,onCancel}){
   const contact=[['Gender',profile.gender==='male'?'Male':profile.gender==='female'?'Female':null],['Date of birth',profile.dateOfBirth?formatWorkDate(profile.dateOfBirth):null],['Field of study',profile.fieldOfStudy],['Username',profile.username],['Email',profile.email],['Phone',profile.phone]];
-  const employment=[['Joined',formatWorkDate(profile.startDate)],['Time employed',tenure(profile.startDate,profile.today)],['Employment type',employmentLabel(profile.employmentType)],['Shift',profile.shift]];
+  const employment=[['Joined',formatWorkDate(profile.startDate)],['Time employed',tenure(profile.startDate,profile.today)],['Employment type',employmentLabel(profile.employmentType)],...(profile.employmentType==='intern'?[['Probation period',probationLabel(profile.probationDays)]]:[]),['Shift',profile.shift]];
   const facts=items=><dl className="profile-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value || 'Not provided'}</dd></div>)}</dl>;
   return <section className="stack portal-profile-page">
     <div className="row between"><h1>My profile</h1><Link className="btn sm" to="/portal/appraisals">My appraisals</Link></div>
