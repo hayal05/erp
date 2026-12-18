@@ -1,3 +1,4 @@
+import EmployeePersonalData from '../EmployeePersonalData.jsx';
 import {usePageRefresh} from '../../api/pageRefresh.jsx';
 import Skeleton from '../../components/Skeleton.jsx';
 import { Link } from 'react-router-dom';
@@ -64,6 +65,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
       <section className="card stack employee-profile-section"><h2><ContactRound size={18} aria-hidden="true"/>Personal details &amp; contact</h2>{facts(contact)}</section>
       <section className="card stack employee-profile-section"><h2><Briefcase size={18} aria-hidden="true"/>Employment</h2>{facts(employment)}</section>
     </div>
+    <EmployeePersonalData profile={profile}/>
     <section className="card stack employee-profile-section"><div className="row between"><h2>Experience</h2>{!editing&&<Button size="sm" onClick={onEdit}><Pencil size={14} aria-hidden="true"/>{profile.experienceSummary?'Edit':'Add'}</Button>}</div>
       {editing?<form className="stack" onSubmit={onSave}>
         <Field as="textarea" label="Experience summary" value={summary} maxLength={5000} rows={4} placeholder="Previous employers, roles and dates" disabled={busy} onChange={e=>onSummaryChange(e.target.value)}/>

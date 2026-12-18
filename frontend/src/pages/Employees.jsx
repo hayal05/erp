@@ -110,7 +110,7 @@ export default function Employees() {
       <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} />
 
       {dialog && (
-        <EmployeeDialog key={dialog.employee?.id ?? 'new'} employee={dialog.employee} departments={(lookups.writeDepartments??lookups.departments).filter(d=>dialog.employee||!lookups.createDepartmentIds||lookups.createDepartmentIds.includes(d.id))} shifts={lookups.shifts}
+        <EmployeeDetailsDialog key={dialog.employee?.id ?? 'new'} employee={dialog.employee} departments={(lookups.writeDepartments??lookups.departments).filter(d=>dialog.employee||!lookups.createDepartmentIds||lookups.createDepartmentIds.includes(d.id))} shifts={lookups.shifts}
           onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh(); }} />
       )}
 
@@ -135,4 +135,26 @@ export default function Employees() {
 export function EmployeeProfileLink({employee}){
  const {pathname}=useLocation();
  return <Link className="btn sm" to={workspacePath(`/hr/employees/${employee.id}/profile`,pathname)} aria-label={`Profile for ${employee.fullName}`}>Profile</Link>;
+}
+
+// Private personal data is excluded from the directory response. Load the current
+// detail record before mounting an edit form; never interpret a failed request as blank data.
+function EmployeeDetailsDialog({employee,...props}) {
+  const [detail,setDetail] = useState(null), [error,setError] = useState(''), [retry,setRetry] = useState(0);
+  useEffect(() => {
+    if (!employee) return undefined;
+    const ctrl = new AbortController();
+    setError('');
+    get(`/employees/${employee.id}`, {}, {signal:ctrl.signal}).then(value => {
+      if (ctrl.signal.aborted) return;
+      if (!Object.hasOwn(value, 'childrenNames')) {setError('You no longer have access to edit this employee.');return;}
+      setDetail(value);
+    }).catch(e => {if (!ctrl.signal.aborted) setError(e.message);});
+    return () => ctrl.abort();
+  }, [employee?.id,retry]);
+  if (!employee || detail) return <EmployeeDialog {...props} employee={detail} />;
+  return <Modal open title="Edit employee" onClose={props.onClose} footer={<Button onClick={props.onClose}>Close</Button>}>
+    {error ? <div className="stack"><p role="alert" className="form-error">{error}</p><Button onClick={() => setRetry(n=>n+1)}>Retry</Button></div>
+      : <p role="status">Loading employee details…</p>}
+  </Modal>;
 }

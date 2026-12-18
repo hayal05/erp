@@ -135,3 +135,15 @@ test('holiday schemas (3.7): real dates only, a name is required, update fields 
   const clash = translateDbError({ code: '23505', constraint: 'holidays_date_key' });
   assert.deepEqual([clash.status, Object.keys(clash.details.fields)], [409, ['date']]);
 });
+
+test('extended details accept optional text and an ordered list without a fixed child count', () => {
+  const values = { maritalStatus:'married', spouseName:'  Spouse ', childrenNames:[' Child 1 ', 'Child 2', 'Child 2'], emergencyContactPhone:'+251 911 000 000', tinNumber:'000001', pensionNumber:'0012' };
+  const result = parse(employeeCreate,{...goodEmployee,...values});
+  assert.equal(result.errors,null);
+  assert.equal(result.value.spouseName,'Spouse');
+  assert.deepEqual(result.value.childrenNames,['Child 1','Child 2','Child 2']);
+  assert.equal(result.value.tinNumber,'000001');
+  assert.deepEqual(parse(employeeUpdate,{childrenNames:[],pensionNumber:null}).value,{childrenNames:[],pensionNumber:null});
+  assert.equal('childrenNames' in parse(employeeCreate,goodEmployee).value,false);
+  for(const childrenNames of [42,'Child',[{}],[''],['x'.repeat(121)]])assert.ok(parse(employeeUpdate,{childrenNames}).errors.childrenNames);
+});

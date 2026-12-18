@@ -1,3 +1,4 @@
+import EmployeePersonalData from './EmployeePersonalData.jsx';
 import EmployeeAttachments from './EmployeeAttachments.jsx';
 import {useState} from 'react';
 import {Link,useLocation,useParams} from 'react-router-dom';
@@ -40,6 +41,7 @@ export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
    <section className="card stack employee-profile-section"><h2>Contact &amp; account</h2><Facts items={[
     ['Username',p.username],['Email',p.email],['Phone',p.phone]]}/></section>
   </div>
+  <EmployeePersonalData profile={p}/>
   <div className="admin-profile-records">
    <section className="card stack employee-profile-section"><h2>Experience</h2><p className="profile-summary">{p.experienceSummary||'No experience added.'}</p></section>
    <section className="card stack employee-profile-section" aria-busy={loading||undefined}><h2>Position history</h2>

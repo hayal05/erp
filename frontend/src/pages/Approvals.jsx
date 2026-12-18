@@ -27,6 +27,12 @@ export default function Approvals(){
   get('/change-requests',{view,page},{signal:ctrl.signal}).then(r=>{if(!ctrl.signal.aborted)setData(r);}).catch(e=>{if(!ctrl.signal.aborted){setData(null);setError(e.message);}}).finally(()=>{if(!ctrl.signal.aborted)setLoading(false);});
   return ()=>ctrl.abort();
  },[view,page,version,pageRefresh]);
+ // The list stays redacted. Only load the protected proposal when its detail is opened.
+ const openDetail=async row=>{
+  setBusy(true);setReason('');setError('');
+  try{setSelected(await get(`/change-requests/${row.id}`));}
+  catch(e){setError(e.message);}finally{setBusy(false);}
+ };
  const decide=async action=>{
   if(busy)return;
   setBusy(true);setError('');setNotice('');
@@ -40,7 +46,7 @@ export default function Approvals(){
   {key:'requester_name',header:'Requested by',render:r=><>{r.requester_name}{Number(r.requester_id)===user.id?' (you)':''}</>},
   {key:'requested_at',header:'Requested on',render:r=>when(r.requested_at)},
   {key:'status',header:'Status',render:r=><Badge tone={statusTone(r.status)}>{r.status}</Badge>},
-  {key:'review',header:'Review',render:r=><Button size="sm" disabled={busy||loading} onClick={()=>{setSelected(r);setReason('');setError('');}}>Details</Button>},
+  {key:'review',header:'Review',render:r=><Button size="sm" disabled={busy||loading} onClick={()=>openDetail(r)}>Details</Button>},
  ];
  return <section className="stack approvals-page">
   <div className="row between approval-heading"><h1>Approvals</h1><Field as="select" hideLabel label="Request view" value={view} onChange={e=>{setView(e.target.value);setPage(1);}} disabled={busy} options={[{value:'pending',label:'Pending'},{value:'mine',label:'My requests'},{value:'all',label:'All requests'}]}/></div>

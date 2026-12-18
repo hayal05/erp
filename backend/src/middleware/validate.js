@@ -64,6 +64,17 @@ const checkers = {
     if (new Set(v).size !== v.length) return { error: 'Must not contain duplicates' };
     return { value: [...v].sort((a, b) => a - b) };
   },
+  // Ordered names; preserve duplicates (two people can have the same name).
+  stringList(v, r) {
+    if (!Array.isArray(v)) return { error: 'Must be a list of names' };
+    const names = [];
+    for (const item of v) {
+      const out = checkers.string(item, { min: 1, max: r.max ?? 120 });
+      if (out.error) return { error: 'Each name must be non-empty text of at most ' + (r.max ?? 120) + ' characters' };
+      names.push(out.value);
+    }
+    return { value: names };
+  },
   enum(v, r) {
     return r.values.includes(v) ? { value: v } : { error: `Must be one of: ${r.values.join(', ')}` };
   },

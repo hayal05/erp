@@ -557,6 +557,9 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .employee-form, .employee-form-group, .salary-profile-flags { min-width: 0; margin: 0; padding: 0; border: 0; }
 .employee-form-group + .employee-form-group { padding-top: var(--space-sm); border-top: 1px solid var(--border); }
 .employee-form-group legend, .salary-profile-flags legend { padding: 0; margin-bottom: var(--space-sm); font-size: .85rem; font-weight: 700; color: var(--muted); }
+.employee-child-row { align-items: end; }
+.employee-child-row .field { flex: 1 1 180px; }
+.employee-personal-data .profile-facts dd ul { margin: 0; padding-inline-start: 1.2em; }
 .employee-form .salary-pkg { padding: 8px 10px; gap: 4px; }
 .employee-form .salary-pkg dl { gap: 2px 10px; font-size: .85rem; }
 .employee-form .salary-compare { gap: var(--space-sm); }

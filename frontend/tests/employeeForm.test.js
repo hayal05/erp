@@ -233,3 +233,33 @@ test('job grade selection uses grade amounts and preserves the optional salary r
   assert.deepEqual(buildPatch(form, original), { positionId: 9, jobGradeId: 2, applyPositionSalary: false });
   assert.deepEqual(buildPatch(formFromEmployee(original), original), {});
 });
+
+test('extended personal fields are optional and trimmed; identifiers stay as strings', () => {
+  const form = { ...filled, maritalStatus:'married',spouseName:'  Example Spouse ',childrenNames:[' First ', ' ', ' Second '],
+    emergencyContactName:' Contact ',emergencyContactRelationship:'Sibling',emergencyContactPhone:'+251 911 000 000',
+    emergencyContactAddress:' Contact address ',addressRegion:'Addis Ababa',addressCity:'Addis Ababa',addressSubCity:'Bole',
+    addressWoreda:'03',addressKebele:'01',addressHouseNumber:'001',addressDetails:' Residential address ',pensionNumber:'000123',tinNumber:'0012345678' };
+  assert.deepEqual(validateForm(form, 'create'), {});
+  const body = buildCreate(form);
+  assert.equal(body.spouseName,'Example Spouse');
+  assert.deepEqual(body.childrenNames,['First','Second']);
+  assert.equal(body.emergencyContactAddress,'Contact address');
+  assert.equal(body.addressDetails,'Residential address');
+  assert.equal(body.pensionNumber,'000123');
+  assert.equal(body.tinNumber,'0012345678');
+  assert.equal(body.addressWoreda,'03');
+  assert.equal('childrenNames' in buildCreate(filled), false);
+});
+test('editing existing family data preserves unchanged values and supports removing all children', () => {
+  const original = {...employee,maritalStatus:'married',spouseName:'Spouse',childrenNames:['First','Second'],tinNumber:'0012345678',addressCity:'Addis Ababa'};
+  const form = formFromEmployee(original);
+  assert.deepEqual(buildPatch(form, original), {});
+  assert.deepEqual(buildPatch({...form,spouseName:'',childrenNames:['Second'],addressCity:'',tinNumber:'00001'}, original),
+    {spouseName:null,childrenNames:['Second'],addressCity:null,tinNumber:'00001'});
+  assert.deepEqual(buildPatch({...form,childrenNames:[]}, original), {childrenNames:[]});
+  assert.deepEqual(original.childrenNames,['First','Second']);
+});
+test('extended field validation matches server formats and lengths', () => {
+  const errors = validateForm({...filled,emergencyContactPhone:'abc',maritalStatus:'other',childrenNames:['x'.repeat(121)],tinNumber:'x'.repeat(51)}, 'create');
+  assert.deepEqual(Object.keys(errors).sort(),['childrenNames','emergencyContactPhone','maritalStatus','tinNumber']);
+});
