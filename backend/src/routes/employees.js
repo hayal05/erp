@@ -36,7 +36,7 @@ const FROM = `FROM employees e
 const COLUMNS = `e.id, e.employee_code, e.user_id, u.full_name, u.username, u.email, e.phone, e.department_id,
   d.name AS department_name, e.position_id, p.name AS position_name, e.job_grade_id, g.name AS job_grade_name, e.job_title, to_char(e.start_date, 'YYYY-MM-DD') AS start_date,
   e.gender, to_char(e.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, e.field_of_study,
-  e.employment_type, e.probation_days, e.status, e.shift_id, s.name AS shift_name, e.created_at`;
+  e.employment_type, e.probation_days, e.status, e.inactive_kind, e.shift_id, s.name AS shift_name, e.created_at`;
 
 const optId = (x) => (x == null ? null : Number(x));
 const toEmployee = (r) => ({
@@ -46,7 +46,7 @@ const toEmployee = (r) => ({
   departmentId: optId(r.department_id), departmentName: r.department_name,
   positionId: optId(r.position_id), positionName: r.position_name ?? null, jobTitle: r.job_title,
   jobGradeId: optId(r.job_grade_id), jobGradeName: r.job_grade_name ?? null,
-  startDate: r.start_date, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status,
+  startDate: r.start_date, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status, inactiveKind: r.inactive_kind ?? null,
   shiftId: Number(r.shift_id), shiftName: r.shift_name, createdAt: r.created_at,
 });
 async function findEmployee(db, id) {
@@ -64,7 +64,7 @@ export async function readEmployeeDirectory(user, q) {
     const n = `$${params.length}`;
     where.push(`(u.full_name ILIKE ${n} ESCAPE '\\' OR u.username ILIKE ${n} ESCAPE '\\' OR u.email ILIKE ${n} ESCAPE '\\' OR e.employee_code ILIKE ${n} ESCAPE '\\')`);
   }
-  for (const [value, column] of [[q.status, 'e.status'], [q.departmentId, 'e.department_id'], [q.shiftId, 'e.shift_id']]) {
+  for (const [value, column] of [[q.status, 'e.status'], [q.inactiveKind, 'e.inactive_kind'], [q.departmentId, 'e.department_id'], [q.shiftId, 'e.shift_id']]) {
     if (value === undefined) continue;
     params.push(value);
     where.push(`${column} = $${params.length}`);
@@ -217,7 +217,7 @@ const EMPLOYEE_COLUMNS = {
   startDate: 'start_date', employmentType: 'employment_type', probationDays: 'probation_days', shiftId: 'shift_id',
 };
 
-// Partial update. Status is not editable here (use activate/deactivate); passwords are not either.
+// Partial update. Status is not editable here (use employment status actions); passwords are not either.
 // Position rules (task 6.5), all inside one transaction with the employee row locked:
 //  - positionId = a position of the (new) department: the position name becomes job_title; the salary is replaced by the
 //    position's package ONLY when applyPositionSalary is true (false or omitted keeps the current salary).
@@ -288,20 +288,25 @@ router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetail
   res.json(updated);
 }));
 
-// Idempotent. Deactivating also disables the login and signs the person out everywhere.
-const setStatus = (status) => wrap(async (req, res) => {
+// The existing inactive status still blocks login and excludes the employee from
+// active-employee workflows. Keep the more specific action separately for HR and
+// reporting. The old deactivate endpoint remains compatible and never erases a
+// recorded classification. Activating restores access and clears the classification.
+const setStatus = (status, inactiveKind = null, action = status === 'active' ? 'activate' : 'deactivate') => wrap(async (req, res) => {
   const { id } = req.params;
   const active = status === 'active';
   const employee = await withTransaction(async (db) => {
-    const { rows: [cur] } = await db.query('SELECT user_id, status FROM employees WHERE id = $1 FOR UPDATE', [id]);
+    const { rows: [cur] } = await db.query('SELECT user_id, status, inactive_kind FROM employees WHERE id = $1 FOR UPDATE', [id]);
     if (!cur) throw notFound();
     await protectPrivilegedAccount(db,req.user,cur.user_id);
-    if (cur.status !== status) {
-      await db.query('UPDATE employees SET status = $2 WHERE id = $1', [id, status]);
+    const kind = active ? null : inactiveKind ?? cur.inactive_kind;
+    if (cur.status !== status || cur.inactive_kind !== kind) {
+      await db.query('UPDATE employees SET status = $2, inactive_kind = $3 WHERE id = $1', [id, status, kind]);
       await db.query('UPDATE users SET is_active = $2 WHERE id = $1', [cur.user_id, active]);
       if (!active) await db.query('DELETE FROM sessions WHERE user_id = $1', [cur.user_id]);
-      await audit(db, { actorId: req.user.id, action: active ? 'employee.activate' : 'employee.deactivate',
-        entityType: 'employee', entityId: id, reason: req.body.reason ?? null });
+      const changes = diffFields({status:cur.status,inactiveKind:cur.inactive_kind}, {status,inactiveKind:kind}, ['status','inactiveKind']);
+      await audit(db, { actorId: req.user.id, action: `employee.${action}`,
+        entityType: 'employee', entityId: id, reason: req.body.reason ?? null, details: {changes} });
     }
     return findEmployee(db, id);
   }).catch(err=>{throw accountConflict(err);});
@@ -309,5 +314,8 @@ const setStatus = (status) => wrap(async (req, res) => {
 });
 router.post('/:id/deactivate', validate(idParams, 'params'), validate(reasonBody), setStatus('inactive'));
 router.post('/:id/activate', validate(idParams, 'params'), validate(reasonBody), setStatus('active'));
+router.post('/:id/suspend', validate(idParams, 'params'), validate(reasonBody), setStatus('inactive','suspended','suspend'));
+router.post('/:id/terminate', validate(idParams, 'params'), validate(reasonBody), setStatus('inactive','terminated','terminate'));
+router.post('/:id/resign', validate(idParams, 'params'), validate(reasonBody), setStatus('inactive','resigned','resign'));
 
 export default router;

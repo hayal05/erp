@@ -9,7 +9,7 @@ const rules=[
  ['hr','employees.manage',/^\/api\/retirement\/settings$/,['retirement_settings']],
  ['hr','vacancies.review',/^\/api\/vacancies\/\d+\/applications\/\d+$/,['vacancy_applications']],
  ['hr','vacancies.manage',/^\/api\/vacancies(?:\/\d+)?$/,['internal_vacancies','positions','departments']],
- ['hr','employees.manage',/^\/api\/employees(?:\/\d+(?:\/(?:activate|deactivate))?)?$/,['employees','users','salary_profiles','positions','departments','shifts']],
+ ['hr','employees.manage',/^\/api\/employees(?:\/\d+(?:\/(?:activate|deactivate|suspend|terminate|resign))?)?$/,['employees','users','salary_profiles','positions','departments','shifts']],
  ['hr','organization.manage',/^\/api\/positions\/\d+\/grades(?:\/\d+)?$/,['positions','position_job_grades']],
  ['hr','organization.manage',/^\/api\/(?:departments(?:\/\d+(?:\/positions)?)?|positions\/\d+|shifts(?:\/\d+)?|settings\/holidays(?:\/\d+)?)$/,['departments','positions','employees','shifts','holidays']],
  ['hr','salary_profiles.manage',/^\/api\/salary-profiles\/\d+$/,['salary_profiles','employees']],

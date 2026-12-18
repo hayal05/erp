@@ -47,7 +47,7 @@ export const employeeReports = [
     ],
     preview: async (user, filters) => {
       const result = await readEmployeeDirectory(user, filters);
-      return { ...result, items: result.items.map(row => ({ ...row, position: row.positionName ?? row.jobTitle })) };
+      return { ...result, items: result.items.map(row => ({ ...row, position: row.positionName ?? row.jobTitle, status: row.inactiveKind ?? row.status })) };
     },
   }],
   ['department-headcount', {

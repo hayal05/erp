@@ -401,6 +401,10 @@ Migration `018_required_employee_personal_details.sql` backfills the two user-su
 
 HR changes retain independent approval; General Admin changes remain immediate. Employees can view these facts in their profile but cannot modify them through self-service. New internal-vacancy applications include the saved facts in the immutable profile snapshot; previously submitted applications keep their original snapshot.
 
+#### Employee status actions
+
+Migration `033_employee_inactivation_kind.sql` adds a three-dot menu on the Employees table with **Suspend**, **Terminate**, and **Resign**. Each action asks for confirmation and an optional reason, then follows the existing HR approval workflow. It stores a distinct status label and audit action, while retaining the underlying inactive flag used by authentication, attendance and payroll. Once applied, the employee is signed out and cannot sign in. Historical records and salary data are retained; no automatic final settlement, salary calculation, or legal termination process is introduced. Existing inactive records without a classification continue to display Inactive. Activate restores access and clears the classification; authorized HR can also correct a classification without temporarily activating the account.
+
 #### Intern probation period
 
 Migration `032_intern_probation_days.sql` adds the **Probation period (days)** field. It appears only for the Intern employment type in employee registration and editing; new interns and employees changing to Intern require a positive whole number of days. Existing interns with no recorded duration can be edited without inventing one. A recorded period cannot be cleared while the employee is an intern; switching to another employment type clears it. The value is available in individual employee and self-service profiles and in the employee profile report. This records a duration only; it does not automatically change employment status.

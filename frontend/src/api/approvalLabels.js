@@ -8,7 +8,7 @@ export function changeLabel(method,path){
  if(p[0]==='settlements')return `Record tax or pension settlement for payroll #${id}`;
  if(p[0]==='leave-admin')return 'Adjust leave entitlement';
  const resource=p.includes('positions')?'position':p.includes('holidays')?'holiday':({'employees':'employee','departments':'department','positions':'position','shifts':'shift','attendance-records':'attendance record','salary-profiles':'salary profile','announcements':'announcement','deductions':'deduction','payroll-settings':'payroll settings'}[p[0]]||'administrative record');
- const action=last==='activate'?'Activate':last==='deactivate'?'Deactivate':method==='DELETE'?'Delete':method==='POST'?'Create':'Update';
+ const action=last==='activate'?'Activate':last==='deactivate'?'Deactivate':last==='suspend'?'Suspend':last==='terminate'?'Terminate':last==='resign'?'Record resignation for':method==='DELETE'?'Delete':method==='POST'?'Create':'Update';
  return `${action} ${resource}${id?` #${id}`:''}`;
 }
 export const fieldLabel=key=>String(key).replace(/([a-z])([A-Z])/g,'$1 $2').replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());

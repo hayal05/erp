@@ -16,7 +16,7 @@ const missing = () => new HttpError(404, 'Employee profile not found', 'not_foun
 router.get('/', wrap(async (req, res) => {
   const { rows: [r] } = await query(`SELECT e.id, e.employee_code, u.full_name, u.username,u.email, e.phone,
     ${PERSONAL_DATA_SELECT}, e.gender, to_char(e.date_of_birth,'YYYY-MM-DD') AS date_of_birth, e.field_of_study,
-    d.name AS department, COALESCE(p.name,e.job_title) AS position, e.employment_type, e.probation_days, e.status,
+    d.name AS department, COALESCE(p.name,e.job_title) AS position, e.employment_type, e.probation_days, e.status, e.inactive_kind,
     to_char(e.start_date,'YYYY-MM-DD') AS start_date, s.name AS shift, e.experience_summary,
     to_char((now() AT TIME ZONE $2)::date,'YYYY-MM-DD') AS today
     FROM employees e JOIN users u ON u.id=e.user_id LEFT JOIN departments d ON d.id=e.department_id
@@ -25,7 +25,7 @@ router.get('/', wrap(async (req, res) => {
   if (!r) throw missing();
   res.json({ employeeCode: r.employee_code, fullName: r.full_name, username:r.username,email: r.email, phone: r.phone,
     ...toPersonalData(r), gender:r.gender,dateOfBirth:r.date_of_birth,fieldOfStudy:r.field_of_study,
-    department: r.department, position: r.position, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status,
+    department: r.department, position: r.position, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status, inactiveKind: r.inactive_kind ?? null,
     startDate: r.start_date, shift: r.shift, experienceSummary: r.experience_summary, today: r.today });
 }));
 router.get('/positions', validate(pageSchema, 'query'), wrap(async (req, res) => {

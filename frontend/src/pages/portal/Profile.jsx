@@ -1,3 +1,4 @@
+import {employeeStatusLabel,employeeStatusTone} from '../employeeStatus.js';
 import EmployeePersonalData from '../EmployeePersonalData.jsx';
 import {usePageRefresh} from '../../api/pageRefresh.jsx';
 import Skeleton from '../../components/Skeleton.jsx';
@@ -57,7 +58,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
       <div className="employee-profile-identity">
         <h2>{profile.fullName}</h2>
         <p className="employee-profile-role">{profile.position || 'Position not assigned'}</p>
-        <div className="row"><span className="muted">{profile.department || 'Department not assigned'}</span><Badge tone={profile.status==='active'?'ok':'neutral'}>{profile.status==='active'?'Active':profile.status==='inactive'?'Inactive':profile.status}</Badge></div>
+        <div className="row"><span className="muted">{profile.department || 'Department not assigned'}</span><Badge tone={employeeStatusTone(profile)}>{employeeStatusLabel(profile)}</Badge></div>
         <small className="muted">Employee ID · {profile.employeeCode}</small>
       </div>
     </header>

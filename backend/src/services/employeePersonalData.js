@@ -29,7 +29,7 @@ export const personalDataForWrite = fields => Object.hasOwn(fields, 'childrenNam
 
 // Keep already-pending approvals valid when the migration only adds empty columns.
 // Non-empty new data remains part of the employees-table concurrency fingerprint.
-const fingerprintColumns = [...Object.values(PERSONAL_DATA_COLUMNS), 'probation_days'].map(column => `'${column}'`).join(',');
+const fingerprintColumns = [...Object.values(PERSONAL_DATA_COLUMNS), 'probation_days', 'inactive_kind'].map(column => `'${column}'`).join(',');
 export const employeeFingerprintRow = `(to_jsonb(t) - ARRAY(
   SELECT key FROM jsonb_each(to_jsonb(t))
   WHERE key IN (${fingerprintColumns})
