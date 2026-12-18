@@ -59,16 +59,17 @@ try{
   await render('components/HrLayout.jsx');await render('pages/portal/PortalLayout.jsx');await render('pages/portal/PortalLayout.jsx','PortalHome',{},'/portal');
  }
  const user={...person,role:'employee',accessRoles:['admin']};user.permissions=permissionsFor(user);globalThis.__compactReview.user=user;
- const trainingCall={id:1,title:'Skill development',provider:'Training Center',description:'HR nominations',startOn:'2026-11-04',endOn:'2026-11-06',nominationDeadline:'2026-11-04',durationDays:3,status:'open',canNominate:true,version:1};
+ const trainingCall={id:1,title:'Skill development',provider:'Training Center',description:'HR nominations',startOn:'2026-11-04',endOn:'2026-11-06',nominationDeadline:'2026-11-04',durationDays:3,status:'open',canNominate:true,version:1,trainingType:'medium_term',selectedEmployees:[{id:1,fullName:person.fullName,employeeCode:person.employeeCode,status:'active'}]};
  const trainingRecord={...trainingCall,id:2,callId:1,employeeId:1,fullName:person.fullName,employeeCode:person.employeeCode,status:'completed',remarks:'Completed successfully'};
  fixtures['/training/calls']={items:[trainingCall],total:1,today:'2026-11-04'};
- fixtures['/training/my-calls']=fixtures['/training/calls'];
+ fixtures['/training/my-calls']={items:[Object.fromEntries(Object.entries(trainingCall).filter(([key])=>key!=='selectedEmployees'))],total:1,today:'2026-11-04'};
+ fixtures['/training/employee-options']={items:trainingCall.selectedEmployees,total:1};
  const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
- for(const value of ['Training and Development','Training calls','Training records','Skill development','Training Center','Nominate','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
+ for(const value of ['Training and Development','Training calls','Training records','Skill development','Training Center','Training type','Medium term','Selected employees','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
  const portalTraining=await render('pages/TrainingDevelopment.jsx','default',{employee:true},'/portal/training');
  assert.ok(portalTraining.includes('Skill development')&&portalTraining.includes('My training records')&&!portalTraining.includes('Post training call')&&!portalTraining.includes('Nominate</button>'));
  for(const [name,props,labels] of [
-  ['TrainingCallDialog',{call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Training title','Provider','Nomination deadline','Description / eligibility']],
+  ['TrainingCallDialog',{call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Training title','Provider','Training type','Short term','Medium term','Long term','Selected employees','Choose employees for the training call','Nomination deadline','Description / eligibility']],
   ['TrainingRecordDialog',{employee:person,call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Nominate participant','Nominate','Training status','Remarks']],
   ['TrainingRecordDialog',{record:trainingRecord,today:'2026-11-06',onClose(){},onSaved(){}},['Edit training record','Completed','Completed successfully']],
   ['TrainingDetail',{record:trainingRecord,onClose(){}},['Participant','Completed successfully','3 days']],

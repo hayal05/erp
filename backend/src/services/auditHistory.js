@@ -15,7 +15,7 @@ export const AUDIT_RECORDS={
  position:{table:'positions',entity:'position',domains:HR,read:'organization.manage',fields:['name','departmentId','gradeId','gradeName',...salary]},
  salary_profile:{table:'employees',entity:'salary_profile',domains:HR,read:'salary_profiles.manage',fields:salary},
  attendance_record:{table:'attendance_records',entity:'attendance_record',domains:HR,read:'attendance.manage',fields:['status','checkInTime','checkOutTime','lateMinutes']},
- training_call:{table:'training_calls',entity:'training_call',domains:HR,read:'training.calls.manage',fields:['title','provider','startOn','endOn','nominationDeadline','description','status']},
+ training_call:{table:'training_calls',entity:'training_call',domains:HR,read:'training.calls.manage',fields:['title','provider','trainingType','employeeIds','selectedEmployeeCount','startOn','endOn','nominationDeadline','description','status']},
  training_record:{table:'training_records',entity:'training_record',domains:HR,read:'training.records.manage',fields:['employeeId','callId','title','provider','startOn','endOn','status','remarks']},
  leave_type:{table:'leave_types',entity:'leave_type',domains:HR,read:'leave.manage',fields:['name','defaultDays','isPaid','hasBalance','active','effectiveYear']},
  leave_request:{table:'leave_requests',entity:'leave_request',domains:HR,read:'leave.manage',fields:['employeeId','status','startDate','endDate','days','remarks','leaveTypeId']},

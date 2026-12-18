@@ -17,11 +17,15 @@ async function trainingFingerprint(db,operation,body){
  const parts=[operation.kind,operation.method];
  const digest=async(sql,args)=>{const {rows}=await db.query(sql,args);parts.push(rows.map(r=>r.state));};
  if(operation.kind==='training.calls.manage'){
-  if(operation.method!=='POST')await digest(`SELECT jsonb_build_object('call',to_jsonb(c),'hasParticipants',EXISTS(SELECT 1 FROM training_records r WHERE r.call_id=c.id))::text state FROM training_calls c WHERE c.id=$1`,[operation.id]);
+  // Targeting is part of the approval. Older broad-call proposals must be resubmitted.
+  parts.push('targeted-training-v1');
+  await digest("SELECT jsonb_build_object('id',id,'status',status,'departmentId',department_id)::text state FROM employees WHERE id=ANY($1::bigint[]) ORDER BY id",[body.employeeIds??[]]);
+  if(operation.method!=='POST')await digest(`SELECT jsonb_build_object('call',to_jsonb(c),'hasParticipants',EXISTS(SELECT 1 FROM training_records r WHERE r.call_id=c.id),'employeeIds',ARRAY(SELECT employee_id FROM training_call_recipients WHERE call_id=c.id ORDER BY employee_id))::text state FROM training_calls c WHERE c.id=$1`,[operation.id]);
  }else if(operation.method==='POST'){
   await digest("SELECT jsonb_build_object('id',id,'status',status,'departmentId',department_id)::text state FROM employees WHERE id=$1",[body.employeeId]);
   if(body.callId){
    await digest('SELECT to_jsonb(c)::text state FROM training_calls c WHERE id=$1',[body.callId]);
+   await digest('SELECT employee_id::text state FROM training_call_recipients WHERE call_id=$1 AND employee_id=$2',[body.callId,body.employeeId]);
    await digest('SELECT to_jsonb(r)::text state FROM training_records r WHERE call_id=$1 AND employee_id=$2',[body.callId,body.employeeId]);
   }
  }else{
