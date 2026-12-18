@@ -211,12 +211,12 @@ natra-erp/
 
 HR sidebar: **Departments**, right after Employees. Add a department there, then open it to manage its **positions**.
 
-- **A position** is a job inside one department with a default monthly salary: basic salary, one allowance (with "taxable" and "pensionable" flags) and a pension flag. These are the same five fields as an employee's salary, so the package copies across unchanged.
+- **A position** is a job inside one department with a default monthly salary: basic salary, named monthly allowances with individual taxable checkboxes, and package pension flags. Position allowance defaults can be overridden by matching job grade types. Departments do not have allowances. The resolved package is copied into the employee salary profile.
 - **New employee:** choose the department, then a position. The form shows the salary the position gives; saving the employee also saves that salary, in one step (if either fails, neither is saved). The job title becomes the position name. With no position, nothing changes from before: no salary is created until HR sets one with the **Salary** button.
 - **Changing an employee's position:** the form shows the **current salary beside the new position's salary** and a checkbox, **Apply new position salary**, checked by default. Unchecking it keeps the current salary (for exceptional cases). Removing a position keeps the salary and the last job title.
 - **A position is a template, copied when it is assigned.** Editing a position's salary never changes employees who already have it, and a salary edited by hand for one employee (Salary button) is that person's exception only. Renaming a position does update the job title of the employees on it (their salaries are untouched).
 - **Existing employees are not moved automatically.** Assign positions by hand, one by one; until then they keep their free-text job title and their salary.
-- **Payroll:** a salary change affects **draft** payrolls only. Approved and paid payrolls keep their saved amounts; payroll calculation itself is unchanged.
+- **Payroll:** a salary change affects **draft** payrolls only. Approved and paid payrolls keep their saved amounts and allowance breakdowns. When the tax base is basic plus taxable allowances, only checked allowance amounts enter taxable income.
 - **Guards:** a position held by any employee (active or not) cannot be deleted; a department with positions or employees cannot be deleted; a position must belong to the employee's department. Every change is written to the audit log (`position.*`, `department.*`, and the salary change with the position it came from).
 
 ## 7. Operations guide
@@ -468,3 +468,11 @@ Run the rollout check with `node --test backend/tests/reportsRolloutEmbedded.tes
 5. Employees see finalized results under **My profile → My appraisals**. Management can preview or export **Appraisal results** and **Appraisal summary** from **Reports**. Organizational report filters use employees' current department, position, and job grade.
 
 Run the end-to-end check with `node --test backend/tests/appraisalWorkflowEmbedded.test.js` from the repository root. It uses a clean embedded PostgreSQL database and synthetic accounts to verify template versioning, scoped review, rating caps, return and resubmission, employee results, and report exports. Poppler's `pdftotext`, when installed, also checks the exported PDF contents.
+
+### Typed monthly allowances (migration 034)
+
+- In **Departments → Positions** and **Job grades**, enter a type (e.g. transport, meal), monthly amount and **Taxable** checkbox. Add, edit or remove rows. Departments themselves have no allowances. Matching grade types (case-insensitive) override the position default; different types accumulate. A zero-amount override can suppress a default. Legacy grades without individual types retain their original single-allowance behavior.
+- The resolved allowance package is copied to the employee salary profile when position/grade pay is applied. Template edits do not silently change current salaries or create a zero-basic salary for employees without positions. Edit their salary profile to change individual allowances.
+- The existing global tax base still controls whether allowances are included in taxable income; select **Basic plus taxable allowance** in payroll settings to use the checkboxes. Pensionability remains a package-level setting.
+- Itemized salary profiles preserve each type and amount. Payroll entries and approval snapshots preserve the breakdown; change individual types in the salary profile and regenerate the draft instead of editing the total allowance cell. Approved/paid history is unchanged.
+- Apply `034_typed_allowances.sql` before serving this version. Existing single-allowance records remain valid, with no invented type or tax change. Old clients may leave an itemized list unchanged, but cannot overwrite it with a different combined amount.

@@ -5,13 +5,14 @@ import { query, withTransaction } from '../db/pool.js';
 import { HttpError } from '../middleware/error.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { noStore } from '../middleware/noStore.js';
-import { parse, validate, v } from '../middleware/validate.js';
+import { validate, v } from '../middleware/validate.js';
 import { audit, diffFields } from '../services/audit.js';
 import { likePattern, pageOffset, pageResult } from '../services/sql.js';
 import { isFkViolation, translateDbError, validationError } from '../services/dbErrors.js';
 import { idParams, positionListQuery } from '../services/hrSchemas.js';
 import { hasPermission } from '../services/permissions.js';
-import { jobGradeBody, jobGradeListQuery, jobGradeNotFound, readJobGrades, toJobGrade } from '../services/jobGrades.js';
+import { jobGradeBody, jobGradeListQuery, jobGradeNotFound, readJobGrades, toJobGrade, parseJobGrade } from '../services/jobGrades.js';
+import { preserveAllowances } from '../services/salaryProfiles.js';
 import { POSITION_COLUMNS, parsePosition, toPosition } from '../services/positions.js';
 
 // Positions (task 6.3). Two routers share this file: `departmentPositions` is mounted by routes/departments.js at
@@ -19,7 +20,7 @@ import { POSITION_COLUMNS, parsePosition, toPosition } from '../services/positio
 // at /api/positions (edit + delete by id). Both sit behind HR-only guards; a locked tablet session is refused by lockGate.
 // A position is a template: nothing here changes any employee's salary (task 6.5 copies a package at assignment time).
 const SELECT = `SELECT p.id, p.department_id, p.name, p.basic_minor, p.allowance_minor, p.allowance_taxable, p.allowance_pensionable,
-  p.pension_applies, p.requires_job_grade, (SELECT count(*)::int FROM employees e WHERE e.position_id = p.id) AS employee_count FROM positions p`;
+  p.pension_applies, p.requires_job_grade, p.allowances, (SELECT count(*)::int FROM employees e WHERE e.position_id = p.id) AS employee_count FROM positions p`;
 async function findPosition(db, id) {
   const { rows: [r] } = await db.query(`${SELECT} WHERE p.id = $1`, [id]);
   return r ? toPosition(r) : null;
@@ -45,7 +46,7 @@ function positionCreateBody(req, res, next) {
   const parsed = [];
   const names = new Set();
   for (const grade of grades) {
-    const { value, errors } = parse(jobGradeBody, grade);
+    const { value, errors } = parseJobGrade(grade);
     if (errors) return next(validationError({ initialGrades: 'Each grade needs a valid name, basic salary and allowance' }));
     const name = value.name.toLowerCase();
     if (names.has(name)) return next(validationError({ initialGrades: 'Grade names must be unique within the position' }));
@@ -55,14 +56,14 @@ function positionCreateBody(req, res, next) {
   // Keep the existing single-grade request shape compatible with pending and older clients.
   req.body = body.initialGrades === undefined
     ? { ...position.value, initialGrade: parsed[0] }
-    : { ...position.value, basicMinor: 0, allowanceMinor: 0, initialGrades: parsed };
+    : { ...position.value, basicMinor: 0, allowanceMinor: position.value.allowances ? position.value.allowanceMinor : 0, initialGrades: parsed };
   next();
 }
 
 async function insertGrade(db, positionId, grade) {
   const { rows: [saved] } = await db.query(
-    'INSERT INTO position_job_grades(position_id,name,basic_minor,allowance_minor) VALUES($1,$2,$3,$4) RETURNING *',
-    [positionId, grade.name, grade.basicMinor, grade.allowanceMinor]);
+    'INSERT INTO position_job_grades(position_id,name,basic_minor,allowance_minor,allowances) VALUES($1,$2,$3,$4,$5::jsonb) RETURNING *',
+    [positionId, grade.name, grade.basicMinor, grade.allowanceMinor, grade.allowances == null ? null : JSON.stringify(grade.allowances)]);
   return saved;
 }
 
@@ -94,8 +95,8 @@ departmentPositions.post('/', validate(idParams, 'params'), positionCreateBody, 
     if (!(await db.query('SELECT 1 FROM departments WHERE id = $1 FOR SHARE', [id])).rowCount) throw noDepartment();
     const cols = Object.values(POSITION_COLUMNS);
     const { rows: [row] } = await db.query(
-      `INSERT INTO positions (department_id, requires_job_grade, ${cols.join(', ')}) VALUES ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(', ')}) RETURNING id`,
-      [id, Boolean(initialGrades), ...Object.keys(POSITION_COLUMNS).map((key) => b[key])]);
+      `INSERT INTO positions (department_id, requires_job_grade, ${cols.join(', ')},allowances) VALUES ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(', ')},$${cols.length+3}::jsonb) RETURNING id`,
+      [id, Boolean(initialGrades), ...Object.keys(POSITION_COLUMNS).map((key) => b[key]), b.allowances == null ? null : JSON.stringify(b.allowances)]);
     await audit(db, { actorId: req.user.id, action: 'position.create', entityType: 'position', entityId: row.id, details: { departmentId: Number(id), ...b } });
     for (const input of initialGrades ?? (initialGrade ? [initialGrade] : [])) {
       const grade = await insertGrade(db, row.id, input);
@@ -124,23 +125,28 @@ router.get('/:id/grades', noStore, requireAuth, validate(idParams, 'params'), va
 router.use(noStore, requirePermission('organization.read'));
 router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePermission('organization.manage')(req,res,next));
 
+function gradeBody(req,res,next) {
+  const {value,errors}=parseJobGrade(req.body);
+  if(errors)return next(validationError(errors));
+  req.body=value;next();
+}
 function saveGrade(editing) {
   return wrap(async (req, res) => {
     const { id, gradeId } = req.params;
-    const { name, basicMinor, allowanceMinor } = req.body;
     const grade = await withTransaction(async db => {
       // Serialize with position salary reads and include grade changes in existing position approval fingerprints.
       if (!(await db.query('UPDATE positions SET updated_at=now() WHERE id=$1', [id])).rowCount) throw notFound();
-      const args = [id, name, basicMinor, allowanceMinor];
       const before = editing ? (await db.query('SELECT * FROM position_job_grades WHERE position_id=$1 AND id=$2', [id, gradeId])).rows[0] : null;
       if (editing && !before) throw jobGradeNotFound();
+      const values = preserveAllowances(before ? toJobGrade(before) : {}, req.body, {checkTax:false});
+      const args = [id, values.name, values.basicMinor, values.allowanceMinor, values.allowances == null ? null : JSON.stringify(values.allowances)];
       const saved = editing
-        ? (await db.query('UPDATE position_job_grades SET name=$2,basic_minor=$3,allowance_minor=$4 WHERE position_id=$1 AND id=$5 RETURNING *', [...args, gradeId])).rows[0]
-        : await insertGrade(db, id, req.body);
+        ? (await db.query('UPDATE position_job_grades SET name=$2,basic_minor=$3,allowance_minor=$4,allowances=$5::jsonb WHERE position_id=$1 AND id=$6 RETURNING *', [...args, gradeId])).rows[0]
+        : await insertGrade(db, id, values);
       const item = toJobGrade(saved);
       const changes = before ? diffFields(toJobGrade(before), item, Object.keys(jobGradeBody)) : undefined;
       await audit(db, { actorId: req.user.id, action: editing ? 'position.grade.update' : 'position.grade.create',
-        entityType: 'position', entityId: id, details: { gradeId: item.id, ...(editing ? { changes, gradeName: item.name } : req.body) } });
+        entityType: 'position', entityId: id, details: { gradeId: item.id, ...(editing ? { changes, gradeName: item.name } : values) } });
       return item;
     }).catch(err => {
       if (err.code === '23505' && err.constraint === 'position_job_grades_name_key') {
@@ -151,8 +157,8 @@ function saveGrade(editing) {
     res.status(editing ? 200 : 201).json(grade);
   });
 }
-router.post('/:id/grades', validate(idParams, 'params'), validate(jobGradeBody), saveGrade(false));
-router.patch('/:id/grades/:gradeId', validate({ ...idParams, gradeId: v.int({ required: true, min: 1 }) }, 'params'), validate(jobGradeBody), saveGrade(true));
+router.post('/:id/grades', validate(idParams, 'params'), gradeBody, saveGrade(false));
+router.patch('/:id/grades/:gradeId', validate({ ...idParams, gradeId: v.int({ required: true, min: 1 }) }, 'params'), gradeBody, saveGrade(true));
 
 // Full replacement of the editable fields (name + the five salary fields). The department never changes here.
 router.patch('/:id', validate(idParams, 'params'), positionBody, wrap(async (req, res) => {
@@ -161,10 +167,11 @@ router.patch('/:id', validate(idParams, 'params'), positionBody, wrap(async (req
     const { rows: [cur] } = await db.query(`${SELECT} WHERE p.id = $1 FOR UPDATE OF p`, [id]);
     if (!cur) throw notFound();
     const before = toPosition(cur);
-    const changes = diffFields(before, req.body, Object.keys(POSITION_COLUMNS));
+    const values = preserveAllowances(before, req.body);
+    const changes = diffFields(before, values, [...Object.keys(POSITION_COLUMNS),'allowances']);
     if (Object.keys(changes).length) {
-      await db.query(`UPDATE positions SET ${Object.values(POSITION_COLUMNS).map((col, i) => `${col} = $${i + 2}`).join(', ')} WHERE id = $1`,
-        [id, ...Object.keys(POSITION_COLUMNS).map((key) => req.body[key])]);
+      await db.query(`UPDATE positions SET ${Object.values(POSITION_COLUMNS).map((col, i) => `${col} = $${i + 2}`).join(', ')},allowances=$${Object.keys(POSITION_COLUMNS).length+2}::jsonb WHERE id = $1`,
+        [id, ...Object.keys(POSITION_COLUMNS).map((key) => values[key]), values.allowances == null ? null : JSON.stringify(values.allowances)]);
       // Employees on this position keep their salary (it was copied once) but their job title follows the position's name.
       let titlesUpdated = 0;
       if (changes.name) {

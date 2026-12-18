@@ -2,6 +2,8 @@
 // package as an employee's salary profile, so the money rules come from salaryProfileForm.js (one copy of the rules).
 import { formatMoney, tryMoney } from '../api/money.js';
 import { profileForm, profilePayload } from './salaryProfileForm.js';
+import { allowancePayload, allowanceFormTotal } from './allowanceForm.js';
+import { allowanceTotals, MAX_TEMPLATE_ALLOWANCES } from '../../../shared/allowances.mjs';
 import { plural } from './departmentView.js';
 
 export const POSITION_NAME_MAX = 100; // same limit as the job title: the server copies the position name into it
@@ -17,6 +19,7 @@ export function validatePosition(f) {
   if (!String(f.basic ?? '').trim()) errors.basic = 'Enter the basic salary (0 is allowed)';
   const salary = profilePayload({ ...f, basic: String(f.basic ?? '').trim() ? f.basic : '0' });
   if (salary.errors) for (const [k, msg] of Object.entries(salary.errors)) errors[k] ??= msg;
+  if(f.allowances!==undefined){const parsed=allowancePayload(f.allowances,MAX_TEMPLATE_ALLOWANCES);if(parsed.error)errors.allowances=parsed.error;}
   return errors;
 }
 
@@ -24,13 +27,13 @@ export function validatePosition(f) {
 export function buildPosition(f) {
   const { value, errors } = profilePayload(f);
   if (errors) throw new Error('buildPosition needs a valid form');
-  return { name: String(f.name).trim(), ...value };
+  return { name: String(f.name).trim(), ...value, ...(f.allowances===undefined?{}:{allowanceTaxable:Boolean(f.allowanceTaxable)}) };
 }
 
 export function positionChanged(f, p) {
   const b = buildPosition(f);
   return b.name !== p.name || b.basicMinor !== p.basicMinor || b.allowanceMinor !== p.allowanceMinor
-    || b.allowanceTaxable !== p.allowanceTaxable || b.allowancePensionable !== p.allowancePensionable || b.pensionApplies !== p.pensionApplies;
+    || b.allowanceTaxable !== p.allowanceTaxable || b.allowancePensionable !== p.allowancePensionable || b.pensionApplies !== p.pensionApplies || JSON.stringify(b.allowances??null)!==JSON.stringify(p.allowances??null);
 }
 
 // Server field names -> form field names, so 'basicMinor' shows under the Basic salary input.
@@ -42,17 +45,18 @@ export function positionServerFields(fields = {}) {
 // "Taxable, pensionable" / "Not taxable, not pensionable" / "None" when there is no allowance.
 export function allowanceNote(p) {
   if (!p.allowanceMinor) return '';
-  return `${p.allowanceTaxable ? 'Taxable' : 'Not taxable'}, ${p.allowancePensionable ? 'pensionable' : 'not pensionable'}`;
+  const tax = p.allowances ? (allowanceTotals(p.allowances).taxableAllowanceMinor===p.allowanceMinor?'Taxable':allowanceTotals(p.allowances).taxableAllowanceMinor===0?'Not taxable':'Mixed taxability') : p.allowanceTaxable?'Taxable':'Not taxable';
+  return `${tax}, ${p.allowancePensionable ? 'pensionable' : 'not pensionable'}`;
 }
 
 export const positionRow = (p) => ({
-  id: p.id, name: p.name, basic: p.requiresJobGrade ? 'By grade' : formatMoney(p.basicMinor), allowance: p.requiresJobGrade ? 'By grade' : formatMoney(p.allowanceMinor), allowanceNote: allowanceNote(p),
+  id: p.id, name: p.name, basic: p.requiresJobGrade ? 'By grade' : formatMoney(p.basicMinor), allowance: p.requiresJobGrade ? (p.allowances?.length ? `${formatMoney(p.allowanceMinor)} + grade` : 'By grade') : formatMoney(p.allowanceMinor), allowanceNote: allowanceNote(p), ...(p.allowances==null?{}:{allowances:p.allowances}),
   pension: p.pensionApplies ? 'Yes' : 'No', employees: p.employeeCount ?? 0,
 });
 
 // The sum a new employee starts with, as shown in the dialog ('' while the amounts are not valid numbers yet).
 export function monthlyTotal(f) {
-  const basic = tryMoney(f.basic), allowance = tryMoney(f.allowance);
+  const basic = tryMoney(f.basic), allowance = f.allowances===undefined?tryMoney(f.allowance):allowanceFormTotal(f.allowances);
   return basic === null || allowance === null ? '' : formatMoney(basic + allowance);
 }
 
@@ -74,8 +78,8 @@ export function editNotice(p) {
 export function salarySummary(src) {
   return {
     basic: formatMoney(src.basicMinor), allowance: formatMoney(src.allowanceMinor), allowanceNote: allowanceNote(src),
-    pension: src.pensionApplies ? 'Yes' : 'No', total: formatMoney(src.basicMinor + src.allowanceMinor),
+    pension: src.pensionApplies ? 'Yes' : 'No', total: formatMoney(src.basicMinor + src.allowanceMinor), ...(src.allowances==null?{}:{allowances:src.allowances}),
   };
 }
 export const SALARY_KEYS = ['basicMinor', 'allowanceMinor', 'allowanceTaxable', 'allowancePensionable', 'pensionApplies'];
-export const sameSalary = (a, b) => SALARY_KEYS.every((k) => a[k] === b[k]);
+export const sameSalary = (a, b) => SALARY_KEYS.every((k) => a[k] === b[k]) && JSON.stringify(a.allowances??null)===JSON.stringify(b.allowances??null);

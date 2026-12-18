@@ -5,6 +5,9 @@ import { useEffect, useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
+import AllowanceEditor from './AllowanceEditor.jsx';
+import { editableAllowanceRows } from './allowanceForm.js';
+import { MAX_PROFILE_ALLOWANCES } from '../../../shared/allowances.mjs';
 import { get, put } from '../api/client.js';
 import { useToast } from '../components/Toast.jsx';
 import { profileForm, profilePayload } from './salaryProfileForm.js';
@@ -27,7 +30,7 @@ export default function SalaryProfileDialog({ employee, onClose }) {
     if (result.errors) return;
     setBusy(true);
     try { await put(`/salary-profiles/${employee.id}`, result.value); toast.success('Salary profile saved'); onClose(); }
-    catch (e) { const f = e.fields ?? {}; setFields({ ...f, basic: f.basicMinor, allowance: f.allowanceMinor }); setError(e.message); }
+    catch (e) { if(e.code==='approval_pending'){toast.success(e.message);onClose();return;} const f = e.fields ?? {}; setFields({ ...f, basic: f.basicMinor, allowance: f.allowanceMinor }); setError(e.message); }
     finally { setBusy(false); }
   }
   return <Modal open title={`Salary — ${employee.fullName}`} onClose={() => !busy && onClose()} footer={<>
@@ -36,10 +39,11 @@ export default function SalaryProfileDialog({ employee, onClose }) {
     {error && <p className="form-error" role="alert">{error}</p>}
     {!form ? error ? <Button onClick={() => setRetry((n) => n + 1)}>Retry</Button> : <Skeleton label="Loading salary…" /> :
       <form id="salary-profile" className="stack salary-profile-form" onSubmit={submit} noValidate>
-        <div className="form-grid">{['basic', 'allowance'].map((key) => <Field key={key} label={key === 'basic' ? 'Basic salary' : 'Allowance'} inputMode="decimal" value={form[key]} error={fields[key]} disabled={busy||!canManage} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />)}</div>
-        <fieldset className="salary-profile-flags"><legend>Tax &amp; pension</legend>{[['allowanceTaxable', 'Taxable allowance'], ['allowancePensionable', 'Pensionable allowance'], ['pensionApplies', 'Employee pension']].map(([key, label]) =>
+        <Field label="Basic salary" inputMode="decimal" value={form.basic} error={fields.basic} disabled={busy||!canManage} onChange={e=>setForm(f=>({...f,basic:e.target.value}))}/>
+        <AllowanceEditor rows={editableAllowanceRows(form)} max={MAX_PROFILE_ALLOWANCES} disabled={busy||!canManage} error={fields.allowances||fields.allowance} onChange={allowances=>setForm(f=>({...f,allowances}))}/>
+        <fieldset className="salary-profile-flags"><legend>Tax &amp; pension</legend>{[['allowancePensionable', 'Pensionable allowance'], ['pensionApplies', 'Employee pension']].map(([key, label]) =>
           <label key={key}><input type="checkbox" checked={form[key]} disabled={busy||!canManage} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.checked }))} /> {label}</label>)}</fieldset>
-        <small className="muted">Allowance flags require matching payroll base settings.</small>
+        <small className="muted">Taxability follows each allowance type when payroll uses basic plus taxable allowances.</small>
       </form>}
     </Modal>;
 }

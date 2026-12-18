@@ -1,7 +1,7 @@
 import {hasPermission} from './permissions.js';
 // Registry identifiers and field allowlists are server constants, never interpolated user input.
 const HR=['audit.hr'],FIN=['audit.finance'],BOTH=['audit.hr','audit.finance'];
-const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies'];
+const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies','allowances'];
 export const AUDIT_RECORDS={
  custom_access_role:{table:'custom_access_roles',entity:'custom_access_role',domains:['audit.access'],read:'access.manage',fields:['name','activities']},
  custom_access_grant:{table:'custom_access_grants',entity:'custom_access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','employeeId','roleName','scopeType','departmentIds','employeeIds','roleId']},
@@ -24,6 +24,7 @@ export const AUDIT_RECORDS={
 export const canReadAudit=(user,type)=>{const c=AUDIT_RECORDS[type];return !!c&&hasPermission(user,c.read)&&c.domains.some(p=>hasPermission(user,p));};
 function value(v){
  if(v===null||['string','number','boolean'].includes(typeof v))return typeof v==='string'?v.slice(0,500):v;
+ if(Array.isArray(v)&&v.length>0&&v.length<=60&&v.every(x=>x&&typeof x.type==='string'&&Number.isSafeInteger(x.amountMinor)&&typeof x.taxable==='boolean'))return v.map(x=>`${x.type}: ${(x.amountMinor/100).toFixed(2)} (${x.taxable?'taxable':'not taxable'})`).join('; ').slice(0,500);
  if(Array.isArray(v)&&v.length<=20&&v.every(x=>['string','number','boolean'].includes(typeof x)))return v;
  return '[Structured value omitted]';
 }

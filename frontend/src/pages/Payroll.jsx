@@ -51,7 +51,7 @@ export default function Payroll() {
   }, [selected, requestedMonth, page, reload, pageRefresh]);
   const editable = canEditSalary(state.period) && !state.loading && allowed(user,'payroll.prepare');
   const columns = SALARY_COLUMNS.map((col, index) => ({ ...col, align: index > 1 ? 'num' : undefined, className: index < 2 ? 'nowrap' : undefined,
-    render: index === 1 ? (entry) => <button type="button" className="salary-name" onClick={() => setDetails({ periodId: state.period.id, entry })} aria-label={`View salary details for ${entry.employeeName}`}>{entry.employeeName}</button> : index === 0 ? undefined : (entry) => col.editable && editable && entry.canEdit!==false ?
+    render: index === 1 ? (entry) => <button type="button" className="salary-name" onClick={() => setDetails({ periodId: state.period.id, entry })} aria-label={`View salary details for ${entry.employeeName}`}>{entry.employeeName}</button> : index === 0 ? undefined : (entry) => col.editable && editable && entry.canEdit!==false && !(col.key==='allowanceMinor' && entry.allowances!=null) ?
       <button type="button" className="salary-cell" onClick={() => setEditing({ entry, field: col.key, period: state.period })} aria-label={`Edit ${col.header.toLowerCase()} for ${entry.employeeName}`}>
         {formatMoney(entry[col.key])}<Pencil size={12} aria-hidden="true" />
       </button> : <span className={col.key === 'netMinor' && entry.netMinor < 0 ? 'salary-negative' : undefined}>{formatMoney(entry[col.key])}</span>,
@@ -89,7 +89,9 @@ function SalaryEditDialog({ period, entry, field, onClose, onSaved, onConflict }
   const toast = useToast();
   async function submit(e) {
     e.preventDefault(); if (busy) return;
-    const result = salaryEditPayload(form); setErrors(result.errors ?? {}); setError('');
+    const result = salaryEditPayload(form);
+    if(entry.allowances!=null&&result.value)delete result.value.allowanceMinor;
+    setErrors(result.errors ?? {}); setError('');
     if (result.errors) return;
     setBusy(true);
     try { await patch(`/payroll/periods/${period.id}/entries/${entry.id}`, result.value); toast.success('Salary recalculated'); onSaved(); }
@@ -102,7 +104,8 @@ function SalaryEditDialog({ period, entry, field, onClose, onSaved, onConflict }
     <form id="salary-entry-edit" className="stack" onSubmit={submit} noValidate>
       <p className="muted">{entry.employeeCode} · {period.month}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-grid">{['basicMinor','allowanceMinor'].map((key) => <Field key={key} label={key === 'basicMinor' ? 'Basic salary' : 'Allowance'} inputMode="decimal" autoFocus={field === key} value={form[key]} disabled={busy} error={errors[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />)}</div>
+      {entry.allowances!=null&&<p className="muted">Edit individual allowance types in the employee salary profile and regenerate payroll to change allowances.</p>}
+      <div className="form-grid">{['basicMinor','allowanceMinor'].map((key) => <Field key={key} label={key === 'basicMinor' ? 'Basic salary' : 'Allowance'} inputMode="decimal" autoFocus={field === key} value={form[key]} disabled={busy||(key==='allowanceMinor' && entry.allowances!=null)} error={errors[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />)}</div>
       <small className="muted">This payroll only; salary profile unchanged.</small>
     </form>
   </Modal>;

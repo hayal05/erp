@@ -1,6 +1,7 @@
 // Pure helpers for the employee form (kept free of React so they are unit-tested).
 // The server is the authority (task 1.15); these checks only save a round trip and shape the payload.
 import { MARITAL_STATUS_OPTIONS, PERSONAL_DATA_FIELDS, personalDataForm, cleanChildrenNames } from './employeePersonalData.js';
+import { composePositionSalary } from '../../../shared/allowances.mjs';
 import { salarySummary, sameSalary } from './positionForm.js';
 
 export const EMPLOYMENT_TYPES = [
@@ -137,7 +138,7 @@ export function salaryPlan({ form, original, positions, profile, grade }) {
   const was = original?.positionId == null ? '' : String(original.positionId);
   if (!form.positionId) return original && was ? { kind: 'cleared' } : { kind: 'none' };
   if (!position || (position.requiresJobGrade && !form.jobGradeId) || (form.jobGradeId && String(grade?.id) !== form.jobGradeId)) return { kind: 'none' };
-  const chosen = form.jobGradeId ? { ...position, basicMinor: grade.basicMinor, allowanceMinor: grade.allowanceMinor } : position;
+  const chosen = composePositionSalary(position,form.jobGradeId?grade:null);
   const next = salarySummary(chosen);
   if (!original) return { kind: 'preview', next };
   if (!needsCurrentSalary(form, original)) return { kind: 'none' };

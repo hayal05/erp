@@ -25,6 +25,7 @@ export async function editDraftEntry(db, { periodId, entryId, changes, actorId, 
   const before = toEntry(row);
   const { rows: [profileRow] } = await db.query('SELECT * FROM salary_profiles WHERE employee_id=$1', [before.employeeId]);
   if (!profileRow) throw new HttpError(422, 'Salary profile is missing', 'missing_profiles');
+  if (before.allowances != null && profileRow.allowances == null) throw new HttpError(409, 'Allowance types changed. Regenerate payroll before editing this draft.', 'stale_payroll');
   // Preserve allocated manual deductions; replace computed attendance lines from current attendance.
   const { rows: flat } = await db.query("SELECT * FROM payroll_entry_items WHERE entry_id=$1 AND kind <> 'other_tax' ORDER BY id", [entryId]);
   const deductions = flat.map((r) => ({ kind: r.kind, label: r.label, amountMinor: Number(r.amount_minor), sourceId: r.source_id == null ? null : Number(r.source_id) }));
@@ -37,10 +38,10 @@ export async function editDraftEntry(db, { periodId, entryId, changes, actorId, 
     if (err instanceof PayrollError) throw new HttpError(422, err.message, err.code);
     throw err;
   }
-  const diff = diffFields(before, computed, ENTRY_FIELDS);
+  const diff = diffFields(before, computed, [...ENTRY_FIELDS,'allowances']);
   // Keep all derived columns in the same UPDATE so the database's formula constraints always hold.
-  const { rows: [saved] } = await db.query(`UPDATE payroll_entries SET ${ENTRY_FIELDS.map((k, i) => `${snake(k)}=$${i + 2}`).join(', ')} WHERE id=$1 RETURNING *`,
-    [entryId, ...ENTRY_FIELDS.map((k) => computed[k])]);
+  const { rows: [saved] } = await db.query(`UPDATE payroll_entries SET ${ENTRY_FIELDS.map((k, i) => `${snake(k)}=$${i + 2}`).join(', ')}, allowances=$${ENTRY_FIELDS.length+2}::jsonb WHERE id=$1 RETURNING *`,
+    [entryId, ...ENTRY_FIELDS.map((k) => computed[k]), computed.allowances == null ? null : JSON.stringify(computed.allowances)]);
   // Replace computed tax/attendance lines. Manual deductions and one-time allocation are untouched.
   await db.query("DELETE FROM payroll_entry_items WHERE entry_id=$1 AND kind IN ('other_tax','absence','unpaid_leave')", [entryId]);
   for (const item of computed.items.filter((i) => i.kind === 'other_tax' || isAttendanceItem(i))) {

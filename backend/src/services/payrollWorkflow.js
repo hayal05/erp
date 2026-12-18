@@ -7,7 +7,7 @@ import { audit } from './audit.js';
 export const snapshotItem = (r) => ({ kind: r.kind, label: r.label, rate: r.rate == null ? null : Number(r.rate), baseMinor: r.base_minor == null ? null : Number(r.base_minor), amountMinor: Number(r.amount_minor), sourceId: r.source_id == null ? null : Number(r.source_id) });
 const canonicalItems = (items) => items.map((i) => JSON.stringify({ kind: i.kind, label: i.label, rate: i.rate ?? null, baseMinor: i.baseMinor ?? null, amountMinor: i.amountMinor, sourceId: i.sourceId ?? null })).sort();
 export function assertEntryCurrent(entry, items, computed) {
-  const stale = ENTRY_FIELDS.some((k) => entry[k] !== computed[k]) || JSON.stringify(canonicalItems(items)) !== JSON.stringify(canonicalItems(computed.items));
+  const stale = JSON.stringify(entry.allowances ?? null) !== JSON.stringify(computed.allowances ?? null) || ENTRY_FIELDS.some((k) => entry[k] !== computed[k]) || JSON.stringify(canonicalItems(items)) !== JSON.stringify(canonicalItems(computed.items));
   if (stale) throw new HttpError(409, 'Payroll inputs changed. Ask HR to regenerate or recalculate this draft and review its totals before approving.', 'stale_payroll', { entryId: entry.id });
 }
 // The caller supplies one repeatable-read transaction and configuration loaded under the settings lock.
@@ -25,6 +25,7 @@ export async function approvePeriod(db, { periodId, actorId, approvedById = acto
     const entry = toEntry(row);
     const { rows: [profileRow] } = await db.query('SELECT * FROM salary_profiles WHERE employee_id=$1', [entry.employeeId]);
     if (!profileRow) throw new HttpError(422, 'Salary profile is missing', 'missing_profiles', { employeeId: entry.employeeId });
+    if (profileRow.allowances != null && Number(profileRow.allowance_minor)!==entry.allowanceMinor) throw new HttpError(409,'Allowance amounts changed. Regenerate and review payroll before approving.','stale_payroll',{entryId:entry.id});
     const profile = { ...toSalaryProfile(profileRow), basicMinor: entry.basicMinor, allowanceMinor: entry.allowanceMinor };
     const { rows: itemRows } = await db.query('SELECT * FROM payroll_entry_items WHERE entry_id=$1 ORDER BY id', [entry.id]);
     const items = itemRows.map(snapshotItem);
@@ -34,7 +35,7 @@ export async function approvePeriod(db, { periodId, actorId, approvedById = acto
     try { computed = computeEntry({ settings, brackets, otherTaxes, profile, deductions }); }
     catch (err) { if (err instanceof PayrollError) throw new HttpError(422, err.message, err.code); throw err; }
     assertEntryCurrent(entry, items, computed);
-    snapshots.push({ ...entry, profile: { basicMinor: profile.basicMinor, allowanceMinor: profile.allowanceMinor, allowanceTaxable: profile.allowanceTaxable, allowancePensionable: profile.allowancePensionable, pensionApplies: profile.pensionApplies }, items });
+    snapshots.push({ ...entry, profile: { basicMinor: profile.basicMinor, allowanceMinor: profile.allowanceMinor, allowanceTaxable: profile.allowanceTaxable, allowancePensionable: profile.allowancePensionable, pensionApplies: profile.pensionApplies, ...(profile.allowances == null ? {} : {allowances:profile.allowances}) }, items });
   }
   const { rows: [extra] } = await db.query('SELECT currency_code, absence_deduction_enabled, unpaid_leave_deduction_enabled FROM payroll_settings');
   const snapshot = { version: 1, month: period.month, settings: { ...settings, attendanceDeductionRule: 'basic_over_scheduled_working_days_v1', currencyCode: extra.currency_code, absenceDeductionEnabled: extra.absence_deduction_enabled, unpaidLeaveDeductionEnabled: extra.unpaid_leave_deduction_enabled }, brackets, otherTaxes, entries: snapshots };

@@ -131,6 +131,13 @@ try{
  const regularForm=await render('pages/EmployeeDialog.jsx','default',{employee:person,departments:[department],shifts:[shift]});
  assert.ok(!regularForm.includes('Probation period (days)'),'Non-intern unexpectedly has a probation field');
  await render('pages/DepartmentDialog.jsx','default',{department});
+ const allowanceItems=[{type:'Transport',amountMinor:50050,taxable:false},{type:'Meal',amountMinor:10025,taxable:true}];
+ const plainDepartment=await render('pages/DepartmentDialog.jsx','default',{department});
+ assert.ok(!plainDepartment.includes('Add allowance'),'Departments must not have allowance settings');
+ const positionTyped=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:{id:1,name:'Officer',basicMinor:100000,allowanceMinor:60075,allowanceTaxable:true,allowancePensionable:true,pensionApplies:true,allowances:allowanceItems}});
+ for(const label of ['Add allowance','Allowance type','Monthly amount','Taxable','Transport','Meal','500.50','100.25'])assert.ok(positionTyped.includes(label),`Position allowance form lost ${label}`);
+ assert.equal((positionTyped.match(/aria-label="Remove allowance /g)||[]).length,2);
+ assert.ok(!positionTyped.includes('Inherited department allowances'));
  const newPosition=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:null});
  assert.match(newPosition, /<button type="button" class="btn sm">Add job grade<\/button>/);
  assert.match(newPosition, /No job grade needed/);

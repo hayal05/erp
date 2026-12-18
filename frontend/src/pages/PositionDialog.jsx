@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import AllowanceEditor from './AllowanceEditor.jsx';
+import { editableAllowanceRows } from './allowanceForm.js';
 import Modal from '../components/Modal.jsx';
 import Button from '../components/Button.jsx';
 import Table from '../components/Table.jsx';
@@ -19,13 +21,13 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
   const [grades, setGrades] = useState([]);
   const [draftIndex, setDraftIndex] = useState(null);
   const positionPay = position ? !position.requiresJobGrade : noGradeNeeded;
-  const [form, setForm] = useState(position ? positionForm(position) : EMPTY_POSITION);
+  const [form, setForm] = useState(position ? positionForm(position) : {...EMPTY_POSITION,allowances:[]});
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setFields((x) => ({ ...x, [k]: undefined })); };
   const check = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.checked })); };
-  const payForm = positionPay ? form : { ...form, basic: '0', allowance: '0' };
+  const payForm = positionPay ? form : { ...form, basic: '0' };
   const total = positionPay ? monthlyTotal(form) : '';
 
   function stageGrade(grade) {
@@ -75,7 +77,7 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
         <Button size="sm" variant={showGrades ? 'default' : 'primary'} aria-pressed={!showGrades} disabled={busy} onClick={() => setSection('details')}>Position details</Button>
         <Button size="sm" variant={showGrades ? 'primary' : 'default'} aria-pressed={showGrades} disabled={busy} onClick={() => setSection('grades')}>Job grades</Button>
       </div>}
-      {showGrades && <PositionGradeList positionId={position.id} canManage startAdding={section === 'add-grade'} />}
+      {showGrades && <PositionGradeList positionId={position.id} allowanceTaxable={form.allowanceTaxable} canManage startAdding={section === 'add-grade'} />}
       {!showGrades && <form id="position-form" className="form-grid" onSubmit={submit} noValidate>
         {error && <div className="form-error full" role="alert">{error}</div>}
         <div className="position-name-row full">
@@ -93,21 +95,21 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
         {fields.initialGrades && !noGradeNeeded && <p className="form-error full" role="alert">{fields.initialGrades}</p>}
         {positionPay && <>
           <Field label="Monthly basic salary" inputMode="decimal" autoComplete="off" value={form.basic} error={fields.basic} onChange={set('basic')} />
-          <Field label="Monthly allowance" inputMode="decimal" autoComplete="off" value={form.allowance} error={fields.allowance} onChange={set('allowance')} />
         </>}
+        <AllowanceEditor rows={editableAllowanceRows(form)} onChange={allowances=>{setForm(f=>({...f,allowances}));setFields(x=>({...x,allowances:undefined}));}} error={fields.allowances||fields.allowance} title="Position allowances" disabled={busy}/>
+        {!positionPay&&<small className="muted full">Position allowances apply to all grades unless overridden by a grade with the same type.</small>}
         {(position || noGradeNeeded || grades.length > 0) && <fieldset className="salary-profile-flags full"><legend>Tax &amp; pension</legend>
           <div className="row">
-            <label><input type="checkbox" checked={form.allowanceTaxable} onChange={check('allowanceTaxable')} /> Taxable allowance</label>
             <label><input type="checkbox" checked={form.allowancePensionable} onChange={check('allowancePensionable')} /> Pensionable allowance</label>
             <label><input type="checkbox" checked={form.pensionApplies} onChange={check('pensionApplies')} /> Employee pension</label>
           </div>
-          <small className="muted">Allowance flags require matching payroll base settings.</small>
+          <small className="muted">Per-type taxable flags take effect when payroll uses basic plus taxable allowances. Pensionability still follows the package setting.</small>
         </fieldset>}
         {total && <div className="position-total full" aria-live="polite"><span>Monthly total</span><strong>{total}</strong></div>}
         {position && <small className="muted full">Existing salaries stay unchanged. Renaming updates job titles.</small>}
       </form>}
       {!position && !noGradeNeeded && draftIndex !== null && <GradeForm
-        grade={grades[draftIndex] ?? {}} onClose={() => setDraftIndex(null)} onStage={stageGrade} />}
+        grade={grades[draftIndex] ?? {}} allowanceTaxable={form.allowanceTaxable} onClose={() => setDraftIndex(null)} onStage={stageGrade} />}
       {!position && !noGradeNeeded && grades.length > 0 && <Table caption="Job grades" rowKey="name" rows={grades} columns={[
         { key: 'name', header: 'Grade' },
         { key: 'basicMinor', header: 'Basic salary', align: 'num', render: grade => formatMoney(grade.basicMinor) },

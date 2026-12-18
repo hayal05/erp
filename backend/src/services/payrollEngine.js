@@ -14,6 +14,7 @@
 //   other taxes    = sum of base x rate/100 over enabled other taxes (base: gross | basic | taxable_income | pensionable)
 //   net            = gross - income tax - other taxes - EMPLOYEE pension - other deductions   (company pension never reduces net)
 //   employer cost  = gross + EMPLOYER pension
+import { allowanceTotals, parseAllowances, MAX_PROFILE_ALLOWANCES } from '../../../shared/allowances.mjs';
 import { DEFAULT_ROUNDING, ROUNDING_MODES, MAX_MINOR, assertMinor, percentOf, rateToScaled, sumMinor } from './money.js';
 
 export const TAX_BASES = Object.freeze(['basic', 'basic_plus_taxable_allowance']);
@@ -95,7 +96,15 @@ export function computeEntry({ settings, brackets, otherTaxes = [], profile, ded
   if (basic < 0 || allowance < 0) fail('invalid_input', 'Salary amounts cannot be negative');
   const gross = sumMinor([basic, allowance]);
 
-  const taxable = settings.taxBase === 'basic' ? basic : basic + (profile.allowanceTaxable ? allowance : 0);
+  let taxableAllowance = profile.allowanceTaxable ? allowance : 0;
+  if (profile.allowances != null) {
+    const parsed = parseAllowances(profile.allowances, MAX_PROFILE_ALLOWANCES);
+    if (parsed.error) fail('invalid_input', parsed.error);
+    const totals = allowanceTotals(parsed.value);
+    if (totals.allowanceMinor !== allowance) fail('itemized_allowance', 'Itemized allowances must match the total. Update the allowance types in the salary profile and regenerate payroll.');
+    taxableAllowance = totals.taxableAllowanceMinor;
+  }
+  const taxable = settings.taxBase === 'basic' ? basic : basic + taxableAllowance;
   const pensionable = !profile.pensionApplies ? 0
     : settings.pensionBase === 'basic' ? basic : basic + (profile.allowancePensionable ? allowance : 0);
 
@@ -127,6 +136,7 @@ export function computeEntry({ settings, brackets, otherTaxes = [], profile, ded
   const net = gross - incomeTax - otherTax - employeePension - otherDeductions; // may be negative: HR must see it, not hide it
   return {
     basicMinor: basic, allowanceMinor: allowance, grossMinor: gross,
+    ...(profile.allowances == null ? {} : { allowances:profile.allowances }),
     taxableIncomeMinor: taxable, incomeTaxRate: bracket.rate, incomeTaxFixedDeductionMinor: bracket.fixedDeductionMinor ?? 0, incomeTaxMinor: incomeTax,
     otherTaxMinor: otherTax,
     pensionableMinor: pensionable,
