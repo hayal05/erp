@@ -968,3 +968,17 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .75rem; }
 .dashboard-bars g:focus { outline: 1px solid var(--accent); }
 @media (max-width: 800px) { .dashboard-charts { grid-template-columns: minmax(0,1fr); } }
+
+/* Allowance rows stay editable in a modal on narrow screens. */
+.allowance-editor { min-width:0; }
+.allowance-edit-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto auto; align-items:end; gap:10px; padding-block:8px; border-bottom:1px solid var(--border); }
+.allowance-tax-check { display:flex; gap:6px; align-items:center; min-height:var(--control-sm); white-space:nowrap; }
+.allowance-edit-row .field { min-width:0; }
+.allowance-edit-row .btn { justify-self:end; }
+.allowance-editor-footer { flex-wrap:wrap; }
+.allowance-list-item { flex-wrap:wrap; overflow-wrap:anywhere; padding-block:4px; border-bottom:1px solid var(--border); }
+.allowance-list-item small { margin-left:6px; }
+@media (max-width:600px) {
+ .allowance-edit-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+ .allowance-tax-check { white-space:normal; }
+}

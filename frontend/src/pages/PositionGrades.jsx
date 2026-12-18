@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import AllowanceEditor from './AllowanceEditor.jsx';
+import { editableAllowanceRows } from './allowanceForm.js';
 import { patch, post } from '../api/client.js';
 import { formatMoney } from '../api/money.js';
 import Button from '../components/Button.jsx';
@@ -40,11 +42,11 @@ export function JobGradePicker({ positionId, value, current, onChange, disabled,
 export default function PositionGrades({ position, canManage, onClose }) {
   return <Modal open wide title={`Job grades · ${position.name}`} onClose={onClose}
     footer={<Button onClick={onClose}>Close</Button>}>
-    <PositionGradeList positionId={position.id} canManage={canManage} />
+    <PositionGradeList positionId={position.id} allowanceTaxable={position.allowanceTaxable} canManage={canManage} />
   </Modal>;
 }
 
-export function PositionGradeList({ positionId, canManage, startAdding = false }) {
+export function PositionGradeList({ positionId, canManage, startAdding = false, allowanceTaxable=true }) {
   const grades = useGrades(positionId);
   const [editing, setEditing] = useState(() => startAdding && canManage ? {} : null);
   return (
@@ -54,7 +56,7 @@ export function PositionGradeList({ positionId, canManage, startAdding = false }
           value={grades.search} onChange={e => grades.setSearch(e.target.value)} />
         {canManage && !editing && <Button size="sm" variant="primary" onClick={() => setEditing({})}>Add grade</Button>}
       </div>
-      {editing && <GradeForm key={editing.id ?? 'new'} grade={editing} path={grades.path}
+      {editing && <GradeForm key={editing.id ?? 'new'} grade={editing} path={grades.path} allowanceTaxable={allowanceTaxable}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); grades.reload(); }} />}
       <Table caption="Position job grades" rows={grades.data?.items ?? []} loading={grades.loading} error={grades.error}
         onRetry={grades.reload} empty="No job grades found" columns={[
@@ -70,9 +72,9 @@ export function PositionGradeList({ positionId, canManage, startAdding = false }
   );
 }
 
-export function GradeForm({ grade, path, onSaved, onClose, onStage }) {
+export function GradeForm({ grade, path, onSaved, onClose, onStage, allowanceTaxable=true }) {
   const toast = useToast();
-  const [form, setForm] = useState(() => grade.name ? positionForm({ ...EMPTY_POSITION, ...grade }) : { ...EMPTY_POSITION });
+  const [form, setForm] = useState(() => grade.name ? positionForm({ ...EMPTY_POSITION, allowanceTaxable, ...grade }) : { ...EMPTY_POSITION, allowanceTaxable, allowances:[] });
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -86,16 +88,17 @@ export function GradeForm({ grade, path, onSaved, onClose, onStage }) {
     setFields(problems);
     setError('');
     if (Object.keys(problems).length) return;
-    const { name, basicMinor, allowanceMinor } = buildPosition(form);
+    const { name, basicMinor, allowanceMinor, allowances } = buildPosition(form);
+    const body={name,basicMinor,allowanceMinor,...(allowances===undefined?{}:{allowances})};
     if (onStage) {
-      const conflict = onStage({ name, basicMinor, allowanceMinor });
+      const conflict = onStage(body);
       if (conflict) setFields({ name: conflict });
       return;
     }
     setBusy(true);
     try {
-      if (grade.id) await patch(`${path}/${grade.id}`, { name, basicMinor, allowanceMinor });
-      else await post(path, { name, basicMinor, allowanceMinor });
+      if (grade.id) await patch(`${path}/${grade.id}`, body);
+      else await post(path, body);
       toast.success('Job grade saved');
       onSaved();
     } catch (err) {
@@ -114,7 +117,7 @@ export function GradeForm({ grade, path, onSaved, onClose, onStage }) {
     {error && <p className="form-error full" role="alert">{error}</p>}
     <Field label="Grade name" maxLength={100} value={form.name} error={fields.name} onChange={set('name')} disabled={busy} />
     <Field label="Monthly basic salary" inputMode="decimal" value={form.basic} error={fields.basic} onChange={set('basic')} disabled={busy} />
-    <Field label="Monthly allowance" inputMode="decimal" value={form.allowance} error={fields.allowance} onChange={set('allowance')} disabled={busy} />
+    <AllowanceEditor rows={editableAllowanceRows(form)} onChange={allowances=>{setForm(f=>({...f,allowances}));setFields(x=>({...x,allowances:undefined}));}} error={fields.allowances||fields.allowance} disabled={busy} title="Grade allowances"/>
     <div className="row end full">
       <Button size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
       <Button size="sm" type="submit" variant="primary" busy={busy}>Save grade</Button>

@@ -1,3 +1,4 @@
+import { AllowanceList } from './AllowanceEditor.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import Button from '../components/Button.jsx';
 
@@ -12,6 +13,7 @@ function Package({ title, data, id }) {
         <dt>Pension applies</dt><dd>{data.pension}</dd>
         <dt>Total</dt><dd><strong>{data.total}</strong></dd>
       </dl>
+      {!!data.allowances?.length&&<AllowanceList items={data.allowances}/>}
     </div>
   );
 }

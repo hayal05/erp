@@ -1,7 +1,7 @@
 import {hasPermission} from './permissions.js';
 // Registry identifiers and field allowlists are server constants, never interpolated user input.
 const HR=['audit.hr'],FIN=['audit.finance'],BOTH=['audit.hr','audit.finance'];
-const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies'];
+const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies','allowances'];
 export const AUDIT_RECORDS={
  custom_access_role:{table:'custom_access_roles',entity:'custom_access_role',domains:['audit.access'],read:'access.manage',fields:['name','activities']},
  custom_access_grant:{table:'custom_access_grants',entity:'custom_access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','employeeId','roleName','scopeType','departmentIds','employeeIds','roleId']},
@@ -10,7 +10,7 @@ export const AUDIT_RECORDS={
  vacancy:{table:'internal_vacancies',entity:'vacancy',domains:HR,read:'vacancies.manage',fields:['title','description','departmentId','positionId','closingOn','status']},
  vacancy_application:{table:'vacancy_applications',entity:'vacancy_application',domains:HR,read:'vacancies.review',fields:['vacancyId','status']},
  employee:{table:'employees',entity:'employee',domains:HR,read:'employees.manage',fields:['employeeCode','fullName','gender','dateOfBirth','fieldOfStudy','username','email','phone','departmentId','departmentName','positionId','positionName','jobGradeId','jobTitle','startDate','employmentType','shiftId','status','inactiveKind']},
- department:{table:'departments',entity:'department',domains:HR,read:'organization.manage',fields:['name']},
+ department:{table:'departments',entity:'department',domains:HR,read:'organization.manage',fields:['name','allowances']},
  position:{table:'positions',entity:'position',domains:HR,read:'organization.manage',fields:['name','departmentId','gradeId','gradeName',...salary]},
  salary_profile:{table:'employees',entity:'salary_profile',domains:HR,read:'salary_profiles.manage',fields:salary},
  attendance_record:{table:'attendance_records',entity:'attendance_record',domains:HR,read:'attendance.manage',fields:['status','checkInTime','checkOutTime','lateMinutes']},
@@ -24,6 +24,7 @@ export const AUDIT_RECORDS={
 export const canReadAudit=(user,type)=>{const c=AUDIT_RECORDS[type];return !!c&&hasPermission(user,c.read)&&c.domains.some(p=>hasPermission(user,p));};
 function value(v){
  if(v===null||['string','number','boolean'].includes(typeof v))return typeof v==='string'?v.slice(0,500):v;
+ if(Array.isArray(v)&&v.length>0&&v.length<=90&&v.every(x=>x&&typeof x.type==='string'&&Number.isSafeInteger(x.amountMinor)&&typeof x.taxable==='boolean'))return v.map(x=>`${x.type}: ${(x.amountMinor/100).toFixed(2)} (${x.taxable?'taxable':'not taxable'})`).join('; ').slice(0,500);
  if(Array.isArray(v)&&v.length<=20&&v.every(x=>['string','number','boolean'].includes(typeof x)))return v;
  return '[Structured value omitted]';
 }

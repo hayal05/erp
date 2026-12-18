@@ -1,3 +1,4 @@
+import { AllowanceList } from './AllowanceEditor.jsx';
 import Modal from '../components/Modal.jsx';
 import Button from '../components/Button.jsx';
 import Table, { Badge } from '../components/Table.jsx';
@@ -21,6 +22,7 @@ export function SalaryDetails({ data }) {
     <div className="row between"><p>{e.employeeCode} · {period.month} · {period.currencyCode}</p><Badge tone={period.status === 'draft' ? 'warn' : 'ok'}>{period.status === 'draft' ? 'Draft' : period.status === 'approved' ? 'Approved' : 'Paid'}</Badge></div>
     {!b.matches && <p className="form-error" role="alert">The saved breakdown does not match the salary totals. Review this payroll before proceeding.</p>}
     <dl className="salary-detail-summary salary-summary-main">{summary.map(([label,value]) => <div key={label}><dt>{label}</dt><dd className={label === 'Net salary' && value < 0 ? 'salary-negative' : undefined}>{money(value)}</dd></div>)}</dl>
+    {!!e.allowances?.length&&<section className="stack salary-breakdown"><h3>Allowance breakdown</h3><AllowanceList items={e.allowances}/></section>}
     <section className="stack salary-breakdown"><div className="row between"><h3>Other taxes</h3><strong>{money(b.taxTotal)}</strong></div>
     {b.taxes.length > 0 && <Table caption="Other tax breakdown" rows={b.taxes} columns={[{ key:'label',header:'Tax' },{ key:'rate',header:'Rate',align:'num',render:(r) => `${r.rate}%` },{ key:'baseMinor',header:'Tax base',align:'num',render:(r) => money(r.baseMinor) },amount]} />}</section>
     <section className="stack salary-breakdown"><div className="row between"><h3>Other deductions</h3><strong>{money(b.deductionTotal)}</strong></div>

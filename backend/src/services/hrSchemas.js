@@ -73,7 +73,7 @@ export const employeeListQuery = {
   shiftId: v.int({ min: 1 }),
 };
 
-export const departmentBody = { name: v.string({ required: true, max: 100 }) };
+export const departmentBody = { name: v.string({ required: true, max: 100 }), allowances: v.allowanceList() };
 export const departmentListQuery = { ...pageSchema, search: v.string({ max: 100 }) };
 export const positionListQuery = { ...pageSchema, search: v.string({ max: 100 }) };
 

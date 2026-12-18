@@ -1,4 +1,5 @@
 import { HttpError } from './error.js';
+import { parseAllowances } from '../../../shared/allowances.mjs';
 
 // Declarative request validation. Usage:
 //   router.post('/x', validate({ name: v.string({ required: true, max: 100 }), age: v.int({ min: 0 }) }), handler)
@@ -75,6 +76,7 @@ const checkers = {
     }
     return { value: names };
   },
+  allowanceList(v, r) { return parseAllowances(v, r.maxItems); },
   enum(v, r) {
     return r.values.includes(v) ? { value: v } : { error: `Must be one of: ${r.values.join(', ')}` };
   },
