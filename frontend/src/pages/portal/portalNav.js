@@ -4,6 +4,7 @@ export const PORTAL_NAV = [
   { key: 'attendance', label: 'Attendance', to: '/portal/attendance' },
   { key: 'leave', label: 'Leave', to: '/portal/leave' },
   { key: 'vacancies', label: 'Vacancies', to: '/portal/vacancies' },
+  { key: 'training', label: 'Training', to: '/portal/training' },
   { key: 'profile', label: 'Profile', to: '/portal/profile' },
   { key: 'payslips', label: 'Payslips', to: '/portal/payslips' },
 ];

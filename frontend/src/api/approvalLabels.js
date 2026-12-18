@@ -3,6 +3,7 @@ export function changeLabel(method,path){
  const p=path.replace(/^\/api\//,'').split('/'),last=p.at(-1),id=p.find(v=>/^\d+$/.test(v));
  if(p[0]==='employees'&&last==='progress')return `Record employee progress #${id}`;
  if(p[0]==='employees'&&last==='attachments')return `Add employee attachment #${id}`;
+ if(p[0]==='training')return p[1]==='calls'?(method==='POST'?'Post training call':`Update training call #${id}`):(method==='POST'?'Record training participant':`Update training record #${id}`);
  if(p[0]==='retirement')return 'Update retirement age';
  if(p[0]==='vacancies')return p.includes('applications')?`Review vacancy application #${last}`:method==='POST'?'Post internal vacancy':`Update vacancy #${id}`;
  if(p[0]==='payroll')return last==='approve'?`Approve payroll #${id}`:last==='pay'?`Record payroll payment #${id}`:last==='regenerate'?`Regenerate payroll #${id}`:p.includes('entries')?`Update salary in payroll #${id}`:'Generate payroll';

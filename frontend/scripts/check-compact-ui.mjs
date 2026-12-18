@@ -46,11 +46,12 @@ try{
  }
  for(const roles of [['admin'],['hr'],['finance'],[]]){
   const user={...person,role:'employee',accessRoles:roles};user.permissions=permissionsFor(user);globalThis.__compactReview.user=user;
-  for(const file of ['Retirement','Dashboard','PerformanceAppraisal','WorkspaceHome','Employees','Departments','DepartmentDetail','Attendance','QrAttendance','Leave','Payroll','CompanyCosts','PayrollSettings','Settlements','Approvals','AccessManagement','Announcements','Vacancies','Settings','Login','ChangePassword'])await render(`pages/${file}.jsx`);
+  for(const file of ['Retirement','Dashboard','TrainingDevelopment','PerformanceAppraisal','WorkspaceHome','Employees','Departments','DepartmentDetail','Attendance','QrAttendance','Leave','Payroll','CompanyCosts','PayrollSettings','Settlements','Approvals','AccessManagement','Announcements','Vacancies','Settings','Login','ChangePassword'])await render(`pages/${file}.jsx`);
   for(const file of ['Profile','History','Leave','Payslips','Scan'])await render(`pages/portal/${file}.jsx`,'default',{},'/portal');
   await render('pages/Vacancies.jsx','default',{employee:true},'/portal/vacancies');
   const leaveMarkup=await render('pages/Leave.jsx');
   assert.equal(leaveMarkup.includes('Leave types'),roles.includes('admin')||roles.includes('hr'),'Company-wide leave configuration leaked or disappeared');
+  await render('pages/TrainingDevelopment.jsx','default',{employee:true},'/portal/training');
   const postings=await render('pages/Vacancies.jsx');
   assert.equal(postings.includes('Post vacancy'),roles.includes('admin')||roles.includes('hr'),'Posting controls leaked or disappeared');
   const access=await render('pages/AccessManagement.jsx','AccessDialog',{employee:person});
@@ -58,6 +59,20 @@ try{
   await render('components/HrLayout.jsx');await render('pages/portal/PortalLayout.jsx');await render('pages/portal/PortalLayout.jsx','PortalHome',{},'/portal');
  }
  const user={...person,role:'employee',accessRoles:['admin']};user.permissions=permissionsFor(user);globalThis.__compactReview.user=user;
+ const trainingCall={id:1,title:'Skill development',provider:'Training Center',description:'HR nominations',startOn:'2026-11-04',endOn:'2026-11-06',nominationDeadline:'2026-11-04',durationDays:3,status:'open',canNominate:true,version:1};
+ const trainingRecord={...trainingCall,id:2,callId:1,employeeId:1,fullName:person.fullName,employeeCode:person.employeeCode,status:'completed',remarks:'Completed successfully'};
+ fixtures['/training/calls']={items:[trainingCall],total:1,today:'2026-11-04'};
+ fixtures['/training/my-calls']=fixtures['/training/calls'];
+ const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
+ for(const value of ['Training and Development','Training calls','Training records','Skill development','Training Center','Nominate','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
+ const portalTraining=await render('pages/TrainingDevelopment.jsx','default',{employee:true},'/portal/training');
+ assert.ok(portalTraining.includes('Skill development')&&portalTraining.includes('My training records')&&!portalTraining.includes('Post training call')&&!portalTraining.includes('Nominate</button>'));
+ for(const [name,props,labels] of [
+  ['TrainingCallDialog',{call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Training title','Provider','Nomination deadline','Description / eligibility']],
+  ['TrainingRecordDialog',{employee:person,call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Nominate participant','Nominate','Training status','Remarks']],
+  ['TrainingRecordDialog',{record:trainingRecord,today:'2026-11-06',onClose(){},onSaved(){}},['Edit training record','Completed','Completed successfully']],
+  ['TrainingDetail',{record:trainingRecord,onClose(){}},['Participant','Completed successfully','3 days']],
+ ]){const markup=await render('pages/TrainingDevelopment.jsx',name,props);for(const value of labels)assert.ok(markup.includes(value),`Missing training ${name}: ${value}`);}
  const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
  fixtures['/employees/progress']={items:[move],total:1};
  const progressMarkup=await render('pages/EmployeesProgress.jsx');

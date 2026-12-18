@@ -85,9 +85,10 @@ export default function changeRequestRoutes(operations){
     if(!policy||policy.permission!==row.permission||policy.department!==row.department)throw new HttpError(409,'Operation policy has changed. Withdraw and submit again.','stale_request');
     const requester=await currentUser(db,row.requester_id);
     if(!hasPermission(requester,row.permission))throw new HttpError(409,'Requester no longer has the required access','requester_unavailable');
-    if(await fingerprint(db,policy)!==row.fingerprint)throw new HttpError(409,'Related records have changed. Withdraw this request and submit it again.','stale_request');
+    const body=decrypt(row.payload_cipher);
+    if(await fingerprint(db,policy,body)!==row.fingerprint)throw new HttpError(409,'Related records have changed. Withdraw this request and submit it again.','stale_request');
     const {rows:[start]}=await db.query('SELECT COALESCE(max(id),0) AS id FROM audit_logs');
-    const response=await approvalTransaction.run(transactionClient(db,reviewer.id,task=>rollbackTasks.push(task)),()=>executeRouter(operations,req,{method:row.method,path:row.path,body:decrypt(row.payload_cipher),user:requester}));
+    const response=await approvalTransaction.run(transactionClient(db,reviewer.id,task=>rollbackTasks.push(task)),()=>executeRouter(operations,req,{method:row.method,path:row.path,body,user:requester}));
     applied={status:response.status,body:response.data};
     if(response.status>=400)throw new HttpError(response.status,'The requested change failed validation','operation_failed');
     const {rows:records}=await db.query('SELECT DISTINCT ON (entity_type,entity_id) entity_type,entity_id,details FROM audit_logs WHERE id>$1 AND actor_user_id=$2 ORDER BY entity_type,entity_id,id DESC',[start.id,requester.id]);

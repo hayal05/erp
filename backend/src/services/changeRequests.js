@@ -10,7 +10,28 @@ export function decrypt(text){try{const b=Buffer.from(text,'base64'),c=crypto.cr
 export const dedupe=(method,path,body)=>crypto.createHmac('sha256',key).update(method+path+JSON.stringify(body)).digest('hex');
 const hidden=/fileBase64|password|token|secret|hash|csrf|cookie|authorization|credential|key/i;
 export function preview(body,depth=0){if(depth>6)return '[nested value omitted]';if(Array.isArray(body))return body.map(v=>preview(v,depth+1));if(body&&typeof body==='object')return Object.fromEntries(Object.entries(body).map(([k,v])=>[k,(hidden.test(k)||isPersonalDataField(k))?'[protected]':preview(v,depth+1)]));return typeof body==='string'?body.slice(0,5000):body;}
-export async function fingerprint(db,policy){
+// Independent nominations must not become stale just because another employee was
+// nominated. Keep the fixed table locks at approval, but fingerprint only the
+// course, employee assignment and target record relevant to this operation.
+async function trainingFingerprint(db,operation,body){
+ const parts=[operation.kind,operation.method];
+ const digest=async(sql,args)=>{const {rows}=await db.query(sql,args);parts.push(rows.map(r=>r.state));};
+ if(operation.kind==='training.calls.manage'){
+  if(operation.method!=='POST')await digest(`SELECT jsonb_build_object('call',to_jsonb(c),'hasParticipants',EXISTS(SELECT 1 FROM training_records r WHERE r.call_id=c.id))::text state FROM training_calls c WHERE c.id=$1`,[operation.id]);
+ }else if(operation.method==='POST'){
+  await digest("SELECT jsonb_build_object('id',id,'status',status,'departmentId',department_id)::text state FROM employees WHERE id=$1",[body.employeeId]);
+  if(body.callId){
+   await digest('SELECT to_jsonb(c)::text state FROM training_calls c WHERE id=$1',[body.callId]);
+   await digest('SELECT to_jsonb(r)::text state FROM training_records r WHERE call_id=$1 AND employee_id=$2',[body.callId,body.employeeId]);
+  }
+ }else{
+  await digest(`SELECT jsonb_build_object('record',to_jsonb(r),'employeeStatus',e.status,'departmentId',e.department_id)::text state
+    FROM training_records r JOIN employees e ON e.id=r.employee_id WHERE r.id=$1`,[operation.id]);
+ }
+ return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+export async function fingerprint(db,policy,body={}){
+ if(policy.trainingOperation)return trainingFingerprint(db,policy.trainingOperation,body);
  const parts=[];
  for(const table of policy.tables){
   // Exclude login/session bookkeeping from the user identity fingerprint.

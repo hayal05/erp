@@ -4,6 +4,7 @@ export const ACCESS_ROLES = Object.freeze(['hr', 'finance', 'admin']);
 export const PERMISSIONS = Object.freeze([
   'attendance.qr.lock','changes.hr.approve','changes.finance.approve',
   'vacancies.read','vacancies.admin_read','vacancies.manage','vacancies.review',
+  'training.admin_read','training.calls.manage','training.records.manage',
   'dashboard.read','organization.read','attendance.qr.read','announcements.admin_read','settlements.read','access.read',
   'self.profile', 'self.attendance', 'self.leave', 'self.payslips',
   'employees.read', 'employees.manage', 'organization.manage', 'salary_profiles.manage',
@@ -17,7 +18,7 @@ export const PERMISSIONS = Object.freeze([
 const employeePermissions = Object.freeze(['self.profile', 'self.attendance', 'self.leave', 'self.payslips', 'announcements.read', 'vacancies.read']);
 const sharedManagementReads=['vacancies.read','vacancies.admin_read','dashboard.read','organization.read','attendance.qr.read','announcements.admin_read','company_costs.read','settlements.read','access.read','appraisals.read'];
 const hrPermissions = Object.freeze([
-  'attendance.qr.lock','changes.hr.approve',...sharedManagementReads, 'vacancies.manage', 'vacancies.review',
+  'attendance.qr.lock','changes.hr.approve',...sharedManagementReads, 'vacancies.manage', 'vacancies.review', 'training.admin_read','training.calls.manage','training.records.manage',
   'employees.read', 'employees.manage', 'organization.manage', 'salary_profiles.manage',
   'attendance.read', 'attendance.manage', 'attendance.qr', 'leave.read', 'leave.manage',
   'announcements.read', 'announcements.manage', 'payroll.read', 'payroll.prepare',

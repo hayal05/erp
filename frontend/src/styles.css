@@ -245,7 +245,7 @@ a { color: var(--accent); }
   padding-top: calc(6px + env(safe-area-inset-top)); background: var(--bg-sidebar); border-bottom: 1px solid var(--border); }
 .portal-top .spacer { flex: 1; }
 .portal-content { flex: 1; min-width: 0; padding: 12px; outline: 0; padding-bottom: calc(var(--portal-nav-height) + 12px + env(safe-area-inset-bottom)); }
-.portal-tabs { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(6, minmax(76px, 1fr)); overflow-x: auto;
+.portal-tabs { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(7, minmax(76px, 1fr)); overflow-x: auto;
   max-width: 720px; margin: 0 auto; background: var(--bg-sidebar); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 .portal-tabs .tab { display: grid; justify-items: center; gap: 2px; align-content: center; padding: 4px; min-height: var(--portal-nav-height); color: var(--muted);
   text-decoration: none; font-size: .75rem; border-top: 3px solid transparent; }
@@ -1003,3 +1003,9 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
  .allowance-edit-table .field input { padding:4px; }
  .allowance-read-table th:last-child { width:55px; }
 }
+
+/* Training details: compact key/value rows, with wrapping for participant names and notes. */
+.training-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 6px 14px; margin: 0; font-size: .9rem; }
+.training-detail-grid dt { color: var(--muted); }
+.training-detail-grid dd { margin: 0; overflow-wrap: anywhere; }
+.training-note { white-space: pre-wrap; overflow-wrap: anywhere; }

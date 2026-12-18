@@ -1,6 +1,8 @@
 import {scopeSql,permissionScope,assertEmployeeScope} from './accessScope.js';
+import {hasPermission} from './permissions.js';
 import {HttpError} from '../middleware/error.js';
 export const EMPLOYEE_AUDIT={
+ training_record:{permission:'training.records.manage',domain:'audit.hr',table:'training_records'},
  employee:{permission:'employees.manage',domain:'audit.hr'},employee_attachment:{permission:'employees.manage',domain:'audit.hr',table:'employee_attachments'},
  salary_profile:{permission:'salary_profiles.manage',domain:'audit.hr'},leave_request:{permission:'leave.manage',domain:'audit.hr',table:'leave_requests'},
  leave_balance:{permission:'leave.manage',domain:'audit.hr',table:'leave_balances'},deduction_item:{permission:'deductions.manage',domain:'audit.finance',table:'deduction_items',deleted:true},
@@ -8,6 +10,7 @@ export const EMPLOYEE_AUDIT={
 };
 export function employeeAuditSql(user,args,alias='a'){
  return Object.entries(EMPLOYEE_AUDIT).map(([type,c])=>{
+  if(type==='training_record'&&!hasPermission(user,c.permission))return `${alias}.entity_type<>'training_record'`;
   if(permissionScope(user,c.permission)===null&&(type==='payroll_entry'||permissionScope(user,c.domain)===null))return 'TRUE';
   const scope=scopeSql(user,c.permission,'se',args);
   const domain=type==='payroll_entry'?'TRUE':scopeSql(user,c.domain,'se',args);

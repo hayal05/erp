@@ -38,6 +38,8 @@ import PortalLayout, { PortalHome } from './pages/portal/PortalLayout.jsx';
 // Placeholder pages: replaced task by task (Dashboard, Attendance, ...).
 const Placeholder = ({ title }) => <section><h1>{title}</h1></section>;
 
+const TrainingDevelopment = lazy(() => import('./pages/TrainingDevelopment.jsx'));
+const trainingPage = <Suspense fallback={<Skeleton variant="table" />}><TrainingDevelopment /></Suspense>;
 const EmployeesProgress = lazy(() => import('./pages/EmployeesProgress.jsx'));
 const progressPage = <Suspense fallback={<Skeleton variant="table" />}><EmployeesProgress /></Suspense>;
 const PerformanceAppraisal = lazy(() => import('./pages/PerformanceAppraisal.jsx'));
@@ -101,6 +103,7 @@ export default function App() {
           <Route path="retirement" element={<Retirement />} />
           <Route path="employees" element={<Employees />} />
           <Route path="employees-progress" element={progressPage} />
+          <Route path="training" element={trainingPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
           <Route path="departments/:id" element={<DepartmentDetail />} />
@@ -125,6 +128,7 @@ export default function App() {
           <Route path="retirement" element={<Retirement />} />
           <Route path="employees" element={<Employees />} />
           <Route path="employees-progress" element={progressPage} />
+          <Route path="training" element={trainingPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
           <Route path="departments/:id" element={<DepartmentDetail />} />
@@ -145,6 +149,7 @@ export default function App() {
           <Route path="change-password" element={<ChangePassword />} />
           <Route path="profile" element={<Profile />} />
           <Route path="vacancies" element={<Vacancies employee />} />
+          <Route path="training" element={<Suspense fallback={<Skeleton variant="table" />}><TrainingDevelopment employee /></Suspense>} />
           <Route path="scan" element={<Scan />} />
           <Route path="attendance" element={<History />} />
           <Route path="leave" element={<Leave />} />
