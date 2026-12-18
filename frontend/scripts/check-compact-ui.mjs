@@ -56,6 +56,24 @@ try{
   await render('components/HrLayout.jsx');await render('pages/portal/PortalLayout.jsx');await render('pages/portal/PortalLayout.jsx','PortalHome',{},'/portal');
  }
  const user={...person,role:'employee',accessRoles:['admin']};user.permissions=permissionsFor(user);globalThis.__compactReview.user=user;
+ const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
+ fixtures['/employees/progress']={items:[move],total:1};
+ const progressMarkup=await render('pages/EmployeesProgress.jsx');
+ for(const label of ['Employees Progress','Record progress','Promotion','Grade I','Grade II','New package','Lateral transfer','Demotion'])assert.ok(progressMarkup.includes(label),`Missing progress page: ${label}`);
+ const progressDetail=await render('pages/EmployeesProgress.jsx','ProgressDetail',{record:move,onClose(){}});
+ for(const label of ['Annual review','Approved by','New position/job-grade package applied','Administrator'])assert.ok(progressDetail.includes(label),`Missing progress detail: ${label}`);
+ fixtures['/employees/lookups']={writeDepartments:[{id:1,name:'Operations'}]};
+ fixtures['/employees/positions']={items:[{id:1,name:'Officer',departmentId:1,basicMinor:100000,allowanceMinor:0,requiresJobGrade:true}],total:1};
+ fixtures['/positions/1/grades']={items:[{id:1,name:'Grade I',basicMinor:100000,allowanceMinor:0}],total:1};
+ const progressFormMarkup=await render('pages/EmployeesProgress.jsx','ProgressDialog',{employee:{...person,departmentName:'Operations',positionName:'Officer',jobGradeId:1,jobGradeName:'Grade I'},onClose(){},onSaved(){}});
+ for(const label of ['Progress type','New department','New position','Job grade','Reason','current salary will be kept'])assert.ok(progressFormMarkup.includes(label),`Missing progress form: ${label}`);
+ assert.ok((await render('components/HrLayout.jsx','default',{},'/hr/employees-progress')).includes('Employees Progress'));
+ for(const roles of [['finance'],[]]){
+  const u={...person,role:'employee',accessRoles:roles};u.permissions=permissionsFor(u);globalThis.__compactReview.user=u;
+  assert.ok(!(await render('components/HrLayout.jsx','default',{},roles.length?'/finance':'/hr')).includes('Employees Progress'));
+ }
+ globalThis.__compactReview.user=user;
+
  for(const theme of ['dark','light']){
   document.documentElement.dataset.theme=theme;
   await render('components/HrLayout.jsx');await render('components/Skeleton.jsx','default',{variant:'dashboard'});

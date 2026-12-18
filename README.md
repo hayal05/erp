@@ -484,3 +484,11 @@ Run the end-to-end check with `node --test backend/tests/appraisalWorkflowEmbedd
 - Cash benefits add to gross pay separately from allowances. The existing tax-base option for basic plus taxable allowances includes taxable benefits too; basic-only remains unchanged. The existing pensionable package flag and basic-plus-pensionable setting also cover cash benefits, while basic-only pension remains unchanged.
 - Payroll stores benefit totals and item details alongside existing allowances, and exposes them in the salary sheet, payslips, reports and CSV. Drafts with changed benefit types must be regenerated and reviewed before approval. Approved/paid entries retain the exact saved amounts and breakdown.
 - Apply `035_typed_benefits.sql` before serving the new version. Existing records and outstanding approval fingerprints with no benefits are preserved. Clients that omit the benefit list keep the existing list on ordinary edits; an explicit empty list clears it.
+
+### Employees Progress (migration 036)
+
+- HR's **Employees Progress** sidebar page records promotion, demotion, and lateral transfer for an active employee, with a required reason and destination department, position, and job grade when required.
+- Each movement stores previous/new assignment snapshots, the progress type, reason, applied date, requester, reviewer (where applicable), and whether the salary package was applied. Search history by employee name/ID and filter by progress type.
+- HR chooses to keep the current salary (default) or replace it with the destination package, including its typed allowances and cash benefits. The current/new salary preview is shown before submission. No salary level or seniority ranking is inferred: HR classifies the change.
+- Existing independent HR approval and employee department/record scopes apply. Classified history, assignment changes, and any salary replacement commit together only when the movement is applied; rejected/stale requests change nothing. Current employee edits and existing position history retain their behavior.
+- Apply `036_employee_progress.sql` before serving the new version. No progress events are invented from legacy history. Records take effect on application/approval rather than scheduling a future movement.

@@ -38,6 +38,8 @@ import PortalLayout, { PortalHome } from './pages/portal/PortalLayout.jsx';
 // Placeholder pages: replaced task by task (Dashboard, Attendance, ...).
 const Placeholder = ({ title }) => <section><h1>{title}</h1></section>;
 
+const EmployeesProgress = lazy(() => import('./pages/EmployeesProgress.jsx'));
+const progressPage = <Suspense fallback={<Skeleton variant="table" />}><EmployeesProgress /></Suspense>;
 const PerformanceAppraisal = lazy(() => import('./pages/PerformanceAppraisal.jsx'));
 const MyAppraisals = lazy(() => import('./pages/portal/MyAppraisals.jsx'));
 const appraisalPage = <Suspense fallback={<Skeleton variant="table" />}><PerformanceAppraisal /></Suspense>;
@@ -98,6 +100,7 @@ export default function App() {
           <Route path="vacancies" element={<Vacancies />} />
           <Route path="retirement" element={<Retirement />} />
           <Route path="employees" element={<Employees />} />
+          <Route path="employees-progress" element={progressPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
           <Route path="departments/:id" element={<DepartmentDetail />} />
@@ -121,6 +124,7 @@ export default function App() {
           <Route path="vacancies" element={<Vacancies />} />
           <Route path="retirement" element={<Retirement />} />
           <Route path="employees" element={<Employees />} />
+          <Route path="employees-progress" element={progressPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
           <Route path="departments/:id" element={<DepartmentDetail />} />

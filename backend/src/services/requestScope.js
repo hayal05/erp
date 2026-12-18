@@ -28,7 +28,7 @@ export function requestVisibilitySql(user,params,alias='c'){
   scoped.push(`(${alias}.department='hr' AND ${alias}.permission='employees.manage' AND (
    (${alias}.path='/api/employees' AND ${destination}) OR
    EXISTS(SELECT 1 FROM employees se WHERE ${condition} AND
-    ${alias}.path=ANY(ARRAY['/api/employees/'||se.id::text,'/api/employees/'||se.id::text||'/activate','/api/employees/'||se.id::text||'/deactivate','/api/employees/'||se.id::text||'/suspend','/api/employees/'||se.id::text||'/terminate','/api/employees/'||se.id::text||'/resign','/api/employees/'||se.id::text||'/attachments']) AND
+    ${alias}.path=ANY(ARRAY['/api/employees/'||se.id::text,'/api/employees/'||se.id::text||'/activate','/api/employees/'||se.id::text||'/deactivate','/api/employees/'||se.id::text||'/suspend','/api/employees/'||se.id::text||'/terminate','/api/employees/'||se.id::text||'/resign','/api/employees/'||se.id::text||'/attachments','/api/employees/'||se.id::text||'/progress']) AND
     (NOT (${alias}.payload_preview ? 'departmentId') OR ${alias}.payload_preview->>'departmentId' IS NOT DISTINCT FROM se.department_id::text OR ${destination}))
   ))`);
  }

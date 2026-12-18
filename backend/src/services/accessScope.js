@@ -41,7 +41,7 @@ export async function assertEmployeeChangeScope(db,user,path,body={}){
  const permission='employees.manage';
  if(permissionScope(user,permission)===null)return;
  if(path==='/api/employees'){assertDepartmentScope(user,permission,body.departmentId);return;}
- const match=path.match(/^\/api\/employees\/(\d+)(?:\/(?:activate|deactivate|suspend|terminate|resign|attachments))?$/);
+ const match=path.match(/^\/api\/employees\/(\d+)(?:\/(?:activate|deactivate|suspend|terminate|resign|attachments|progress))?$/);
  if(!match)throw new HttpError(403,'This company-wide change requires All employees scope','forbidden');
  const id=Number(match[1]);await assertEmployeeScope(db,user,permission,id);
  if(Object.hasOwn(body,'departmentId')){
