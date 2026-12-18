@@ -68,6 +68,7 @@ export const employeeListQuery = {
   ...pageSchema,
   search: v.string({ max: 100 }),
   status: v.enum({ values: ['active', 'inactive'] }),
+  inactiveKind: v.enum({ values: ['suspended', 'terminated', 'resigned'] }),
   departmentId: v.int({ min: 1 }),
   shiftId: v.int({ min: 1 }),
 };

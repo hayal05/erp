@@ -10,3 +10,11 @@ test('review descriptions explain business actions and preserve the record refer
  assert.equal(changeLabel('POST','/api/settlements/7/payments'),'Record tax or pension settlement for payroll #7');
  assert.equal(fieldLabel('allowanceTaxable'),'Allowance Taxable');
 });
+
+test('employee status approvals identify the actual HR action',()=>{
+ assert.equal(changeLabel('POST','/api/employees/8/suspend'),'Suspend employee #8');
+ assert.equal(changeLabel('POST','/api/employees/8/terminate'),'Terminate employee #8');
+ assert.equal(changeLabel('POST','/api/employees/8/resign'),'Record resignation for employee #8');
+ assert.equal(changeLabel('POST','/api/employees/8/activate'),'Activate employee #8');
+ assert.equal(changeLabel('POST','/api/employees/8/deactivate'),'Deactivate employee #8');
+});

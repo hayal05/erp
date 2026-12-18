@@ -1,3 +1,4 @@
+import {employeeStatusLabel,employeeStatusTone} from './employeeStatus.js';
 import EmployeePersonalData from './EmployeePersonalData.jsx';
 import EmployeeAttachments from './EmployeeAttachments.jsx';
 import {useState} from 'react';
@@ -29,7 +30,7 @@ export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
   <header className="card employee-profile-hero">
    <div className="employee-profile-avatar" aria-hidden="true">{initials(p.fullName)}</div>
    <div className="employee-profile-identity"><h2>{p.fullName}</h2><p className="employee-profile-role">{p.positionName||p.jobTitle||'—'}</p>
-    <div className="row"><span className="muted">{p.departmentName||'—'}</span><Badge tone={p.status==='active'?'ok':'neutral'}>{p.status==='active'?'Active':'Inactive'}</Badge></div>
+    <div className="row"><span className="muted">{p.departmentName||'—'}</span><Badge tone={employeeStatusTone(p)}>{employeeStatusLabel(p)}</Badge></div>
     <small className="muted">Employee ID · {p.employeeCode}</small>
    </div>
   </header>

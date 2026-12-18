@@ -112,6 +112,13 @@ try{
  const rangePreview=await render('pages/Reports.jsx','Preview',{report:rangedReport,today:fixtures['/reports'].today});
  for(const label of ['Weekly','Monthly','Custom range','From date','To date']) assert.ok(rangePreview.includes(label));
 
+ const actionTrigger=await render('pages/EmployeeStatusMenu.jsx','default',{employee:person,onSelect(){}});
+ assert.ok(actionTrigger.includes('Employment actions for Example Employee')&&actionTrigger.includes('aria-haspopup="menu"')&&actionTrigger.includes('aria-expanded="false"'));
+ const actionItems=await render('pages/EmployeeStatusMenu.jsx','EmployeeStatusMenuItems',{employee:person,onSelect(){}});
+ for(const label of ['Suspend','Terminate','Resign'])assert.ok(actionItems.includes(`>${label}</button>`));
+ assert.ok(!actionItems.includes('Deactivate'),'Legacy deactivation button remains in the menu');
+ const suspendedItems=await render('pages/EmployeeStatusMenu.jsx','EmployeeStatusMenuItems',{employee:{...person,status:'inactive',inactiveKind:'suspended'},onSelect(){}});
+ assert.ok(/disabled=""[^>]*>Suspend<\/button>/.test(suspendedItems),'Current status is not disabled');
  const department={id:1,name:'Operations'},shift={id:1,name:'Day',startTime:'08:00',endTime:'17:00',workDays:[1,2,3,4,5],graceMinutes:10};
  const privateFacts={maritalStatus:'married',spouseName:'Example Spouse',childrenNames:['First Child','Second Child'],emergencyContactName:'Example Contact',emergencyContactAddress:'Emergency address',addressCity:'Addis Ababa',addressWoreda:'03',pensionNumber:'0000123',tinNumber:'0012345678'};
  for(const props of [{employee:null},{employee:{...person,...privateFacts}}]){
@@ -172,6 +179,10 @@ try{
  assert.ok(!own.includes('Probation period'),'Non-intern portal profile shows probation');
  const internAdmin=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,employmentType:'intern',probationDays:90}});
  assert.ok(internAdmin.includes('Probation period')&&internAdmin.includes('90 days'));
+ for(const [inactiveKind,label] of [['suspended','Suspended'],['terminated','Terminated'],['resigned','Resigned']]){
+  const html=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,status:'inactive',inactiveKind}});
+  assert.ok(html.includes(`>${label}</span>`),'Employee profile lost '+label);
+ }
  const adminProfileHtml=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts}});
  for(const text of ['Personal details','Employment','Contact &amp; account','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');

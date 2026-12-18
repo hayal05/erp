@@ -12,6 +12,8 @@ import { useToast } from '../components/Toast.jsx';
 import { get, post } from '../api/client.js';
 import SalaryProfileDialog from './SalaryProfileDialog.jsx';
 import EmployeeDialog from './EmployeeDialog.jsx';
+import EmployeeStatusMenu from './EmployeeStatusMenu.jsx';
+import { employeeStatusLabel, employeeStatusTone, EMPLOYEE_STATUS_FILTERS, employeeStatusQuery } from './employeeStatus.js';
 
 const PAGE_SIZE = 20;
 const TYPE_LABEL = { full_time: 'Full time', part_time: 'Part time', contract: 'Contract', intern: 'Intern' };
@@ -34,7 +36,7 @@ export default function Employees() {
   const [lookups, setLookups] = useState({ departments: [], shifts: [] });
   const [dialog, setDialog] = useState(null);       // null | { employee: null | row }
   const [salaryEmployee, setSalaryEmployee] = useState(null);
-  const [confirm, setConfirm] = useState(null);     // null | { employee, reason, busy }
+  const [confirm, setConfirm] = useState(null);     // null | { employee, action, reason, busy }
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload((n) => n + 1), []);
 
@@ -49,7 +51,7 @@ export default function Employees() {
   useEffect(() => {
     const ctrl = new AbortController();
     setState((s) => ({ ...s, loading: true, error: '' }));
-    get('/employees', { page, pageSize: PAGE_SIZE, search, status: filters.status, departmentId: filters.departmentId }, { signal: ctrl.signal })
+    get('/employees', { page, pageSize: PAGE_SIZE, search, ...employeeStatusQuery(filters.status), departmentId: filters.departmentId }, { signal: ctrl.signal })
       .then((res) => { setData(res); setState({ loading: false, error: '' }); })
       .catch((e) => { if (e.name !== 'AbortError') setState({ loading: false, error: e.message }); });
     return () => ctrl.abort();
@@ -59,11 +61,12 @@ export default function Employees() {
 
   async function changeStatus(employee, action, reason) {
     try {
-      await post(`/employees/${employee.id}/${action}`, reason ? { reason } : {});
-      toast.success(`${employee.fullName} was ${action === 'activate' ? 'activated' : 'deactivated'}`);
+      await post(`/employees/${employee.id}/${action.value}`, reason ? { reason } : {});
+      toast.success(`${employee.fullName} was ${action.past}`);
       setConfirm(null);
       refresh();
     } catch (e) {
+      if (e.code === 'approval_pending') { setConfirm(null); return; }
       toast.error(e.message);
       setConfirm((c) => c && { ...c, busy: false });
     }
@@ -76,15 +79,16 @@ export default function Employees() {
     { key: 'jobTitle', header: 'Title', render: (r) => r.jobTitle ?? '—' },
     { key: 'employmentType', header: 'Type', className: 'nowrap', render: (r) => TYPE_LABEL[r.employmentType] },
     { key: 'shiftName', header: 'Shift', className: 'nowrap' },
-    { key: 'status', header: 'Status', render: (r) => <Badge tone={r.status === 'active' ? 'ok' : 'neutral'}>{r.status === 'active' ? 'Active' : 'Inactive'}</Badge> },
+    { key: 'status', header: 'Status', render: (r) => <Badge tone={employeeStatusTone(r)}>{employeeStatusLabel(r)}</Badge> },
     { key: 'actions', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => (
       <span className="row">
         <EmployeeProfileLink employee={r}/>
         {canManage&&r.canManage!==false&&<Button size="sm" onClick={() => setDialog({ employee: r })} aria-label={`Edit ${r.fullName}`}>Edit</Button>}
         {canReadSalary&&r.canReadSalary!==false&&<Button size="sm" onClick={() => setSalaryEmployee(r)} aria-label={`Salary for ${r.fullName}`}>Salary</Button>}
-        {canManage && r.canManage!==false && (r.status === 'active'
-          ? <Button size="sm" variant="danger" onClick={() => setConfirm({ employee: r, reason: '', busy: false })} aria-label={`Deactivate ${r.fullName}`}>Deactivate</Button>
-          : <Button size="sm" onClick={() => changeStatus(r, 'activate')} aria-label={`Activate ${r.fullName}`}>Activate</Button>)}
+        {canManage && r.canManage!==false && <>
+          {r.status !== 'active' && <Button size="sm" onClick={() => setConfirm({employee:r,action:{value:'activate',label:'Activate',past:'activated'},reason:'',busy:false})} aria-label={`Activate ${r.fullName}`}>Activate</Button>}
+          <EmployeeStatusMenu employee={r} onSelect={action=>setConfirm({employee:r,action,reason:'',busy:false})}/>
+        </>}
       </span>
     ) },
   ];
@@ -102,7 +106,7 @@ export default function Employees() {
         <Field as="select" hideLabel label="Department" placeholder="All departments" value={filters.departmentId} onChange={setFilter('departmentId')}
           options={lookups.departments.map((d) => ({ value: d.id, label: d.name }))} />
         <Field as="select" hideLabel label="Status" placeholder="All statuses" value={filters.status} onChange={setFilter('status')}
-          options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
+          options={EMPLOYEE_STATUS_FILTERS} />
       </div>
 
       <Table caption="Employees" columns={columns} rows={data.items} loading={state.loading} error={state.error} onRetry={refresh}
@@ -116,14 +120,16 @@ export default function Employees() {
 
       {salaryEmployee && <SalaryProfileDialog key={salaryEmployee.id} employee={salaryEmployee} onClose={() => setSalaryEmployee(null)} />}
 
-      <Modal open={canManage&&!!confirm} title="Deactivate employee?" onClose={() => !confirm?.busy && setConfirm(null)}
+      <Modal open={canManage&&!!confirm} title={confirm?.action.value==='resign'?'Record resignation?':`${confirm?.action.label ?? 'Change'} employee?`} onClose={() => !confirm?.busy && setConfirm(null)}
         footer={<>
           <Button onClick={() => setConfirm(null)} disabled={confirm?.busy}>Cancel</Button>
-          <Button variant="danger" busy={confirm?.busy} onClick={() => { setConfirm((c) => ({ ...c, busy: true })); changeStatus(confirm.employee, 'deactivate', confirm.reason.trim()); }}>Deactivate</Button>
+          <Button variant={confirm?.action.value==='activate'?'primary':'danger'} busy={confirm?.busy} onClick={() => { setConfirm((c) => ({ ...c, busy: true })); changeStatus(confirm.employee, confirm.action, confirm.reason.trim()); }}>{confirm?.action.label ?? 'Confirm'}</Button>
         </>}>
         {confirm && (
           <div className="stack">
-            <p>{confirm.employee.fullName} will be signed out and blocked from login. Records are kept.</p>
+            <p>{confirm.action.value==='activate'
+              ? `${confirm.employee.fullName} will become active again and regain login access.`
+              : `Once applied, ${confirm.employee.fullName} will be ${confirm.action.past}, signed out and blocked from login. Existing records are kept.`}</p>
             <Field as="textarea" label="Reason (optional)" maxLength={500} value={confirm.reason} onChange={(e) => setConfirm((c) => ({ ...c, reason: e.target.value }))} />
           </div>
         )}
