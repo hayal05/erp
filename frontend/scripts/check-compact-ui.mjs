@@ -49,6 +49,8 @@ try{
   for(const file of ['Retirement','Dashboard','PerformanceAppraisal','WorkspaceHome','Employees','Departments','DepartmentDetail','Attendance','QrAttendance','Leave','Payroll','CompanyCosts','PayrollSettings','Settlements','Approvals','AccessManagement','Announcements','Vacancies','Settings','Login','ChangePassword'])await render(`pages/${file}.jsx`);
   for(const file of ['Profile','History','Leave','Payslips','Scan'])await render(`pages/portal/${file}.jsx`,'default',{},'/portal');
   await render('pages/Vacancies.jsx','default',{employee:true},'/portal/vacancies');
+  const leaveMarkup=await render('pages/Leave.jsx');
+  assert.equal(leaveMarkup.includes('Leave types'),roles.includes('admin')||roles.includes('hr'),'Company-wide leave configuration leaked or disappeared');
   const postings=await render('pages/Vacancies.jsx');
   assert.equal(postings.includes('Post vacancy'),roles.includes('admin')||roles.includes('hr'),'Posting controls leaked or disappeared');
   const access=await render('pages/AccessManagement.jsx','AccessDialog',{employee:person});
@@ -184,6 +186,14 @@ try{
  assert.match(await render('pages/PositionGrades.jsx','PositionGradeList',{positionId:1,canManage:true,startAdding:true}), />Save grade</);
  for(const name of ['HolidayDialog','ShiftDialog'])await render('pages/SettingsDialogs.jsx',name,{holiday:null,year:2026,shift});
  const request={id:1,employee:person.fullName,code:person.employeeCode,type:'Annual',dates:'30 Oct 2026',days:1,reason:'Family event'};
+ const leaveType={id:1,name:'Vacation',defaultDays:20,isPaid:true,hasBalance:true,active:true};
+ fixtures['/leave-admin/types']={year:2026,items:[leaveType,{id:2,name:'Old leave',defaultDays:3,isPaid:false,hasBalance:true,active:false}]};
+ const typeMarkup=await render('pages/LeaveTypes.jsx');
+ for(const value of ['Vacation','Old leave','Retired','Yearly entitlement','Paid','Add leave type'])assert.ok(typeMarkup.includes(value),`Leave configuration missing ${value}`);
+ for(const type of [null,leaveType]){
+   const markup=await render('pages/LeaveTypes.jsx','LeaveTypeDialog',{type,onClose(){},onSaved(){}});
+   for(const label of ['Leave name','Default yearly days','Entitlement type','Pay',type?'Available for new requests':'Add leave type'])assert.ok(markup.includes(label),`Leave editor missing ${label}`);
+ }
  for(const decision of ['approve','reject'])await render('pages/LeaveDialogs.jsx','DecisionDialog',{request,decision});
  await render('pages/LeaveDialogs.jsx','EntitlementDialog',{employee:person,year:2026,balance:{name:'Annual',entitled:20,adjusted:0,used:1,pending:0}});
  await render('pages/CorrectionDialog.jsx','default',{record:{...person,id:1,workDate:'2026-10-30',status:'present',checkInTime:'08:00',checkOutTime:'17:00'}});

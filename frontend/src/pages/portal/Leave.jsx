@@ -29,8 +29,10 @@ export default function Leave() {
   const [confirm, setConfirm] = useState(null); // { request, busy }
 
   useEffect(() => {
-    get('/leave/types').then((r) => setTypes(r.items)).catch((e) => toast.error(`Could not load leave types: ${e.message}`));
-  }, [toast, pageRefresh]);
+    const ctrl = new AbortController();
+    get('/leave/types', {}, {signal:ctrl.signal}).then((r) => {setTypes(r.items);setForm(f=>r.items.some(t=>String(t.id)===f.leaveTypeId)?f:{...f,leaveTypeId:''});}).catch((e) => {if(e.name!=='AbortError')toast.error(`Could not load leave types: ${e.message}`);});
+    return () => ctrl.abort();
+  }, [toast, pageRefresh, reload]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -92,7 +94,7 @@ export default function Leave() {
     <section className="stack portal-leave-page">
       <div className="row between">
         <h1>Leave</h1>
-        <div className="row portal-leave-controls">{years.length > 0 && <Field hideLabel label="Balance year" as="select" options={years} value={year ?? balances.year} disabled={busy} onChange={(e) => setYear(Number(e.target.value))} />}<Button size="sm" variant="primary" disabled={busy} onClick={()=>{setErrors({fields:{},message:''});setRequesting(true);}}>Request leave</Button></div>
+        <div className="row portal-leave-controls">{years.length > 0 && <Field hideLabel label="Balance year" as="select" options={years} value={year ?? balances.year} disabled={busy} onChange={(e) => setYear(Number(e.target.value))} />}<Button size="sm" variant="primary" disabled={busy||!types.length} onClick={()=>{setErrors({fields:{},message:''});setRequesting(true);}}>Request leave</Button></div>
       </div>
       <EmployeeLeaveBalances items={balances.items} year={balances.year}/>
 
@@ -129,7 +131,7 @@ export function EmployeeLeaveBalances({items,year}){
   if(!items.length)return null;
   return <ul className="leave-balances" aria-label={`Leave balances for ${year ?? 'this year'}`}>
     {items.map(balance=>{const view=balanceView(balance);return <li key={view.id} className={`card${view.empty?' leave-empty':''}`}>
-      <div className="row between leave-balance-heading"><strong>{view.name}</strong><span className="leave-headline">{balance.hasBalance?`${dayWord(balance.remaining)} left`:'No limit'}</span></div>
+      <div className="row between leave-balance-heading"><strong>{view.name}{balance.active===false&&<small className="muted"> (Retired)</small>}</strong><span className="leave-headline">{balance.hasBalance?`${dayWord(balance.remaining)} left`:'No limit'}</span></div>
     </li>;})}
   </ul>;
 }

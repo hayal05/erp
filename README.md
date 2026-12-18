@@ -492,3 +492,10 @@ Run the end-to-end check with `node --test backend/tests/appraisalWorkflowEmbedd
 - HR chooses to keep the current salary (default) or replace it with the destination package, including its typed allowances and cash benefits. The current/new salary preview is shown before submission. No salary level or seniority ranking is inferred: HR classifies the change.
 - Existing independent HR approval and employee department/record scopes apply. Classified history, assignment changes, and any salary replacement commit together only when the movement is applied; rejected/stale requests change nothing. Current employee edits and existing position history retain their behavior.
 - Apply `036_employee_progress.sql` before serving the new version. No progress events are invented from legacy history. Records take effect on application/approval rather than scheduling a future movement.
+
+### Customizable leave types (migration 037)
+
+- In **Leave → Leave types**, add a leave name, default annual working days, paid/unpaid status, and yearly limit or unlimited entitlement. Edit the name or default days and retire/reactivate a type without deleting its history.
+- Default edits apply to the current company calendar year and future years; previous-year defaults, saved individual entitlements/adjustments, and approved/pending request days remain unchanged. Reductions below reserved days are refused. Existing leave requests retain the name recorded when requested (legacy names are captured before the first rename).
+- Retired types cannot be selected for new requests. Existing requests can still be decided or cancelled, and their balances remain visible. Paid/unpaid status and limited/unlimited mode are chosen at creation and remain fixed to protect payroll/history; create a new type to change either.
+- Company-wide configuration requires leave management with All employees scope and uses the existing independent HR change approval process. Apply `037_custom_leave_types.sql` before serving this version. No environment changes are required.
