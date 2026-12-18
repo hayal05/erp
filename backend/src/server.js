@@ -1,6 +1,7 @@
 import customAccessRoutes from './routes/customAccess.js';
 import employeeAttachmentRoutes from './routes/employeeAttachments.js';
 import retirementRoutes from './routes/retirement.js';
+import trainingRoutes from './routes/training.js';
 import vacancyRoutes from './routes/vacancies.js';
 import {incrementalReads} from './middleware/incrementalReads.js';
 import express from 'express';
@@ -75,6 +76,7 @@ export function createApp({ serveFrontend = config.isProd, frontendDist } = {}) 
   operations.use('/api/appraisals', appraisalRoutes);
   operations.use('/api/retirement', retirementRoutes);
   operations.use('/api/vacancies', vacancyRoutes);
+  operations.use('/api/training', trainingRoutes);
   operations.use('/api/announcements', announcementRoutes);
   operations.use('/api/employees', employeeAttachmentRoutes);
   operations.use('/api/employees', employeeRoutes);
@@ -93,6 +95,7 @@ export function createApp({ serveFrontend = config.isProd, frontendDist } = {}) 
 
   app.use('/api/retirement', retirementRoutes);
   app.use('/api/vacancies', vacancyRoutes);
+  app.use('/api/training', trainingRoutes);
   app.use('/api/announcements', announcementRoutes);
   app.use('/api/audit-history', auditHistoryRoutes);
   app.use('/api/custom-access', customAccessRoutes);

@@ -1,6 +1,8 @@
 // Only fixed administrative operations may enter the queue. Daily attendance, QR,
 // personal profiles/passwords and existing leave decisions do not use this wrapper.
 const rules=[
+ ['hr','training.calls.manage',/^\/api\/training\/calls(?:\/\d+)?$/,['training_calls','training_records']],
+ ['hr','training.records.manage',/^\/api\/training\/records(?:\/\d+)?$/,['training_calls','training_records','employees']],
  ['hr','appraisals.configure',/^\/api\/appraisals\/cycles(?:\/\d+(?:\/(?:assignments|open))?)?$/,['appraisal_assignments','appraisal_cycles','appraisal_template_publications','employees']],
  ['hr','appraisals.configure',/^\/api\/appraisals\/templates\/\d+\/publications$/,['appraisal_template_publications','appraisal_template_ratings','appraisal_template_structures','appraisal_templates']],
  ['hr','appraisals.configure',/^\/api\/appraisals\/templates\/\d+\/structure$/,['appraisal_templates','appraisal_template_structures']],
@@ -27,6 +29,10 @@ const rules=[
 ];
 export function approvalPolicy(method,path){
  if(!['POST','PUT','PATCH','DELETE'].includes(method))return null;
- const found=rules.find(r=>r[2].test(path));return found?{department:found[0],permission:found[1],tables:found[3],...(found[1]==='vacancies.review'?{recordScope:{table:'vacancy_applications',id:Number(path.split('/').at(-1))}}:{})}:null;
+ const found=rules.find(r=>r[2].test(path));
+ if(!found)return null;
+ const policy={department:found[0],permission:found[1],tables:found[3],...(found[1]==='vacancies.review'?{recordScope:{table:'vacancy_applications',id:Number(path.split('/').at(-1))}}:{})};
+ if(found[1]==='training.calls.manage'||found[1]==='training.records.manage')policy.trainingOperation={kind:found[1],method,id:method==='POST'?null:Number(path.split('/').at(-1))};
+ return policy;
 }
 export const leaveDecision=(method,path)=>method==='POST'&&/^\/api\/leave-admin\/requests\/\d+\/(approve|reject)$/.test(path);

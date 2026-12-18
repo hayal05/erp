@@ -28,7 +28,7 @@ export const approvalWrap=fn=>wrap(async(req,res,next)=>{
   const {rows:[existing]}=await db.query("SELECT id FROM change_requests WHERE requester_id=$1 AND dedupe_key=$2 AND status='pending'",[user.id,hash]);
   if(existing)return existing;
   const {rows:[row]}=await db.query(`INSERT INTO change_requests(requester_id,department,permission,method,path,payload_cipher,payload_preview,fingerprint,dedupe_key)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,[user.id,policy.department,policy.permission,method,path,encrypt(body),preview(body),await fingerprint(db,policy),hash]);
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,[user.id,policy.department,policy.permission,method,path,encrypt(body),preview(body),await fingerprint(db,policy,body),hash]);
   await audit(db,{actorId:user.id,action:'change.request',entityType:'change_request',entityId:row.id,details:{department:policy.department,method,path}});
   return row;
  }).catch(async error=>{

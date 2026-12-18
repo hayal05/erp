@@ -2,14 +2,14 @@ import {VacancyUnreadProvider,useVacancyUnread} from '../../api/vacancyUnread.js
 import {PageRefreshProvider} from '../../api/pageRefresh.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Briefcase, CalendarCheck, CalendarDays, FileText, Home, LogOut, UserRound, ChevronDown } from 'lucide-react';
+import { GraduationCap, Briefcase, CalendarCheck, CalendarDays, FileText, Home, LogOut, UserRound, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../api/auth.jsx';
 import WorkspaceSwitcher from '../../components/WorkspaceSwitcher.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
 import { AnnouncementFeed } from '../Announcements.jsx';
 import { PORTAL_NAV, firstName } from './portalNav.js';
 
-const ICONS = { vacancies: Briefcase, profile: UserRound, home: Home, attendance: CalendarCheck, leave: CalendarDays, payslips: FileText };
+const ICONS = { training: GraduationCap, vacancies: Briefcase, profile: UserRound, home: Home, attendance: CalendarCheck, leave: CalendarDays, payslips: FileText };
 
 // Employee shell: sidebar on mouse-based desktop views; bottom navigation on touch devices.
 // Mounted inside RequireRole('employee'); the server enforces access on every request.

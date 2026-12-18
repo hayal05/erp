@@ -1,6 +1,8 @@
 import {HttpError} from '../middleware/error.js';
 import {assertEmployeeScope,permissionScope} from './accessScope.js';
 export const EMPLOYEE_OPERATIONS=[
+ {permission:'training.records.manage',area:'hr',pattern:/^\/api\/training\/records$/,body:true,pathSql:"'/api/training/records'"},
+ {permission:'training.records.manage',area:'hr',pattern:/^\/api\/training\/records\/(\d+)$/,table:'training_records',pathSql:"'/api/training/records/'||sr.id::text"},
  {permission:'salary_profiles.manage',area:'hr',pattern:/^\/api\/salary-profiles\/(\d+)$/,direct:true,pathSql:"'/api/salary-profiles/'||se.id::text"},
  {permission:'leave.manage',area:'hr',pattern:/^\/api\/leave-admin\/balances$/,body:true,pathSql:"'/api/leave-admin/balances'"},
  {permission:'deductions.manage',area:'finance',pattern:/^\/api\/deductions$/,body:true,pathSql:"'/api/deductions'"},
@@ -9,7 +11,7 @@ export const EMPLOYEE_OPERATIONS=[
  {permission:'vacancies.review',area:'hr',pattern:/^\/api\/vacancies\/(\d+)\/applications\/(\d+)$/,table:'vacancy_applications',idGroup:2,parentColumn:'vacancy_id',pathSql:"'/api/vacancies/'||sr.vacancy_id::text||'/applications/'||sr.id::text"},
 ];
 export async function assertRecordEmployeeScope(db,user,permission,table,id,parent){
- if(!['deduction_items','payroll_entries','vacancy_applications','leave_requests','leave_balances','employee_attachments'].includes(table))throw new Error('Invalid scoped record table');
+ if(!['training_records','deduction_items','payroll_entries','vacancy_applications','leave_requests','leave_balances','employee_attachments'].includes(table))throw new Error('Invalid scoped record table');
  const args=[id],extra=parent?` AND ${parent.column}=$2`:'';
  if(parent){if(!['period_id','vacancy_id'].includes(parent.column))throw new Error('Invalid parent column');args.push(parent.id);}
  const {rows:[record]}=await db.query(`SELECT employee_id FROM ${table} WHERE id=$1${extra}`,args);

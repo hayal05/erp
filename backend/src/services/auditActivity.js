@@ -10,6 +10,7 @@ const extra=(entity,permission,domains,fields)=>({entity,fields,allowed:user=>ha
 const sources={
  custom_role:record('custom_access_role'),custom_grant:record('custom_access_grant'),retirement:record('retirement_settings'),vacancy:record('vacancy'),application:record('vacancy_application'),
  attachment:record('employee_attachment'),employee:record('employee'),salary:record('salary_profile'),department:record('department'),position:record('position'),
+ training_call:record('training_call'),training_record:record('training_record'),
  attendance:record('attendance_record'),leave:record('leave_request'),leave_type:record('leave_type'),announcement:record('announcement'),
  payroll:record('payroll_period'),entry:record('payroll_period','payroll_entry'),access:record('access_employee'),
  settlement:record('settlement_period'),calculation:record('payroll_settings'),
@@ -22,7 +23,7 @@ const sources={
  request:extra('change_request','approvals.read',['audit.hr','audit.finance'],['department','requestedBy']),
 };
 export const AUDIT_AREAS={
- all:Object.keys(sources),retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
+ all:Object.keys(sources),training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
  leave:['leave','balance','leave_type'],announcements:['announcement'],payroll:['payroll','entry','deduction'],
  payroll_settings:['calculation','brackets','tax'],settlements:['settlement'],access:['access','custom_role','custom_grant'],settings:['shift','holiday'],approvals:['request'],
 };
