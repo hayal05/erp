@@ -24,6 +24,7 @@ export function canOpenPath(user,path){
  const normalized=path.replace(/^\/finance(?=\/|$)/,'/hr');
  if(normalized==='/hr'||normalized==='/hr/')return true;
  if(normalized==='/hr/reports'||normalized.startsWith('/hr/reports/'))return ['attendance.read','employees.read','leave.read','payroll.read','company_costs.read','settlements.read','access.manage','approvals.read','audit.hr','audit.finance','audit.access','vacancies.admin_read','vacancies.review','announcements.admin_read','appraisals.read'].some(permission=>allowed(user,permission));
+ if(normalized==='/hr/employees-progress'||normalized.startsWith('/hr/employees-progress/'))return allowed(user,'employees.read')&&allowed(user,'employees.manage');
  const match=HR_PATHS.find(([prefix])=>normalized===prefix||normalized.startsWith(prefix+'/'));
  return !!match&&allowed(user,match[1]);
 }

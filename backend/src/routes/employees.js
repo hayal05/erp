@@ -8,7 +8,7 @@ import { query, withTransaction } from '../db/pool.js';
 import { HttpError } from '../middleware/error.js';
 import { requirePermission } from '../middleware/auth.js';
 import { noStore } from '../middleware/noStore.js';
-import { validate } from '../middleware/validate.js';
+import { validate, v } from '../middleware/validate.js';
 import { audit, diffFields } from '../services/audit.js';
 import { hashPassword, passwordProblem } from '../services/password.js';
 import { likePattern, pageOffset, pageResult, pageSchema, setClause } from '../services/sql.js';
@@ -18,6 +18,7 @@ import { jobGradePay } from '../services/jobGrades.js';
 import {companyDate} from '../services/attendance.js';
 import { saveSalaryProfile, loadSalaryProfile } from '../services/salaryProfiles.js';
 import { PERSONAL_DATA_COLUMNS, PERSONAL_DATA_SELECT, isPersonalDataField, personalDataForWrite, toPersonalData } from '../services/employeePersonalData.js';
+import { progressBody, progressQuery, prepareEmployeeProgress, recordEmployeeProgress, readEmployeeProgress } from '../services/employeeProgress.js';
 import { employeeCreate, employeeListQuery, employeeUpdate, idParams, reasonBody, probationProblem } from '../services/hrSchemas.js';
 
 // Employees are never hard-deleted (attendance, leave and payroll history point at them):
@@ -83,6 +84,10 @@ router.get('/', validate(employeeListQuery, 'query'), wrap(async (req, res) => {
   res.json(await readEmployeeDirectory(req.user, req.query));
 }));
 
+router.get('/progress', requirePermission('employees.manage'), validate(progressQuery,'query'), wrap(async(req,res)=>{
+  res.json(await readEmployeeProgress({query},req.user,req.query));
+}));
+
 router.get('/lookups',wrap(async(req,res)=>{
  const args=[],condition=scopeSql(req.user,'employees.read','e',args);
  const {rows:departments}=permissionScope(req.user,'employees.read')===null?await query('SELECT id,name FROM departments ORDER BY name'):await query(`SELECT DISTINCT d.id,d.name FROM departments d JOIN employees e ON e.department_id=d.id WHERE ${condition} ORDER BY d.name`,args);
@@ -92,7 +97,7 @@ router.get('/lookups',wrap(async(req,res)=>{
  res.json({departments:departments.map(r=>({...r,id:Number(r.id)})),writeDepartments:writeDepartments.map(r=>({...r,id:Number(r.id)})),canCreate:manageScope===null||manageScope.departmentIds.length>0,createDepartmentIds:manageScope?.departmentIds??null,shifts:shifts.map(r=>({...r,id:Number(r.id)}))});
 }));
 // Assignment lookups do not grant access to organization-wide administration.
-router.get('/positions',requirePermission('employees.manage'),wrap(async(req,res)=>{
+router.get('/positions',requirePermission('employees.manage'),validate({departmentId:v.int({required:true,min:1}),search:v.string({max:100})},'query'),wrap(async(req,res)=>{
  const departmentId=Number(req.query.departmentId);
  if(!Number.isSafeInteger(departmentId)||departmentId<1)throw new HttpError(400,'Choose a department','validation');
  const scope=permissionScope(req.user,'employees.manage');
@@ -100,8 +105,11 @@ router.get('/positions',requirePermission('employees.manage'),wrap(async(req,res
   const {rows}=await query('SELECT 1 FROM employees WHERE id=ANY($1::bigint[]) AND department_id=$2 LIMIT 1',[scope.employeeIds,departmentId]);
   if(!rows.length)assertDepartmentScope(req.user,'employees.manage',departmentId);
  }
- const {rows}=await query('SELECT * FROM positions WHERE department_id=$1 ORDER BY lower(name),id LIMIT 100',[departmentId]);
- const {rows:[count]}=await query('SELECT count(*)::int AS total FROM positions WHERE department_id=$1',[departmentId]);
+ const args=[departmentId];
+ let where='department_id=$1';
+ if(req.query.search){args.push(likePattern(req.query.search));where+=" AND name ILIKE $2 ESCAPE '\\'";}
+ const {rows}=await query(`SELECT * FROM positions WHERE ${where} ORDER BY lower(name),id LIMIT 100`,args);
+ const {rows:[count]}=await query(`SELECT count(*)::int AS total FROM positions WHERE ${where}`,args);
  res.json({items:rows.map(toPosition),total:count.total});
 }));
 router.get('/:id/salary-preview',requirePermission('employees.manage'),wrap(async(req,res)=>{
@@ -286,6 +294,16 @@ router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetail
     return after;
   }).catch((err) => { throw translateDbError(err); });
   res.json(updated);
+}));
+
+// Progress has its own classified history. Validate the target before queuing, then
+// revalidate and update the assignment, optional salary and history atomically.
+router.post('/:id/progress', validate(idParams,'params'), validate(progressBody), async(req,res,next)=>{
+  try { await withTransaction(db=>prepareEmployeeProgress(db,req.user,req.params.id,req.body)); next(); }
+  catch(err){next(err);}
+}, wrap(async(req,res)=>{
+  const saved=await withTransaction(db=>recordEmployeeProgress(db,req.user,req.params.id,req.body)).catch(err=>{throw translateDbError(err);});
+  res.status(201).json(saved);
 }));
 
 // The existing inactive status still blocks login and excludes the employee from
