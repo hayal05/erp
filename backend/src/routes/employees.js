@@ -100,7 +100,7 @@ router.get('/positions',requirePermission('employees.manage'),wrap(async(req,res
   const {rows}=await query('SELECT 1 FROM employees WHERE id=ANY($1::bigint[]) AND department_id=$2 LIMIT 1',[scope.employeeIds,departmentId]);
   if(!rows.length)assertDepartmentScope(req.user,'employees.manage',departmentId);
  }
- const {rows}=await query('SELECT p.*,d.allowances AS department_allowances FROM positions p JOIN departments d ON d.id=p.department_id WHERE p.department_id=$1 ORDER BY lower(p.name),p.id LIMIT 100',[departmentId]);
+ const {rows}=await query('SELECT * FROM positions WHERE department_id=$1 ORDER BY lower(name),id LIMIT 100',[departmentId]);
  const {rows:[count]}=await query('SELECT count(*)::int AS total FROM positions WHERE department_id=$1',[departmentId]);
  res.json({items:rows.map(toPosition),total:count.total});
 }));

@@ -12,8 +12,6 @@ import Table, { Pager } from '../components/Table.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { del, get } from '../api/client.js';
 import DepartmentDialog from './DepartmentDialog.jsx';
-import { formatMoney } from '../api/money.js';
-import { allowanceTotals } from '../../../shared/allowances.mjs';
 import { deleteView, departmentRow, saveErrorView } from './departmentView.js';
 
 const PAGE_SIZE = 20;
@@ -67,12 +65,11 @@ export default function Departments() {
     { key: 'name', header: 'Department', render: (r) => <strong><WorkspaceLink to={`/hr/departments/${r.id}`}>{r.name}</WorkspaceLink></strong> },
     { key: 'positions', header: 'Positions', align: 'num' },
     { key: 'employees', header: 'Employees', align: 'num' },
-    { key:'allowances',header:'Monthly allowances',align:'num',render:r=>r.allowances?.length?formatMoney(allowanceTotals(r.allowances).allowanceMinor):'—' },
     { key: 'actions', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
       const dept = data.items.find((d) => d.id === r.id);
       return (
         <span className="row">
-          <Button size="sm" onClick={() => setDialog({ department: dept })} aria-label={`Edit ${r.name}`}>Edit</Button>
+          <Button size="sm" onClick={() => setDialog({ department: dept })} aria-label={`Rename ${r.name}`}>Rename</Button>
           <Button size="sm" variant="danger" onClick={() => setConfirm({ department: dept, busy: false, error: '' })} aria-label={`Delete ${r.name}`}>Delete</Button>
         </span>
       );

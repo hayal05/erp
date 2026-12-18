@@ -1,5 +1,5 @@
 import { formatMoney, parseMoney } from '../api/money.js';
-import { allowanceTotals, allowanceValues, parseAllowances, MAX_TEMPLATE_ALLOWANCES } from '../../../shared/allowances.mjs';
+import { allowanceTotals, allowanceValues, parseAllowances, MAX_TEMPLATE_ALLOWANCES, MAX_PROFILE_ALLOWANCES } from '../../../shared/allowances.mjs';
 export const allowanceFormRows = rows => rows.map(({type, amountMinor, taxable}) => ({type, amount:formatMoney(amountMinor), taxable}));
 export function allowancePayload(rows, max=MAX_TEMPLATE_ALLOWANCES) {
   const items=[];
@@ -18,7 +18,7 @@ export function editableAllowanceRows(form) {
   return nonzero ? [{type:'Allowance',amount:form.allowance,taxable:Boolean(form.allowanceTaxable)}] : [];
 }
 export const allowanceFormTotal = rows => {
-  const parsed=allowancePayload(rows,90);
+  const parsed=allowancePayload(rows,MAX_PROFILE_ALLOWANCES);
   return parsed.error ? null : allowanceTotals(parsed.value).allowanceMinor;
 };
 export const itemizedPayload = (form,max) => {

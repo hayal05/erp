@@ -11,8 +11,6 @@ import Modal from '../components/Modal.jsx';
 import Table, { Pager } from '../components/Table.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { del, get } from '../api/client.js';
-import DepartmentDialog from './DepartmentDialog.jsx';
-import { AllowanceList } from './AllowanceEditor.jsx';
 import PositionGrades from './PositionGrades.jsx';
 import PositionDialog from './PositionDialog.jsx';
 import { departmentIdFromParam, plural, saveErrorView } from './departmentView.js';
@@ -44,7 +42,6 @@ function Detail({ id }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0 });
   const [state, setState] = useState({ loading: true, error: '' });
-  const [editDepartment,setEditDepartment]=useState(false);
   const [gradePosition, setGradePosition] = useState(null);
   const [dialog, setDialog] = useState(null);     // null | { position: null | item }
   const [confirm, setConfirm] = useState(null);   // null | { position, busy, error }
@@ -97,7 +94,7 @@ function Detail({ id }) {
     { key: 'name', header: 'Position', render: (r) => <strong>{r.name}</strong> },
     { key: 'basic', header: 'Basic salary', align: 'num' },
     { key: 'allowance', header: 'Allowance', align: 'num', render: (r) => (
-      <span className="position-allowance">{r.allowance}{r.allowanceNote && <small className="muted">{r.allowanceNote}</small>}{!!r.allowances?.length&&<small className="muted">{r.allowances.slice(0,3).map(item=>item.type).join(', ')}{r.allowances.length>3?` +${r.allowances.length-3} more`:''}</small>}</span>
+      <span className="position-allowance">{r.allowance}{r.allowanceNote && <small className="muted">{r.allowanceNote}</small>}{!!r.allowances?.length&&<small className="muted">{r.allowances.slice(0,3).map(item=>item.type).join(', ')}{r.allowances.length>3?` +${r.allowances.length-3} more`: ''}</small>}</span>
     ) },
     { key: 'pension', header: 'Pension', className: 'nowrap' },
     { key: 'employees', header: 'Employees', align: 'num' },
@@ -129,10 +126,6 @@ function Detail({ id }) {
         </div>
       </div>
 
-      {dept&&<section className="card stack"><div className="row between"><h2>Department allowances</h2>{canManage&&<Button size="sm" onClick={()=>setEditDepartment(true)}>Edit allowances</Button>}</div>
-        <AllowanceList items={dept.allowances}/><small className="muted">Included when position salary is applied; existing salaries stay unchanged.</small>
-      </section>}
-      {editDepartment&&canManage&&dept&&<DepartmentDialog department={dept} onClose={()=>setEditDepartment(false)} onSaved={()=>{setEditDepartment(false);refresh();}}/>}
       <Table caption="Positions and salary" columns={columns} rows={data.items.map(positionRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty={search ? 'No positions match this search' : 'No positions yet. Add the first one.'} />
       <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} />
@@ -140,7 +133,7 @@ function Detail({ id }) {
       {gradePosition && <PositionGrades key={gradePosition.id} position={gradePosition} canManage={canManage} onClose={() => setGradePosition(null)} />}
 
       {canManage && dialog && (
-        <PositionDialog key={dialog.position?.id ?? 'new'} departmentId={id} departmentAllowances={dept?.allowances} position={dialog.position}
+        <PositionDialog key={dialog.position?.id ?? 'new'} departmentId={id} position={dialog.position}
           onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh(); }} />
       )}
 

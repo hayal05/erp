@@ -28,13 +28,11 @@ BEGIN
 END;
 $$;
 
-ALTER TABLE departments ADD COLUMN allowances jsonb
-  CHECK (valid_allowances(allowances, 30));
 ALTER TABLE positions ADD COLUMN allowances jsonb
   CHECK (valid_allowances(allowances, 30, allowance_minor));
 ALTER TABLE position_job_grades ADD COLUMN allowances jsonb
   CHECK (valid_allowances(allowances, 30, allowance_minor));
 ALTER TABLE salary_profiles ADD COLUMN allowances jsonb
-  CHECK (valid_allowances(allowances, 90, allowance_minor));
+  CHECK (valid_allowances(allowances, 60, allowance_minor));
 ALTER TABLE payroll_entries ADD COLUMN allowances jsonb
-  CHECK (valid_allowances(allowances, 90, allowance_minor));
+  CHECK (valid_allowances(allowances, 60, allowance_minor));

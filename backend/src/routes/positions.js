@@ -20,7 +20,7 @@ import { POSITION_COLUMNS, parsePosition, toPosition } from '../services/positio
 // at /api/positions (edit + delete by id). Both sit behind HR-only guards; a locked tablet session is refused by lockGate.
 // A position is a template: nothing here changes any employee's salary (task 6.5 copies a package at assignment time).
 const SELECT = `SELECT p.id, p.department_id, p.name, p.basic_minor, p.allowance_minor, p.allowance_taxable, p.allowance_pensionable,
-  p.pension_applies, p.requires_job_grade, p.allowances, (SELECT d.allowances FROM departments d WHERE d.id=p.department_id) AS department_allowances, (SELECT count(*)::int FROM employees e WHERE e.position_id = p.id) AS employee_count FROM positions p`;
+  p.pension_applies, p.requires_job_grade, p.allowances, (SELECT count(*)::int FROM employees e WHERE e.position_id = p.id) AS employee_count FROM positions p`;
 async function findPosition(db, id) {
   const { rows: [r] } = await db.query(`${SELECT} WHERE p.id = $1`, [id]);
   return r ? toPosition(r) : null;

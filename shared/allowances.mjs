@@ -1,8 +1,8 @@
 // Allowance amounts are whole minor units. A template can contain up to 30 names;
-// the employee package can contain up to 90 after inheriting three templates.
+// the employee package can contain up to 60 after combining position and grade templates.
 export const MAX_ALLOWANCE_MINOR = 9_999_999_999_999;
 export const MAX_TEMPLATE_ALLOWANCES = 30;
-export const MAX_PROFILE_ALLOWANCES = 90;
+export const MAX_PROFILE_ALLOWANCES = 60;
 const key = type => type.trim().toLowerCase();
 
 export function allowanceTotals(items) {
@@ -38,13 +38,13 @@ export function mergeAllowances(...lists) {
   return [...items.values()];
 }
 // Preserve the original single-allowance grade replacement for legacy records.
-// Named department defaults are overridden by the same name on the position, then grade.
+// Named position defaults are overridden by the same name on a job grade.
 export function composePositionSalary(position, grade) {
   if (!position) return null;
   const selected = grade ? {...position, basicMinor:grade.basicMinor, allowanceMinor:grade.allowanceMinor} : position;
-  if (position.allowances == null && grade?.allowances == null && !position.departmentAllowances?.length) return selected;
+  if (position.allowances == null && grade?.allowances == null) return selected;
   const positionItems = position.allowances ?? (grade ? [] : legacyAllowance(position.allowanceMinor, position.allowanceTaxable));
   const gradeItems = grade ? grade.allowances ?? legacyAllowance(grade.allowanceMinor, position.allowanceTaxable) : [];
-  const items = mergeAllowances(position.departmentAllowances, positionItems, gradeItems);
+  const items = mergeAllowances(positionItems, gradeItems);
   return {...selected, ...allowanceValues(items)};
 }

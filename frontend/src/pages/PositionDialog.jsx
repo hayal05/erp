@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import AllowanceEditor,{AllowanceList} from './AllowanceEditor.jsx';
+import AllowanceEditor from './AllowanceEditor.jsx';
 import { editableAllowanceRows } from './allowanceForm.js';
 import Modal from '../components/Modal.jsx';
 import Button from '../components/Button.jsx';
@@ -13,7 +13,7 @@ import { saveErrorView } from './departmentView.js';
 import { EMPTY_POSITION, POSITION_NAME_MAX, buildPosition, monthlyTotal, positionChanged, positionForm, positionServerFields, validatePosition } from './positionForm.js';
 
 // Add (position = null) or edit one position of a department. Mount with a `key` so the form resets each time it opens.
-export default function PositionDialog({ departmentId, departmentAllowances, position, onClose, onSaved }) {
+export default function PositionDialog({ departmentId, position, onClose, onSaved }) {
   const toast = useToast();
   const [section, setSection] = useState('details');
   const showGrades = section !== 'details';
@@ -97,7 +97,6 @@ export default function PositionDialog({ departmentId, departmentAllowances, pos
           <Field label="Monthly basic salary" inputMode="decimal" autoComplete="off" value={form.basic} error={fields.basic} onChange={set('basic')} />
         </>}
         <AllowanceEditor rows={editableAllowanceRows(form)} onChange={allowances=>{setForm(f=>({...f,allowances}));setFields(x=>({...x,allowances:undefined}));}} error={fields.allowances||fields.allowance} title="Position allowances" disabled={busy}/>
-        {!!departmentAllowances?.length&&<div className="full stack"><strong>Inherited department allowances</strong><AllowanceList items={departmentAllowances}/><small className="muted">Position and grade types with the same name override department defaults.</small></div>}
         {!positionPay&&<small className="muted full">Position allowances apply to all grades unless overridden by a grade with the same type.</small>}
         {(position || noGradeNeeded || grades.length > 0) && <fieldset className="salary-profile-flags full"><legend>Tax &amp; pension</legend>
           <div className="row">
@@ -106,7 +105,7 @@ export default function PositionDialog({ departmentId, departmentAllowances, pos
           </div>
           <small className="muted">Per-type taxable flags take effect when payroll uses basic plus taxable allowances. Pensionability still follows the package setting.</small>
         </fieldset>}
-        {total && <div className="position-total full" aria-live="polite"><span>Position monthly total (before department defaults)</span><strong>{total}</strong></div>}
+        {total && <div className="position-total full" aria-live="polite"><span>Monthly total</span><strong>{total}</strong></div>}
         {position && <small className="muted full">Existing salaries stay unchanged. Renaming updates job titles.</small>}
       </form>}
       {!position && !noGradeNeeded && draftIndex !== null && <GradeForm

@@ -1,28 +1,25 @@
 // Pure helpers for the HR Departments page (task 6.8). Counts come from the server (`employeeCount`, `positionCount`);
 // nothing here talks to the network or the browser, so it is all unit-tested.
 
-import { allowanceFormRows, allowancePayload } from './allowanceForm.js';
-
 export const NAME_MAX = 100; // same limit as the server (departmentBody)
 
 export const EMPTY_DEPARTMENT = { name: '' };
-export const departmentForm = (d) => ({ name: d.name, ...(d.allowances == null ? {} : {allowances:allowanceFormRows(d.allowances)}) });
+export const departmentForm = (d) => ({ name: d.name });
 
 export function validateDepartment(f) {
   const e = {};
   const name = String(f.name ?? '').trim();
   if (!name) e.name = 'Give the department a name';
   else if (name.length > NAME_MAX) e.name = `At most ${NAME_MAX} characters`;
-  if(f.allowances !== undefined){const result=allowancePayload(f.allowances);if(result.error)e.allowances=result.error;}
   return e;
 }
-export const buildDepartment = (f) => ({ name: String(f.name ?? '').trim(), ...(f.allowances === undefined ? {} : {allowances:allowancePayload(f.allowances).value}) });
+export const buildDepartment = (f) => ({ name: String(f.name ?? '').trim() });
 // Case-only changes count as a change: the server stores the name as typed.
-export const departmentChanged = (f, d) => buildDepartment(f).name !== d.name || JSON.stringify(buildDepartment(f).allowances ?? []) !== JSON.stringify(d.allowances ?? []);
+export const departmentChanged = (f, d) => buildDepartment(f).name !== d.name;
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export const departmentRow = (d) => ({ id: d.id, name: d.name, employees: d.employeeCount ?? 0, positions: d.positionCount ?? 0, ...(d.allowances == null ? {} : {allowances:d.allowances}) });
+export const departmentRow = (d) => ({ id: d.id, name: d.name, employees: d.employeeCount ?? 0, positions: d.positionCount ?? 0 });
 
 // What the delete dialog should say. `blocked` is true when the counts already show the server will refuse; the server stays the
 // authority (counts can be stale), and its own message is shown if it refuses anyway. Positions are named first, like the server does.

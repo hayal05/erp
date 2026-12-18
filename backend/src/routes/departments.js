@@ -6,8 +6,7 @@ import { HttpError } from '../middleware/error.js';
 import { requirePermission } from '../middleware/auth.js';
 import { noStore } from '../middleware/noStore.js';
 import { validate } from '../middleware/validate.js';
-import { normalizeAllowances } from '../../../shared/allowances.mjs';
-import { audit, diffFields } from '../services/audit.js';
+import { audit } from '../services/audit.js';
 import { likePattern, pageOffset, pageResult } from '../services/sql.js';
 import { isFkViolation, translateDbError } from '../services/dbErrors.js';
 import { departmentBody, departmentListQuery, idParams } from '../services/hrSchemas.js';
@@ -19,9 +18,9 @@ router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePer
 router.param('id',(req,res,next,id)=>{if(!['GET','HEAD'].includes(req.method))return next();assertDepartmentReadScope({query},req.user,'organization.read',id).then(()=>next(),next);});
 router.use('/:id/positions', departmentPositions); // list + create positions of one department (task 6.3)
 
-const toDepartment = (r) => ({ id: Number(r.id), name: r.name, employeeCount: r.employee_count, positionCount: r.position_count, ...(r.allowances == null ? {} : { allowances: normalizeAllowances(r.allowances) }) });
+const toDepartment = (r) => ({ id: Number(r.id), name: r.name, employeeCount: r.employee_count, positionCount: r.position_count });
 // One column list for the list, the detail and every write response, so they always carry the same counts (task 6.4).
-const SELECT = `SELECT d.id, d.name, d.allowances, (SELECT count(*)::int FROM employees e WHERE e.department_id = d.id) AS employee_count,
+const SELECT = `SELECT d.id, d.name, (SELECT count(*)::int FROM employees e WHERE e.department_id = d.id) AS employee_count,
   (SELECT count(*)::int FROM positions p WHERE p.department_id = d.id) AS position_count FROM departments d`;
 async function findDepartment(db, id) {
   const { rows: [r] } = await db.query(`${SELECT} WHERE d.id = $1`, [id]);
@@ -55,8 +54,8 @@ router.get('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
 
 router.post('/', validate(departmentBody), wrap(async (req, res) => {
   const created = await withTransaction(async (db) => {
-    const { rows: [row] } = await db.query('INSERT INTO departments (name,allowances) VALUES ($1,$2::jsonb) RETURNING id', [req.body.name, req.body.allowances == null ? null : JSON.stringify(req.body.allowances)]);
-    await audit(db, { actorId: req.user.id, action: 'department.create', entityType: 'department', entityId: row.id, details: { ...req.body } });
+    const { rows: [row] } = await db.query('INSERT INTO departments (name) VALUES ($1) RETURNING id', [req.body.name]);
+    await audit(db, { actorId: req.user.id, action: 'department.create', entityType: 'department', entityId: row.id, details: { name: req.body.name } });
     return findDepartment(db, row.id);
   }).catch((err) => { throw translateDbError(err); });
   res.status(201).json(created);
@@ -65,15 +64,12 @@ router.post('/', validate(departmentBody), wrap(async (req, res) => {
 router.patch('/:id', validate(idParams, 'params'), validate(departmentBody), wrap(async (req, res) => {
   const { id } = req.params;
   const updated = await withTransaction(async (db) => {
-    const { rows: [cur] } = await db.query('SELECT name,allowances FROM departments WHERE id = $1 FOR UPDATE', [id]);
+    const { rows: [cur] } = await db.query('SELECT name FROM departments WHERE id = $1 FOR UPDATE', [id]);
     if (!cur) throw notFound();
-    const before = {name:cur.name, allowances:cur.allowances == null ? null : normalizeAllowances(cur.allowances)};
-    const after = {...before, ...req.body};
-    const changes = diffFields(before, after, ['name','allowances']);
-    if (Object.keys(changes).length) {
-      await db.query('UPDATE departments SET name = $2, allowances=$3::jsonb WHERE id = $1', [id, after.name, after.allowances == null ? null : JSON.stringify(after.allowances)]);
+    if (cur.name !== req.body.name) {
+      await db.query('UPDATE departments SET name = $2 WHERE id = $1', [id, req.body.name]);
       await audit(db, { actorId: req.user.id, action: 'department.update', entityType: 'department', entityId: id,
-        details: { changes } });
+        details: { changes: { name: { from: cur.name, to: req.body.name } } } });
     }
     return findDepartment(db, id);
   }).catch((err) => { throw translateDbError(err); });
@@ -86,7 +82,7 @@ router.patch('/:id', validate(idParams, 'params'), validate(departmentBody), wra
 router.delete('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
   const { id } = req.params;
   await withTransaction(async (db) => {
-    const { rows: [cur] } = await db.query('SELECT name,allowances FROM departments WHERE id = $1 FOR UPDATE', [id]);
+    const { rows: [cur] } = await db.query('SELECT name FROM departments WHERE id = $1 FOR UPDATE', [id]);
     if (!cur) throw notFound();
     if ((await db.query('SELECT 1 FROM positions WHERE department_id = $1 LIMIT 1', [id])).rowCount) {
       throw new HttpError(409, 'Department still has positions. Delete its positions first.', 'in_use');

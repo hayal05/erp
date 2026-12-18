@@ -23,7 +23,6 @@ export const toPosition = (row) => ({
   basicMinor: Number(row.basic_minor), allowanceMinor: Number(row.allowance_minor),
   allowanceTaxable: row.allowance_taxable, allowancePensionable: row.allowance_pensionable, pensionApplies: row.pension_applies,
   ...(row.allowances == null ? {} : {allowances:normalizeAllowances(row.allowances)}),
-  ...(row.department_allowances == null ? {} : {departmentAllowances:normalizeAllowances(row.department_allowances)}),
   ...(row.requires_job_grade ? { requiresJobGrade: true } : {}),
   ...(row.employee_count === undefined ? {} : { employeeCount: Number(row.employee_count) }),
 });
@@ -35,7 +34,7 @@ export const positionSalary = (position) => salaryValues(position);
 // salary edit or delete of the position waits until this transaction ends (the copied package and job title are then
 // exactly what the position held). 400 when it does not exist, 422 when it belongs to another department (task 6.5).
 export async function loadAssignablePosition(db, positionId, departmentId) {
-  const { rows: [row] } = await db.query('SELECT p.*,d.allowances AS department_allowances FROM positions p JOIN departments d ON d.id=p.department_id WHERE p.id = $1 FOR SHARE OF p,d', [positionId]);
+  const { rows: [row] } = await db.query('SELECT * FROM positions WHERE id = $1 FOR SHARE', [positionId]);
   if (!row) throw validationError({ positionId: 'Position not found' });
   const message = departmentId == null ? 'Choose a department before choosing a position'
     : Number(row.department_id) !== Number(departmentId) ? 'This position belongs to a different department' : null;
