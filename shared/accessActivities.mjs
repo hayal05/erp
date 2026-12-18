@@ -1,17 +1,18 @@
 // Fixed activity identifiers. Role names never imply powers; access.manage is never delegable.
 export const ACTIVITY_GROUPS=[
- ['People',[['employees.read','View employee profiles and retirement'],['employees.manage','Manage employees and attachments (retirement age with All employees scope)'],['salary_profiles.manage','Manage salary profiles']]],
+ ['People',[['employees.read','View employee profiles and retirement'],['employees.manage','Manage employee personal/family data, internship probation, profiles and attachments (retirement age with All employees scope)'],['employees.status.manage','Suspend, terminate, resign and reactivate employees'],['salary_profiles.manage','Manage salary profiles, allowances and benefits']]],
+ ['Employees Progress',[['employees.progress.read','View employee progress history'],['employees.progress.manage','Record promotions, demotions and lateral transfers (including optional position salary)']]],
  ['Attendance',[['attendance.read','View attendance and selfies'],['attendance.manage','Correct attendance'],['attendance.qr.read','View QR attendance'],['attendance.qr','Generate QR codes'],['attendance.qr.lock','Lock and unlock own QR screen']]],
- ['Organization',[['organization.read','View scoped departments and shared schedules'],['organization.manage','Manage departments, positions, holidays and schedules']]],
- ['Leave',[['leave.read','View leave'],['leave.manage','Review leave and adjust balances']]],
+ ['Organization',[['organization.read','View scoped departments and shared schedules'],['organization.manage','Manage departments, positions, job grades, allowances, benefits, holidays and schedules']]],
+ ['Leave',[['leave.read','View leave'],['leave.manage','Review leave and adjust balances'],['leave.types.manage','Configure leave types and default days (All employees scope)']]],
  ['Payroll',[['payroll.read','View payroll'],['payroll.prepare','Edit payroll entries (generate and regenerate with All employees scope)'],['payroll.approve','Submit payroll approval'],['payroll.pay','Record payroll payment'],['payroll_settings.read','View shared payroll settings'],['payroll_settings.manage','Change payroll settings'],['deductions.read','View deductions'],['deductions.manage','Manage deductions'],['company_costs.read','View company costs'],['settlements.read','View settlements'],['settlements.manage','Record settlements']]],
  ['Communication',[['announcements.admin_read','View shared company announcements'],['announcements.manage','Manage announcements'],['vacancies.admin_read','View internal vacancies and applications'],['vacancies.manage','Post and edit vacancies'],['vacancies.review','Review applications']]],
- ['Training and Development',[['training.admin_read','View training calls and records'],['training.calls.manage','Post and edit company-wide training calls'],['training.records.manage','Nominate employees and manage training records']]],
+ ['Training and Development',[['training.admin_read','View training calls and records'],['training.calls.manage','Manage targeted training calls and nominate selected employees (All employees scope)'],['training.records.manage','Manage employee training nominations and completion records']]],
  ['Performance Appraisal',[['appraisals.read','View appraisals'],['appraisals.configure','Configure appraisal templates and cycles'],['appraisals.review','Review appraisals'],['appraisals.approve','Approve appraisals']]],
  ['Review and reports',[['dashboard.read','View dashboard for scoped employees'],['approvals.read','View permitted approval requests'],['changes.hr.approve','Approve another person’s permitted HR changes'],['changes.finance.approve','Approve another person’s permitted Finance changes'],['audit.hr','View permitted HR audit records'],['audit.finance','View permitted Finance audit records'],['access.read','View access assignments']]]
 ];
 export const ACTIVITY_IDS=ACTIVITY_GROUPS.flatMap(([,items])=>items.map(([id])=>id));
-export const SCOPED_ACTIVITIES=['training.admin_read','training.records.manage','appraisals.read','appraisals.review','appraisals.approve','announcements.admin_read','salary_profiles.manage','leave.read','leave.manage','deductions.read','deductions.manage','payroll.read','payroll.prepare','company_costs.read','dashboard.read','access.read','organization.read','payroll_settings.read','vacancies.read','vacancies.admin_read','vacancies.review','changes.finance.approve','audit.finance','employees.manage','employees.read','attendance.read','attendance.manage','attendance.qr.read','attendance.qr','attendance.qr.lock','approvals.read','changes.hr.approve','audit.hr'];
+export const SCOPED_ACTIVITIES=['employees.status.manage','employees.progress.read','employees.progress.manage','training.admin_read','training.records.manage','appraisals.read','appraisals.review','appraisals.approve','announcements.admin_read','salary_profiles.manage','leave.read','leave.manage','deductions.read','deductions.manage','payroll.read','payroll.prepare','company_costs.read','dashboard.read','access.read','organization.read','payroll_settings.read','vacancies.read','vacancies.admin_read','vacancies.review','changes.finance.approve','audit.finance','employees.manage','employees.read','attendance.read','attendance.manage','attendance.qr.read','attendance.qr','attendance.qr.lock','approvals.read','changes.hr.approve','audit.hr'];
 export const ACTIVITY_DEPENDENCIES={
  'training.calls.manage':['training.admin_read','audit.hr','approvals.read'],
  'training.records.manage':['training.admin_read','employees.read','audit.hr','approvals.read'],
@@ -24,6 +25,10 @@ export const ACTIVITY_DEPENDENCIES={
  'company_costs.read':['payroll.read'],
  'vacancies.admin_read':['vacancies.read'],
  'employees.manage':['employees.read','audit.hr','approvals.read'],
+ 'employees.status.manage':['employees.read','audit.hr','approvals.read'],
+ 'employees.progress.read':['employees.read'],
+ 'employees.progress.manage':['employees.progress.read','audit.hr','approvals.read'],
+ 'leave.types.manage':['leave.read','audit.hr','approvals.read'],
  'salary_profiles.manage':['payroll.read','employees.read','payroll_settings.read','audit.hr','approvals.read'],
  'organization.manage':['organization.read','audit.hr','approvals.read'],
  'attendance.manage':['attendance.read','audit.hr','approvals.read'],

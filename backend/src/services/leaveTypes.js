@@ -16,7 +16,7 @@ export const leaveTypeUpdate = {
 
 // Company-wide configuration cannot be granted merely by a department or employee scope.
 export function assertLeaveConfiguration(user){
-  if(permissionScope(user,'leave.manage')!==null)throw new HttpError(403,'Leave type configuration requires All employees scope','forbidden');
+  if(permissionScope(user,'leave.types.manage')!==null)throw new HttpError(403,'Leave type configuration requires All employees scope','forbidden');
 }
 export const leaveTypeView = row => ({id:Number(row.id),code:row.code,name:row.name,isPaid:row.is_paid,hasBalance:row.has_balance,
   defaultDays:Number(row.default_days),active:row.active});

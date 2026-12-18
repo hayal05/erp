@@ -48,7 +48,7 @@ before(async()=>{
  }
  const requestor=await create({departmentId:dept.id}),review=await create({departmentId:dept.id});
  for(const e of [requestor,review,employee])await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
- const role=await response(admin.post('/api/custom-access/roles').send({name:'Scoped HR progress',activities:['employees.read','employees.manage','approvals.read','changes.hr.approve']}),201);
+ const role=await response(admin.post('/api/custom-access/roles').send({name:'Scoped HR progress',activities:['employees.progress.manage','changes.hr.approve']}),201);
  for(const e of [requestor,review])await response(admin.post(`/api/custom-access/employees/${e.id}/custom-grants`).send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
  scoped=await signIn(app,{username:requestor.username,password});reviewer=await signIn(app,{username:review.username,password});plain=await signIn(app,{username:employee.username,password});
 });
@@ -118,7 +118,16 @@ test('scoped HR cannot cross departments; scoped independent reviewer can approv
  const e=await create({departmentId:dept.id,positionId:position.id,jobGradeId:gradeI.id});
  assert.equal((await submit(scoped,e,move(e,'lateral_transfer',{departmentId:otherDept.id,positionId:otherPosition.id}))).status,403);
  const invalid=await submit(scoped,employee,move(employee,'lateral_transfer',{departmentId:dept.id,positionId:position.id,jobGradeId:gradeI.id}));assert.equal(invalid.status,404);
- const filtered=await response(scoped.get('/api/employees?scope=employees.manage&status=active'));assert.ok(filtered.items.every(r=>r.departmentId===dept.id));
+ const filtered=await response(scoped.get('/api/employees?scope=employees.progress.manage&status=active'));assert.ok(filtered.items.every(r=>r.departmentId===dept.id));
+ assert.equal((await scoped.patch(`/api/employees/${e.id}`).send({phone:'123'})).status,403);
+ assert.equal((await scoped.post(`/api/employees/${e.id}/suspend`).send({})).status,403);
+ assert.equal((await scoped.get(`/api/employees/${e.id}/salary-preview`)).status,403);
+ assert.equal((await scoped.get(`/api/employees/${e.id}/salary-preview?scope=employees.progress.manage`)).status,200);
+ assert.deepEqual((await response(scoped.get('/api/employees/lookups?scope=employees.progress.manage'))).writeDepartments.map(d=>d.id),[dept.id]);
+ assert.equal((await scoped.get(`/api/employees/positions?departmentId=${dept.id}&scope=employees.progress.manage`)).status,200);
+ assert.equal((await scoped.get(`/api/employees/positions?departmentId=${otherDept.id}&scope=employees.progress.manage`)).status,403);
+ assert.equal((await scoped.get(`/api/positions/${position.id}/grades`)).status,200);
+ assert.equal((await scoped.get(`/api/positions/${otherPosition.id}/grades`)).status,404);
  const queued=await response(submit(scoped,e,move(e,'promotion',{departmentId:dept.id,positionId:position.id,jobGradeId:gradeII.id})),202);
  const inbox=await response(reviewer.get('/api/change-requests'));assert.ok(inbox.items.some(r=>r.id===queued.requestId&&r.canReview));
  await response(reviewer.post(`/api/change-requests/${queued.requestId}/approve`).send({}));
@@ -137,4 +146,26 @@ test('rejected and stale requests never create progress rows or apply salary',as
  const refused=await admin.post(`/api/change-requests/${stale.requestId}/approve`).send({});
  assert.equal(refused.status,409);assert.equal(refused.body.error.code,'stale_request');
  assert.equal((await history(e.id)).total,0);assert.equal((await getEmployee(e.id)).jobGradeId,gradeI.id);assert.deepEqual(await profile(e.id),before);
+});
+
+test('read-only progress and ordinary employee editors remain distinct activities',async()=>{
+ const target=await create({departmentId:dept.id,positionId:position.id,jobGradeId:gradeI.id});
+ const body=move(target,'promotion',{departmentId:dept.id,positionId:position.id,jobGradeId:gradeII.id});
+ await response(submit(admin,target,body),201);
+ for(const [name,activities,canRead] of [['Progress viewer',['employees.progress.read'],true],['Employee profile editor',['employees.manage'],false]]){
+  const e=await create({departmentId:dept.id});await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
+  const role=await response(admin.post('/api/custom-access/roles').send({name,activities}),201);
+  await response(admin.post(`/api/custom-access/employees/${e.id}/custom-grants`).send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
+  const client=await signIn(app,{username:e.username,password});
+  const result=await client.get(`/api/employees/progress?employeeId=${target.id}`);
+  assert.equal(result.status,canRead?200:403);
+  if(canRead)assert.equal(result.body.total,1);
+  assert.equal((await submit(client,target,body)).status,403);
+  assert.equal((await client.post(`/api/employees/${target.id}/suspend`).send({})).status,403);
+  assert.equal((await client.get(`/api/employees/${target.id}/salary-preview?scope=employees.progress.manage`)).status,403);
+  if(!canRead){
+   const audit=await response(client.get(`/api/audit-history/employee/${target.id}`));
+   assert.ok(audit.items.every(r=>r.action!=='employee.promotion'));
+  }
+ }
 });

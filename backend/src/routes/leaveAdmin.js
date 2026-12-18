@@ -16,14 +16,14 @@ import { balanceRows, changeBalance, decideLeaveRequest, REQUEST_COLUMNS, reques
 // HR leave (spec 10, task 3.4), mounted at /api/leave-admin. Locked tablets get 423 (default-deny in requireHr).
 const router = Router();
 router.use(noStore, requirePermission('leave.read'));
-router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePermission('leave.manage')(req,res,next));
+router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePermission(/^\/types(?:\/\d+)?\/?$/.test(req.path)?'leave.types.manage':'leave.manage')(req,res,next));
 
 // Company-wide leave policy is managed alongside the existing per-employee balances.
 // Scope and validation run before enqueueing and again during approved execution.
 function configure(req,res,next){
   try{assertLeaveConfiguration(req.user);next();}catch(err){next(err);}
 }
-router.get('/types',requirePermission('leave.manage'),configure,wrap(async(req,res)=>res.json(await readLeaveTypes({query}))));
+router.get('/types',requirePermission('leave.types.manage'),configure,wrap(async(req,res)=>res.json(await readLeaveTypes({query}))));
 router.post('/types',configure,validate(leaveTypeCreate),async(req,res,next)=>{
   try{await prepareLeaveTypeCreate({query},req.body);next();}catch(err){next(err);}
 },wrap(async(req,res)=>res.status(201).json(await withTransaction(db=>createLeaveType(db,req.user,req.body)))));

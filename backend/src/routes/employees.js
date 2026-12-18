@@ -26,7 +26,16 @@ import { employeeCreate, employeeListQuery, employeeUpdate, idParams, reasonBody
 const router = Router();
 router.use(noStore, requirePermission('employees.read'));
 router.param('id',employeeParamScope({query}));
-router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePermission('employees.manage')(req,res,next));
+router.use((req,res,next)=>{
+ if(['GET','HEAD'].includes(req.method))return next();
+ const permission=/^\/\d+\/progress\/?$/.test(req.path)?'employees.progress.manage'
+  :/^\/\d+\/(activate|deactivate|suspend|terminate|resign)\/?$/.test(req.path)?'employees.status.manage':'employees.manage';
+ return requirePermission(permission)(req,res,next);
+});
+// Select the exact assignment permission for this workflow, never a union of write scopes.
+const assignmentScope=v.enum({values:['employees.manage','employees.progress.manage']});
+const assignmentPermission=req=>req.query.scope??'employees.manage';
+const requireAssignmentPermission=(req,res,next)=>requirePermission(assignmentPermission(req))(req,res,next);
 
 const FROM = `FROM employees e
   JOIN users u ON u.id = e.user_id
@@ -77,33 +86,34 @@ export async function readEmployeeDirectory(user, q) {
     [...params, q.pageSize, pageOffset(q)]),
     query(`SELECT count(*)::int AS n FROM employees e JOIN users u ON u.id = e.user_id ${whereSql}`, params),
   ]);
-  return pageResult(rows.map(r=>({...toEmployee(r),canManage:coversEmployee(user,'employees.manage',r.id,r.department_id),canReadSalary:coversEmployee(user,'payroll.read',r.id,r.department_id)})), q, total);
+  return pageResult(rows.map(r=>({...toEmployee(r),canManage:coversEmployee(user,'employees.manage',r.id,r.department_id),canManageStatus:coversEmployee(user,'employees.status.manage',r.id,r.department_id),canReadSalary:coversEmployee(user,'payroll.read',r.id,r.department_id)})), q, total);
 }
 
 router.get('/', validate(employeeListQuery, 'query'), wrap(async (req, res) => {
   res.json(await readEmployeeDirectory(req.user, req.query));
 }));
 
-router.get('/progress', requirePermission('employees.manage'), validate(progressQuery,'query'), wrap(async(req,res)=>{
+router.get('/progress', requirePermission('employees.progress.read'), validate(progressQuery,'query'), wrap(async(req,res)=>{
   res.json(await readEmployeeProgress({query},req.user,req.query));
 }));
 
-router.get('/lookups',wrap(async(req,res)=>{
+router.get('/lookups',validate({scope:assignmentScope},'query'),wrap(async(req,res)=>{
+ if(req.query.scope&&!hasPermission(req.user,assignmentPermission(req)))throw new HttpError(403,'This activity is not allowed','forbidden');
  const args=[],condition=scopeSql(req.user,'employees.read','e',args);
  const {rows:departments}=permissionScope(req.user,'employees.read')===null?await query('SELECT id,name FROM departments ORDER BY name'):await query(`SELECT DISTINCT d.id,d.name FROM departments d JOIN employees e ON e.department_id=d.id WHERE ${condition} ORDER BY d.name`,args);
  const {rows:shifts}=await query('SELECT id,name FROM shifts ORDER BY name');
- const manageScope=permissionScope(req.user,'employees.manage');
+ const manageScope=permissionScope(req.user,assignmentPermission(req));
  const {rows:writeDepartments}=manageScope===null?await query('SELECT id,name FROM departments ORDER BY name'):await query('SELECT id,name FROM departments WHERE id=ANY($1::bigint[]) OR id IN (SELECT department_id FROM employees WHERE id=ANY($2::bigint[])) ORDER BY name',[manageScope.departmentIds,manageScope.employeeIds]);
  res.json({departments:departments.map(r=>({...r,id:Number(r.id)})),writeDepartments:writeDepartments.map(r=>({...r,id:Number(r.id)})),canCreate:manageScope===null||manageScope.departmentIds.length>0,createDepartmentIds:manageScope?.departmentIds??null,shifts:shifts.map(r=>({...r,id:Number(r.id)}))});
 }));
 // Assignment lookups do not grant access to organization-wide administration.
-router.get('/positions',requirePermission('employees.manage'),validate({departmentId:v.int({required:true,min:1}),search:v.string({max:100})},'query'),wrap(async(req,res)=>{
+router.get('/positions',validate({departmentId:v.int({required:true,min:1}),search:v.string({max:100}),scope:assignmentScope},'query'),requireAssignmentPermission,wrap(async(req,res)=>{
  const departmentId=Number(req.query.departmentId);
  if(!Number.isSafeInteger(departmentId)||departmentId<1)throw new HttpError(400,'Choose a department','validation');
- const scope=permissionScope(req.user,'employees.manage');
+ const scope=permissionScope(req.user,assignmentPermission(req));
  if(scope!==null&&!scope.departmentIds.includes(departmentId)){
   const {rows}=await query('SELECT 1 FROM employees WHERE id=ANY($1::bigint[]) AND department_id=$2 LIMIT 1',[scope.employeeIds,departmentId]);
-  if(!rows.length)assertDepartmentScope(req.user,'employees.manage',departmentId);
+  if(!rows.length)assertDepartmentScope(req.user,assignmentPermission(req),departmentId);
  }
  const args=[departmentId];
  let where='department_id=$1';
@@ -112,8 +122,8 @@ router.get('/positions',requirePermission('employees.manage'),validate({departme
  const {rows:[count]}=await query(`SELECT count(*)::int AS total FROM positions WHERE ${where}`,args);
  res.json({items:rows.map(toPosition),total:count.total});
 }));
-router.get('/:id/salary-preview',requirePermission('employees.manage'),wrap(async(req,res)=>{
- await assertEmployeeScope({query},req.user,'employees.manage',req.params.id);
+router.get('/:id/salary-preview',validate({scope:assignmentScope},'query'),requireAssignmentPermission,wrap(async(req,res)=>{
+ await assertEmployeeScope({query},req.user,assignmentPermission(req),req.params.id);
  res.json(await loadSalaryProfile({query},req.params.id));
 }));
 router.get('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
@@ -314,6 +324,7 @@ const setStatus = (status, inactiveKind = null, action = status === 'active' ? '
   const { id } = req.params;
   const active = status === 'active';
   const employee = await withTransaction(async (db) => {
+    await assertEmployeeScope(db,req.user,'employees.status.manage',id);
     const { rows: [cur] } = await db.query('SELECT user_id, status, inactive_kind FROM employees WHERE id = $1 FOR UPDATE', [id]);
     if (!cur) throw notFound();
     await protectPrivilegedAccount(db,req.user,cur.user_id);
@@ -328,7 +339,7 @@ const setStatus = (status, inactiveKind = null, action = status === 'active' ? '
     }
     return findEmployee(db, id);
   }).catch(err=>{throw accountConflict(err);});
-  res.json(employee);
+  res.json(coversEmployee(req.user,'employees.manage',employee.id,employee.departmentId)?employee:Object.fromEntries(Object.entries(employee).filter(([key])=>!isPersonalDataField(key))));
 });
 router.post('/:id/deactivate', validate(idParams, 'params'), validate(reasonBody), setStatus('inactive'));
 router.post('/:id/activate', validate(idParams, 'params'), validate(reasonBody), setStatus('active'));

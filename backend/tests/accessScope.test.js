@@ -24,3 +24,19 @@ test('mixed roles preserve scoped activities without carrying company-wide right
  assert.ok(activityScopePlan(['payroll.pay','payroll.read'],'departments').permissions.includes('payroll.read'));
  assert.ok(!activityScopePlan(['payroll.pay','payroll.read'],'departments').permissions.includes('payroll.pay'));
 });
+
+
+test('recent feature activities are independently grantable and scope-safe',async()=>{
+ const {activityScopePlan,ACTIVITY_IDS}=await import('../../shared/accessActivities.mjs');
+ const newIds=['employees.status.manage','employees.progress.read','employees.progress.manage','leave.types.manage','training.calls.manage','training.records.manage'];
+ for(const id of newIds)assert.ok(ACTIVITY_IDS.includes(id),id);
+ const old=expandActivities(['employees.manage','leave.manage']);
+ for(const id of newIds)assert.ok(!old.includes(id),id);
+ const progress=activityScopePlan(['employees.progress.manage'],'departments').permissions;
+ for(const id of ['employees.read','employees.progress.read','employees.progress.manage','approvals.read','audit.hr'])assert.ok(progress.includes(id),id);
+ assert.ok(!progress.includes('employees.manage'));assert.ok(!progress.includes('employees.status.manage'));
+ const status=expandActivities(['employees.status.manage']);assert.ok(status.includes('employees.read'));assert.ok(!status.includes('employees.manage'));
+ assert.ok(!expandActivities(['leave.types.manage']).includes('leave.manage'));
+ assert.deepEqual(activityScopePlan(['leave.types.manage','training.calls.manage'],'departments').excluded,['leave.types.manage','training.calls.manage']);
+ assert.deepEqual(activityScopePlan(['leave.types.manage','training.calls.manage'],'employees').permissions,[]);
+});

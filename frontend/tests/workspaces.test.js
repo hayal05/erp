@@ -4,7 +4,7 @@ import {workspaceOptions,canOpenPath,workspacePath,canUseWorkspace} from '../src
 import {redirectTarget,homePath} from '../src/api/paths.js';
 const employee={role:'employee',permissions:['self.profile']};
 const reads=['vacancies.admin_read','dashboard.read','employees.read','organization.read','attendance.read','attendance.qr.read','leave.read','announcements.admin_read','settlements.read','access.read','company_costs.read','appraisals.read'];
-const hr={role:'employee',permissions:[...reads,'employees.manage','organization.manage','attendance.manage','attendance.qr','leave.manage','announcements.manage','payroll.read','payroll_settings.read']};
+const hr={role:'employee',permissions:[...reads,'employees.progress.read','employees.progress.manage','employees.status.manage','leave.types.manage','employees.manage','organization.manage','attendance.manage','attendance.qr','leave.manage','announcements.manage','payroll.read','payroll_settings.read']};
 const finance={role:'employee',permissions:[...reads,'payroll.approve','payroll.read','company_costs.read','settlements.manage','payroll_settings.read']};
 const both={role:'employee',permissions:[...hr.permissions,...finance.permissions]};
 test('plain employees see only their own portal; additional grants preserve that portal',()=>{
@@ -77,4 +77,14 @@ test('appraisal navigation follows workspace permissions and custom grants',()=>
  assert.equal(canOpenPath(reviewer,'/hr/appraisals'),true);
  assert.equal(canOpenPath(reviewer,'/hr/reports'),true);
  assert.equal(canOpenPath({...reviewer,permissions:[]},'/hr/appraisals'),false);
+});
+
+
+test('employees progress navigation is independent of employee profile editing',()=>{
+ const grant=permissions=>({role:'employee',permissions,customGrants:[{permissions}]});
+ assert.equal(canOpenPath(grant(['employees.read','employees.manage']),'/hr/employees-progress'),false);
+ assert.equal(canOpenPath(grant(['employees.read','employees.progress.read']),'/hr/employees-progress'),true);
+ assert.equal(canOpenPath(grant(['employees.read','employees.status.manage']),'/hr/employees-progress'),false);
+ assert.equal(canOpenPath(hr,'/hr/employees-progress'),true);
+ assert.equal(canOpenPath(finance,'/finance/employees-progress'),false);
 });

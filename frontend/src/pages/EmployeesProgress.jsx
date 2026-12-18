@@ -5,6 +5,7 @@ import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
 import Table, { Badge, Pager } from '../components/Table.jsx';
 import { useToast } from '../components/Toast.jsx';
+import { usePermission } from '../api/auth.jsx';
 import { post } from '../api/client.js';
 import { useResource, ResourceState } from './payrollResource.jsx';
 import { JobGradePicker } from './PositionGrades.jsx';
@@ -16,6 +17,7 @@ const PAGE_SIZE=20;
 const options=items=>items.map(r=>({value:r.id,label:r.name}));
 
 export default function EmployeesProgress(){
+  const canManage=usePermission('employees.progress.manage');
   const [page,setPage]=useState(1),[search,setSearch]=useState(''),[kind,setKind]=useState('');
   const [selecting,setSelecting]=useState(false),[employee,setEmployee]=useState(null),[detail,setDetail]=useState(null);
   const history=useResource('/employees/progress',{page,pageSize:PAGE_SIZE,search:search.trim(),kind:kind||undefined});
@@ -30,27 +32,27 @@ export default function EmployeesProgress(){
   ];
   function saved(){setEmployee(null);setPage(1);history.reload();}
   return <section className="stack employees-progress-page">
-    <div className="row between"><h1>Employees Progress</h1><Button variant="primary" size="sm" onClick={()=>setSelecting(true)}><Plus size={16} aria-hidden="true"/> Record progress</Button></div>
+    <div className="row between"><h1>Employees Progress</h1>{canManage&&<Button variant="primary" size="sm" onClick={()=>setSelecting(true)}><Plus size={16} aria-hidden="true"/> Record progress</Button>}</div>
     <div className="toolbar">
       <Field label="Search progress history" type="search" placeholder="Employee name or ID" value={search} maxLength={100} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
       <Field as="select" label="Progress type" hideLabel placeholder="All progress types" options={PROGRESS_OPTIONS} value={kind} onChange={e=>{setKind(e.target.value);setPage(1);}}/>
     </div>
     <Table caption="Employee progress history" rows={history.data?.items??[]} columns={columns} loading={history.loading} error={history.error} onRetry={history.reload} empty="No progress records found."/>
     <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total??0} onPage={setPage} disabled={history.loading}/>
-    {selecting&&<ChooseProgressEmployee onClose={()=>setSelecting(false)} onChoose={e=>{setSelecting(false);setEmployee(e);}}/>}
-    {employee&&<ProgressDialog key={employee.id} employee={employee} onClose={()=>setEmployee(null)} onSaved={saved}/>}
+    {canManage&&selecting&&<ChooseProgressEmployee onClose={()=>setSelecting(false)} onChoose={e=>{setSelecting(false);setEmployee(e);}}/>}
+    {canManage&&employee&&<ProgressDialog key={employee.id} employee={employee} onClose={()=>setEmployee(null)} onSaved={saved}/>}
     {detail&&<ProgressDetail record={detail} onClose={()=>setDetail(null)}/>}
   </section>;
 }
 
 function ChooseProgressEmployee({onClose,onChoose}){
   const [search,setSearch]=useState(''),[page,setPage]=useState(1);
-  const result=useResource('/employees',{scope:'employees.manage',status:'active',search:search.trim(),page,pageSize:PAGE_SIZE});
+  const result=useResource('/employees',{scope:'employees.progress.manage',status:'active',search:search.trim(),page,pageSize:PAGE_SIZE});
   const columns=[
     {key:'employeeCode',header:'ID'},
     {key:'fullName',header:'Employee'},
     {key:'positionName',header:'Current assignment',render:assignmentText},
-    {key:'actions',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={result.loading||r.canManage===false} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>},
+    {key:'actions',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>},
   ];
   return <Modal open wide title="Choose employee" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
     <div className="stack">
@@ -65,9 +67,9 @@ export function ProgressDialog({employee,onClose,onSaved}){
   const [form,setForm]=useState(()=>progressForm(employee)),[grade,setGrade]=useState(null),[positionSearch,setPositionSearch]=useState('');
   const [fields,setFields]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const toast=useToast();
-  const lookups=useResource('/employees/lookups');
-  const positions=useResource(form.departmentId?'/employees/positions':null,{departmentId:form.departmentId,search:positionSearch.trim()});
-  const profile=useResource(`/employees/${employee.id}/salary-preview`);
+  const lookups=useResource('/employees/lookups',{scope:'employees.progress.manage'});
+  const positions=useResource(form.departmentId?'/employees/positions':null,{departmentId:form.departmentId,search:positionSearch.trim(),scope:'employees.progress.manage'});
+  const profile=useResource(`/employees/${employee.id}/salary-preview`,{scope:'employees.progress.manage'});
   const departments=lookups.data?.writeDepartments??[];
   const list=positions.data?.items??[],position=list.find(p=>String(p.id)===form.positionId&&String(p.departmentId)===form.departmentId);
   const plan=salaryPlan({form,original:employee,positions:position?[position]:[],profile:profile.data,grade});

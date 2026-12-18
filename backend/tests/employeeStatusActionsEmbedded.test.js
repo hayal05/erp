@@ -85,7 +85,7 @@ test('HR requests require independent approval before changing status or access'
 });
 test('department-scoped request visibility and review apply to the new actions',async()=>{
  const a=Number((await q("INSERT INTO departments(name) VALUES('Scoped A') RETURNING id")).rows[0].id),b=Number((await q("INSERT INTO departments(name) VALUES('Scoped B') RETURNING id")).rows[0].id);
- const role=await admin.post('/api/custom-access/roles').send({name:'Scoped status manager',activities:['employees.manage','changes.hr.approve']});
+ const role=await admin.post('/api/custom-access/roles').send({name:'Scoped status manager',activities:['employees.status.manage','changes.hr.approve']});
  assert.equal(role.status,201,JSON.stringify(role.body));const clients=[];
  for(const dept of [a,a,b]){
   const e=await create({departmentId:dept});await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
@@ -93,6 +93,11 @@ test('department-scoped request visibility and review apply to the new actions',
   assert.equal(grant.status,201,JSON.stringify(grant.body));clients.push(await signIn(app,{username:e.username,password}));
  }
  const [requester,reviewer,outside]=clients;
+ const target=await create({departmentId:a});
+ const list=await requester.get('/api/employees');assert.equal(list.status,200);
+ const row=list.body.items.find(r=>r.id===target.id);assert.equal(row.canManage,false);assert.equal(row.canManageStatus,true);
+ assert.equal((await requester.patch(`/api/employees/${target.id}`).send({phone:'123'})).status,403);
+ assert.equal((await requester.get('/api/employees/progress')).status,403);
  for(const action of ['suspend','terminate','resign']){
   const e=await create({departmentId:a}),other=await create({departmentId:b});
   assert.equal((await requester.post(`/api/employees/${other.id}/${action}`).send({})).status,404);

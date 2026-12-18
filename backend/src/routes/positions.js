@@ -112,7 +112,7 @@ departmentPositions.post('/', validate(idParams, 'params'), positionCreateBody, 
 const router = Router();
 router.get('/:id/grades', noStore, requireAuth, validate(idParams, 'params'), validate(jobGradeListQuery, 'query'), wrap(async (req, res) => {
   const args = [req.params.id];
-  const scopes = ['organization.read', 'employees.manage'].filter(permission => hasPermission(req.user, permission))
+  const scopes = ['organization.read', 'employees.manage', 'employees.progress.manage'].filter(permission => hasPermission(req.user, permission))
     .map(permission => departmentScopeSql(req.user, permission, 'p.department_id', args));
   if (!scopes.length) throw new HttpError(403, 'You do not have access to job grades', 'forbidden');
   const result = await withTransaction(async db => {

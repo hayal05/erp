@@ -1,11 +1,11 @@
 import {EMPLOYEE_OPERATIONS,assertEmployeeActivityScope} from './employeeActivityScope.js';
 import {hasPermission,PERMISSIONS} from './permissions.js';
-import {permissionScope,scopeSql,assertAttendanceScope,assertEmployeeChangeScope} from './accessScope.js';
+import {permissionScope,scopeSql,assertAttendanceScope,assertEmployeeChangeScope,EMPLOYEE_CHANGE_PERMISSIONS} from './accessScope.js';
 import {HttpError} from '../middleware/error.js';
 export async function assertReviewScope(db,user,row){
  if(permissionScope(user,row.permission)===null)return;
  if(EMPLOYEE_OPERATIONS.some(o=>o.permission===row.permission))return assertEmployeeActivityScope(db,user,row.permission,row.path,row.payload_preview);
- if(row.permission==='employees.manage')return assertEmployeeChangeScope(db,user,row.path,row.payload_preview);
+ if(EMPLOYEE_CHANGE_PERMISSIONS.includes(row.permission))return assertEmployeeChangeScope(db,user,row.path,row.payload_preview,row.permission);
  if(row.permission==='attendance.manage'&&/^\/api\/attendance-records\/\d+$/.test(row.path))return assertAttendanceScope(db,user,row.permission,Number(row.path.split('/').at(-1)));
  throw new HttpError(403,'This change is outside your review scope','forbidden');
 }
@@ -26,11 +26,12 @@ export function requestVisibilitySql(user,params,alias='c'){
   const condition=scopeSql(user,'attendance.manage','se',params);
   scoped.push(`(${alias}.department='hr' AND ${alias}.permission='attendance.manage' AND EXISTS(SELECT 1 FROM attendance_records sr JOIN employees se ON se.id=sr.employee_id WHERE ${alias}.path='/api/attendance-records/'||sr.id::text AND ${condition}))`);
  }
- if(areas.includes('hr')&&hasPermission(user,'employees.manage')&&permissionScope(user,'employees.manage')!==null){
-  const condition=scopeSql(user,'employees.manage','se',params);
-  params.push(permissionScope(user,'employees.manage').departmentIds.map(String));
+ for(const permission of EMPLOYEE_CHANGE_PERMISSIONS){
+  if(!areas.includes('hr')||!hasPermission(user,permission)||permissionScope(user,permission)===null)continue;
+  const condition=scopeSql(user,permission,'se',params);
+  params.push(permissionScope(user,permission).departmentIds.map(String));
   const destination=`${alias}.payload_preview->>'departmentId'=ANY($${params.length}::text[])`;
-  scoped.push(`(${alias}.department='hr' AND ${alias}.permission='employees.manage' AND (
+  scoped.push(`(${alias}.department='hr' AND ${alias}.permission='${permission}' AND (
    (${alias}.path='/api/employees' AND ${destination}) OR
    EXISTS(SELECT 1 FROM employees se WHERE ${condition} AND
     ${alias}.path=ANY(ARRAY['/api/employees/'||se.id::text,'/api/employees/'||se.id::text||'/activate','/api/employees/'||se.id::text||'/deactivate','/api/employees/'||se.id::text||'/suspend','/api/employees/'||se.id::text||'/terminate','/api/employees/'||se.id::text||'/resign','/api/employees/'||se.id::text||'/attachments','/api/employees/'||se.id::text||'/progress']) AND

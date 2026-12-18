@@ -37,8 +37,9 @@ export function assertDepartmentScope(user,permission,departmentId){
  const scope=permissionScope(user,permission);
  if(scope!==null&&!scope.departmentIds.includes(Number(departmentId)))throw new HttpError(403,'Choose a department within your access scope','forbidden');
 }
-export async function assertEmployeeChangeScope(db,user,path,body={}){
- const permission='employees.manage';
+export const EMPLOYEE_CHANGE_PERMISSIONS=['employees.manage','employees.status.manage','employees.progress.manage'];
+export async function assertEmployeeChangeScope(db,user,path,body={},permission='employees.manage'){
+ if(!hasPermission(user,permission))throw new HttpError(403,'This activity is not allowed','forbidden');
  if(permissionScope(user,permission)===null)return;
  if(path==='/api/employees'){assertDepartmentScope(user,permission,body.departmentId);return;}
  const match=path.match(/^\/api\/employees\/(\d+)(?:\/(?:activate|deactivate|suspend|terminate|resign|attachments|progress))?$/);

@@ -64,7 +64,7 @@ export const employeeCreate = { ...employeeFields(true), password: v.string({ re
 // employee, false or omitted keeps the current salary. Never accepted on create (a position always applies there).
 export const employeeUpdate = { ...employeeFields(false), applyPositionSalary: v.boolean() };
 export const employeeListQuery = {
-  scope:v.enum({values:['training.records.manage','leave.read','deductions.read','payroll.read','employees.manage']}),
+  scope:v.enum({values:['training.records.manage','leave.read','deductions.read','payroll.read','employees.manage','employees.progress.manage']}),
   ...pageSchema,
   search: v.string({ max: 100 }),
   status: v.enum({ values: ['active', 'inactive'] }),

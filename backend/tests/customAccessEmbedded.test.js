@@ -224,7 +224,7 @@ test('selected employee scope and role edits take effect without creating identi
 });
 
 test('department employee management scopes writes, transfers, lookups, audit and independent approvals',async()=>{
- const managerRole=await newRole('People Manager',['employees.manage','changes.hr.approve']);
+ const managerRole=await newRole('People Manager',['employees.manage','employees.status.manage','changes.hr.approve']);
  await assign(leaderId,managerRole.id,'departments',[depA]);
  await assign(reviewerId,managerRole.id,'departments',[depA]);
  await assign(outsideManagerId,managerRole.id,'departments',[depB]);
@@ -599,3 +599,4 @@ test('cycle assignment rejects reviewers outside their department and opening re
  assert.equal(draft.body.cycle.openedAt, null);
  assert.equal(draft.body.items[0].templateVersion, null);
 });
+

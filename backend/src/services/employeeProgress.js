@@ -37,12 +37,12 @@ export async function prepareEmployeeProgress(db,user,employeeId,body,{lock=fals
     FROM employees e LEFT JOIN departments d ON d.id=e.department_id
     LEFT JOIN positions p ON p.id=e.position_id LEFT JOIN position_job_grades g ON g.id=e.job_grade_id
     WHERE e.id=$1${lock?' FOR UPDATE OF e':''}`,[employeeId]);
-  if(!r||!coversEmployee(user,'employees.read',r.id,r.department_id)||!coversEmployee(user,'employees.manage',r.id,r.department_id))
+  if(!r||!coversEmployee(user,'employees.read',r.id,r.department_id)||!coversEmployee(user,'employees.progress.manage',r.id,r.department_id))
     throw new HttpError(404,'Employee not found in your access scope','not_found');
   if(r.status!=='active')throw new HttpError(409,'Only active employees can be moved','conflict');
   const before=assignment(r), expected={departmentId:body.fromDepartmentId,positionId:body.fromPositionId,jobGradeId:body.fromJobGradeId};
   if(!sameAssignment(before,expected))throw new HttpError(409,'The employee’s assignment changed. Reopen the form and review the current assignment.','stale_assignment');
-  if(before.departmentId!==body.departmentId)assertDepartmentScope(user,'employees.manage',body.departmentId);
+  if(before.departmentId!==body.departmentId)assertDepartmentScope(user,'employees.progress.manage',body.departmentId);
   const destination={departmentId:body.departmentId,positionId:body.positionId,jobGradeId:body.jobGradeId};
   if(sameAssignment(before,destination))throw validationError({positionId:'Choose a different department, position or job grade'});
   const position=await loadAssignablePosition(db,body.positionId,body.departmentId);
@@ -71,8 +71,8 @@ export async function recordEmployeeProgress(db,user,employeeId,body){
 
 export async function readEmployeeProgress(db,user,filters){
   const args=[filters.kind??null,filters.employeeId??null,filters.search?likePattern(filters.search):null,config.company.timezone];
-  const readScope=scopeSql(user,'employees.read','e',args),manageScope=scopeSql(user,'employees.manage','e',args);
-  const where=`WHERE ${readScope} AND ${manageScope} AND ($1::text IS NULL OR p.kind=$1)
+  const readScope=scopeSql(user,'employees.read','e',args),progressScope=scopeSql(user,'employees.progress.read','e',args);
+  const where=`WHERE ${readScope} AND ${progressScope} AND ($1::text IS NULL OR p.kind=$1)
     AND ($2::bigint IS NULL OR e.id=$2)
     AND ($3::text IS NULL OR e.employee_code ILIKE $3 ESCAPE '\\' OR u.full_name ILIKE $3 ESCAPE '\\')`;
   const {rows:[r]}=await db.query(`WITH records AS (

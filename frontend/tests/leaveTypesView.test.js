@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {canConfigureLeaveTypes,typeForm,typePayload,validateTypeForm} from '../src/pages/leaveTypesView.js';
 import {balanceView} from '../src/pages/portal/leaveView.js';
 test('only company-wide leave managers see configuration',()=>{
- const base={role:'employee',permissions:['leave.read','leave.manage']};
+ const base={role:'employee',permissions:['leave.read','leave.types.manage']};
  assert.ok(canConfigureLeaveTypes({...base,accessRoles:['hr']}));
- assert.ok(canConfigureLeaveTypes({...base,customGrants:[{scopeType:'all',permissions:['leave.manage']}]}));
- assert.equal(canConfigureLeaveTypes({...base,customGrants:[{scopeType:'departments',permissions:['leave.manage']}]}),false);
+ assert.ok(canConfigureLeaveTypes({...base,customGrants:[{scopeType:'all',permissions:['leave.types.manage']}]}));
+ assert.equal(canConfigureLeaveTypes({...base,customGrants:[{scopeType:'departments',permissions:['leave.types.manage']}]}),false);
  assert.equal(canConfigureLeaveTypes({...base,accessRoles:['hr'],permissions:['leave.read']}),false);
 });
 test('trim names, validate whole days and preserve immutable classification on edit',()=>{

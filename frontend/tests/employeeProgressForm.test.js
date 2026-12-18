@@ -16,7 +16,7 @@ test('three classified progress actions default to keeping current salary and re
  assert.equal(assignmentText(employee),'Operations · Officer · Grade I');
 });
 test('Employees Progress is a management-only path',()=>{
- const hr={role:'employee',permissions:['employees.read','employees.manage']};
+ const hr={role:'employee',permissions:['employees.read','employees.progress.read','employees.progress.manage','employees.manage']};
  const finance={role:'employee',permissions:['employees.read','payroll.approve']};
  assert.ok(canOpenPath(hr,'/hr/employees-progress'));
  assert.equal(canOpenPath(finance,'/finance/employees-progress'),false);

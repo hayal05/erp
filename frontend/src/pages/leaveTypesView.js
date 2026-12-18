@@ -1,7 +1,7 @@
 import { allowed } from '../api/workspaces.js';
-export const canConfigureLeaveTypes = user => allowed(user,'leave.manage')&&(
+export const canConfigureLeaveTypes = user => allowed(user,'leave.types.manage')&&(
   (user.accessRoles??[]).some(r=>r==='hr'||r==='admin') ||
-  (user.customGrants??[]).some(g=>g.scopeType==='all'&&g.permissions?.includes('leave.manage'))
+  (user.customGrants??[]).some(g=>g.scopeType==='all'&&g.permissions?.includes('leave.types.manage'))
 );
 export const typeForm = type => type
   ? {name:type.name,defaultDays:String(type.defaultDays),isPaid:type.isPaid,hasBalance:type.hasBalance,active:type.active}
