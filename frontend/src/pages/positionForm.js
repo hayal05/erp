@@ -20,6 +20,7 @@ export function validatePosition(f) {
   const salary = profilePayload({ ...f, basic: String(f.basic ?? '').trim() ? f.basic : '0' });
   if (salary.errors) for (const [k, msg] of Object.entries(salary.errors)) errors[k] ??= msg;
   if(f.allowances!==undefined){const parsed=allowancePayload(f.allowances,MAX_TEMPLATE_ALLOWANCES);if(parsed.error)errors.allowances=parsed.error;}
+  if(f.benefits!==undefined){const parsed=allowancePayload(f.benefits,MAX_TEMPLATE_ALLOWANCES,"benefit");if(parsed.error)errors.benefits=parsed.error;}
   return errors;
 }
 
@@ -33,7 +34,7 @@ export function buildPosition(f) {
 export function positionChanged(f, p) {
   const b = buildPosition(f);
   return b.name !== p.name || b.basicMinor !== p.basicMinor || b.allowanceMinor !== p.allowanceMinor
-    || b.allowanceTaxable !== p.allowanceTaxable || b.allowancePensionable !== p.allowancePensionable || b.pensionApplies !== p.pensionApplies || JSON.stringify(b.allowances??null)!==JSON.stringify(p.allowances??null);
+    || b.allowanceTaxable !== p.allowanceTaxable || b.allowancePensionable !== p.allowancePensionable || b.pensionApplies !== p.pensionApplies || JSON.stringify(b.allowances??null)!==JSON.stringify(p.allowances??null) || JSON.stringify(b.benefits??null)!==JSON.stringify(p.benefits??null);
 }
 
 // Server field names -> form field names, so 'basicMinor' shows under the Basic salary input.
@@ -51,13 +52,15 @@ export function allowanceNote(p) {
 
 export const positionRow = (p) => ({
   id: p.id, name: p.name, basic: p.requiresJobGrade ? 'By grade' : formatMoney(p.basicMinor), allowance: p.requiresJobGrade ? (p.allowances?.length ? `${formatMoney(p.allowanceMinor)} + grade` : 'By grade') : formatMoney(p.allowanceMinor), allowanceNote: allowanceNote(p), ...(p.allowances==null?{}:{allowances:p.allowances}),
+  ...(p.benefits==null?{}:{benefit:p.requiresJobGrade ? (p.benefits.length ? `${formatMoney(allowanceTotals(p.benefits).allowanceMinor)} + grade` : 'By grade') : formatMoney(allowanceTotals(p.benefits).allowanceMinor)}),
   pension: p.pensionApplies ? 'Yes' : 'No', employees: p.employeeCount ?? 0,
 });
 
 // The sum a new employee starts with, as shown in the dialog ('' while the amounts are not valid numbers yet).
 export function monthlyTotal(f) {
   const basic = tryMoney(f.basic), allowance = f.allowances===undefined?tryMoney(f.allowance):allowanceFormTotal(f.allowances);
-  return basic === null || allowance === null ? '' : formatMoney(basic + allowance);
+  const benefit=allowanceFormTotal(f.benefits??[], 'benefit');
+  return basic === null || allowance === null || benefit === null ? '' : formatMoney(basic + allowance + benefit);
 }
 
 export function deletePositionView(p) {
@@ -78,8 +81,8 @@ export function editNotice(p) {
 export function salarySummary(src) {
   return {
     basic: formatMoney(src.basicMinor), allowance: formatMoney(src.allowanceMinor), allowanceNote: allowanceNote(src),
-    pension: src.pensionApplies ? 'Yes' : 'No', total: formatMoney(src.basicMinor + src.allowanceMinor), ...(src.allowances==null?{}:{allowances:src.allowances}),
+    pension: src.pensionApplies ? 'Yes' : 'No', total: formatMoney(src.basicMinor + src.allowanceMinor + allowanceTotals(src.benefits??[]).allowanceMinor), ...(src.allowances==null?{}:{allowances:src.allowances}), ...(src.benefits==null?{}:{benefits:src.benefits,benefit:formatMoney(allowanceTotals(src.benefits).allowanceMinor)}),
   };
 }
 export const SALARY_KEYS = ['basicMinor', 'allowanceMinor', 'allowanceTaxable', 'allowancePensionable', 'pensionApplies'];
-export const sameSalary = (a, b) => SALARY_KEYS.every((k) => a[k] === b[k]) && JSON.stringify(a.allowances??null)===JSON.stringify(b.allowances??null);
+export const sameSalary = (a, b) => SALARY_KEYS.every((k) => a[k] === b[k]) && JSON.stringify(a.allowances??null)===JSON.stringify(b.allowances??null) && JSON.stringify(a.benefits??null)===JSON.stringify(b.benefits??null);

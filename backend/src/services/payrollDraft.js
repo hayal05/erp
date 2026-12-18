@@ -1,4 +1,4 @@
-import { normalizeAllowances } from '../../../shared/allowances.mjs';
+import { normalizeAllowances, benefitValues } from '../../../shared/allowances.mjs';
 import { loadAttendanceDeductions } from './payrollAttendance.js';
 import { HttpError } from '../middleware/error.js';
 import { computeEntry, PayrollError, validateBrackets } from './payrollEngine.js';
@@ -10,7 +10,7 @@ export const ENTRY_FIELDS = Object.freeze(['basicMinor', 'allowanceMinor', 'gros
 const snake = (key) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 export const toPeriod = (r) => ({ id: Number(r.id), month: r.month, status: r.status });
 export const toEntry = (r) => ({ id: Number(r.id), employeeId: Number(r.employee_id), employeeCode: r.employee_code, employeeName: r.employee_name,
-  ...Object.fromEntries(ENTRY_FIELDS.map((key) => [key, Number(r[snake(key)])])), ...(r.allowances == null ? {} : {allowances:normalizeAllowances(r.allowances)}) });
+  ...Object.fromEntries(ENTRY_FIELDS.map((key) => [key, Number(r[snake(key)])])), ...(r.allowances == null ? {} : {allowances:normalizeAllowances(r.allowances)}), ...(r.benefits == null ? {} : {...benefitValues(normalizeAllowances(r.benefits)),benefitMinor:Number(r.benefit_minor)}) });
 export function parsePeriodMonth(value) {
   if (typeof value !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value)) throw new HttpError(400, 'Choose a month in YYYY-MM format', 'validation', { fields: { month: 'Use YYYY-MM (years 1000–9999)' } });
   return `${value}-01`;
@@ -21,7 +21,7 @@ export async function generateDraft(db, { month, actorId, settings, brackets, ot
   const problems = validateBrackets(brackets);
   if (problems.length) throw new HttpError(422, problems.join('; '), 'invalid_brackets');
   const { rows: employees } = await db.query(`SELECT e.id AS employee_id, e.employee_code, u.full_name, sp.id AS profile_id,
-    sp.basic_minor, sp.allowance_minor, sp.allowance_taxable, sp.allowance_pensionable, sp.pension_applies, sp.allowances
+    sp.basic_minor, sp.allowance_minor, sp.allowance_taxable, sp.allowance_pensionable, sp.pension_applies, sp.allowances, sp.benefits
     FROM employees e JOIN users u ON u.id = e.user_id LEFT JOIN salary_profiles sp ON sp.employee_id = e.id
     WHERE e.status = 'active' ORDER BY e.id`);
   if (!employees.length) throw new HttpError(422, 'There are no active employees to pay', 'no_employees');
@@ -46,8 +46,8 @@ export async function generateDraft(db, { month, actorId, settings, brackets, ot
       if (err instanceof PayrollError) throw new HttpError(422, err.message, err.code, { employeeId });
       throw err;
     }
-    const cols = ['period_id', 'employee_id', 'employee_code', 'employee_name', ...ENTRY_FIELDS.map(snake), 'allowances'];
-    const values = [periodId, employeeId, employee.employee_code, employee.full_name, ...ENTRY_FIELDS.map((key) => computed[key]), computed.allowances == null ? null : JSON.stringify(computed.allowances)];
+    const cols = ['period_id', 'employee_id', 'employee_code', 'employee_name', ...ENTRY_FIELDS.map(snake), 'allowances', 'benefits', 'benefit_minor'];
+    const values = [periodId, employeeId, employee.employee_code, employee.full_name, ...ENTRY_FIELDS.map((key) => computed[key]), computed.allowances == null ? null : JSON.stringify(computed.allowances), computed.benefits == null ? null : JSON.stringify(computed.benefits), computed.benefitMinor ?? null];
     const { rows: [entry] } = await db.query(`INSERT INTO payroll_entries (${cols.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, values);
     for (const item of computed.items) {
       await db.query(`INSERT INTO payroll_entry_items (entry_id, kind, label, rate, base_minor, amount_minor, source_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,

@@ -33,7 +33,7 @@ export default function SalaryProfileDialog({ employee, onClose }) {
     catch (e) { if(e.code==='approval_pending'){toast.success(e.message);onClose();return;} const f = e.fields ?? {}; setFields({ ...f, basic: f.basicMinor, allowance: f.allowanceMinor }); setError(e.message); }
     finally { setBusy(false); }
   }
-  return <Modal open title={`Salary — ${employee.fullName}`} onClose={() => !busy && onClose()} footer={<>
+  return <Modal open wide title={`Salary — ${employee.fullName}`} onClose={() => !busy && onClose()} footer={<>
     <Button onClick={onClose} disabled={busy}>{canManage?'Cancel':'Close'}</Button>{canManage && <Button variant="primary" type="submit" form="salary-profile" busy={busy} disabled={!form}>Save salary</Button>}
   </>}>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -41,9 +41,10 @@ export default function SalaryProfileDialog({ employee, onClose }) {
       <form id="salary-profile" className="stack salary-profile-form" onSubmit={submit} noValidate>
         <Field label="Basic salary" inputMode="decimal" value={form.basic} error={fields.basic} disabled={busy||!canManage} onChange={e=>setForm(f=>({...f,basic:e.target.value}))}/>
         <AllowanceEditor rows={editableAllowanceRows(form)} max={MAX_PROFILE_ALLOWANCES} disabled={busy||!canManage} error={fields.allowances||fields.allowance} onChange={allowances=>setForm(f=>({...f,allowances}))}/>
-        <fieldset className="salary-profile-flags"><legend>Tax &amp; pension</legend>{[['allowancePensionable', 'Pensionable allowance'], ['pensionApplies', 'Employee pension']].map(([key, label]) =>
+    <AllowanceEditor kind="benefit" title="Monthly benefits" rows={form.benefits??[]} onChange={benefits=>{setForm(f=>({...f,benefits}));setFields(x=>({...x,benefits:undefined}));}} error={fields.benefits} max={MAX_PROFILE_ALLOWANCES} disabled={busy||!canManage}/>
+        <fieldset className="salary-profile-flags"><legend>Tax &amp; pension</legend>{[['allowancePensionable', 'Pensionable allowances and benefits'], ['pensionApplies', 'Employee pension']].map(([key, label]) =>
           <label key={key}><input type="checkbox" checked={form[key]} disabled={busy||!canManage} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.checked }))} /> {label}</label>)}</fieldset>
-        <small className="muted">Taxability follows each allowance type when payroll uses basic plus taxable allowances.</small>
+        <small className="muted">Taxability follows each allowance and benefit type when payroll uses basic plus taxable allowances and benefits.</small>
       </form>}
     </Modal>;
 }

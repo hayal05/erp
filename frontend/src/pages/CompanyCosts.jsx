@@ -46,9 +46,9 @@ function CostDetails({ period, kind, onClose }) {
     return () => ctrl.abort();
   }, [period.id, page, retry, pageRefresh]);
   const salary = kind === 'salary';
-  const money = (key, header) => ({ key, header, align: 'num', render: r => formatMoney(r[key]) });
+  const money = (key, header) => ({ key, header, align: 'num', render: r => formatMoney(r[key]??0) });
   const columns = [{ key: 'employeeCode', header: 'Employee ID' }, { key: 'employeeName', header: 'Employee' },
-    ...salary ? [money('basicMinor','Basic salary'), money('allowanceMinor','Allowance'), money('grossMinor','Gross salary'),
+    ...salary ? [money('basicMinor','Basic salary'), money('allowanceMinor','Allowance'), money('benefitMinor','Benefits'), money('grossMinor','Gross salary'),
       { key: 'deductions', header: 'Employee deductions', align: 'num', render: r => formatMoney(r.grossMinor - r.netMinor) }, money('netMinor','Salary paid (net)')]
       : [money('pensionableMinor','Pensionable salary'), { key: 'employerPensionRate', header: 'Company rate', align: 'num', render: r => `${r.employerPensionRate}%` }, money('employerPensionMinor','Company contribution')]];
   return <Modal open wide title={`${salary ? 'Salary paid' : 'Company pension'} · ${period.month}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>

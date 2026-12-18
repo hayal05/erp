@@ -31,7 +31,7 @@ export const payrollReports = [
   ['payroll-register', {
     ...base, title: 'Payroll register', exports, filters, schema,
     description: 'Uses saved amounts and employee names. Department filters use current assignments.',
-    columns: [...identity, money('basic', 'Basic pay'), money('allowance', 'Allowance'),
+    columns: [...identity, money('basic', 'Basic pay'), money('allowance', 'Allowance'), money('benefits', 'Benefits'),
       money('gross', 'Gross pay'), money('incomeTax', 'Income tax'), money('otherTax', 'Other taxes'),
       money('pension', 'Employee pension'), money('otherDeductions', 'Other deductions'), money('net', 'Net pay')],
     preview: readPayrollRegister,

@@ -10,10 +10,12 @@ function Package({ title, data, id }) {
       <dl>
         <dt>Basic salary</dt><dd>{data.basic}</dd>
         <dt>Allowance</dt><dd>{data.allowance}{data.allowanceNote && <small className="muted"> ({data.allowanceNote})</small>}</dd>
+        {data.benefit!==undefined&&<><dt>Benefits</dt><dd>{data.benefit}</dd></>}
         <dt>Pension applies</dt><dd>{data.pension}</dd>
         <dt>Total</dt><dd><strong>{data.total}</strong></dd>
       </dl>
       {!!data.allowances?.length&&<AllowanceList items={data.allowances}/>}
+      {!!data.benefits?.length&&<AllowanceList kind="benefit" items={data.benefits}/>}
     </div>
   );
 }

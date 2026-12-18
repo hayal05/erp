@@ -76,7 +76,7 @@ const checkers = {
     }
     return { value: names };
   },
-  allowanceList(v, r) { return parseAllowances(v, r.maxItems); },
+  allowanceList(v, r) { return parseAllowances(v, r.maxItems, r.kind); },
   enum(v, r) {
     return r.values.includes(v) ? { value: v } : { error: `Must be one of: ${r.values.join(', ')}` };
   },

@@ -39,6 +39,7 @@ export function readPayrollRegister(user, filters) {
   return readPage(`
     SELECT pe.id, ${identity},
       pe.basic_minor / 100.0 AS basic, pe.allowance_minor / 100.0 AS allowance,
+      COALESCE(pe.benefit_minor,0) / 100.0 AS benefits,
       pe.gross_minor / 100.0 AS gross, pe.income_tax_minor / 100.0 AS "incomeTax",
       pe.other_tax_minor / 100.0 AS "otherTax", pe.employee_pension_minor / 100.0 AS pension,
       pe.other_deductions_minor / 100.0 AS "otherDeductions", pe.net_minor / 100.0 AS net
@@ -82,6 +83,7 @@ export function readEmployeePayslipReport(user, filters) {
       ['Employee ID', entry.employeeCode], ['Employee', entry.employeeName],
       ['Payroll status', period.status], ['Paid on', saved.paidOn],
       ['Basic pay', money(entry.basicMinor)], ['Allowance', money(entry.allowanceMinor)],
+      ...(entry.benefitMinor==null?[]:[['Benefits',money(entry.benefitMinor)],...entry.benefits.map(b=>[`Benefit · ${b.type} (${b.taxable?'taxable':'not taxable'})`,money(b.amountMinor)])]),
       ['Gross pay', money(entry.grossMinor)], ['Income tax', money(entry.incomeTaxMinor)],
       ['Other taxes', money(entry.otherTaxMinor)], ['Employee pension', money(entry.employeePensionMinor)],
       ['Other deductions', money(entry.otherDeductionsMinor)],

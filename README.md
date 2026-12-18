@@ -476,3 +476,11 @@ Run the end-to-end check with `node --test backend/tests/appraisalWorkflowEmbedd
 - The existing global tax base still controls whether allowances are included in taxable income; select **Basic plus taxable allowance** in payroll settings to use the checkboxes. Pensionability remains a package-level setting.
 - Itemized salary profiles preserve each type and amount. Payroll entries and approval snapshots preserve the breakdown; change individual types in the salary profile and regenerate the draft instead of editing the total allowance cell. Approved/paid history is unchanged.
 - Apply `034_typed_allowances.sql` before serving this version. Existing single-allowance records remain valid, with no invented type or tax change. Old clients may leave an itemized list unchanged, but cannot overwrite it with a different combined amount.
+
+### Typed monthly cash benefits (migration 035)
+
+- Positions, job grades and employee salary profiles have a separate Benefits table with the same header **+ / −** row controls as Allowances, monthly amount and independent taxable checkbox for each benefit. Departments never have benefit or allowance settings.
+- The position and grade benefit templates combine by case-insensitive type: a grade overrides the position's matching type, while distinct types are added. The resulting package is copied only on salary assignment or an explicit salary replacement; existing employees keep their saved packages.
+- Cash benefits add to gross pay separately from allowances. The existing tax-base option for basic plus taxable allowances includes taxable benefits too; basic-only remains unchanged. The existing pensionable package flag and basic-plus-pensionable setting also cover cash benefits, while basic-only pension remains unchanged.
+- Payroll stores benefit totals and item details alongside existing allowances, and exposes them in the salary sheet, payslips, reports and CSV. Drafts with changed benefit types must be regenerated and reviewed before approval. Approved/paid entries retain the exact saved amounts and breakdown.
+- Apply `035_typed_benefits.sql` before serving the new version. Existing records and outstanding approval fingerprints with no benefits are preserved. Clients that omit the benefit list keep the existing list on ordinary edits; an explicit empty list clears it.

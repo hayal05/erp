@@ -63,6 +63,7 @@ export function PositionGradeList({ positionId, canManage, startAdding = false, 
           { key: 'name', header: 'Grade' },
           { key: 'basicMinor', header: 'Basic salary', align: 'num', render: row => formatMoney(row.basicMinor) },
           { key: 'allowanceMinor', header: 'Allowance', align: 'num', render: row => formatMoney(row.allowanceMinor) },
+          { key: 'benefits', header: 'Benefits', align: 'num', render: row => formatMoney((row.benefits??[]).reduce((sum,b)=>sum+b.amountMinor,0)) },
           ...(canManage ? [{ key: 'actions', header: 'Actions', render: row => <Button size="sm" aria-label={`Edit ${row.name}`}
             onClick={() => setEditing(row)}>Edit</Button> }] : []),
         ]} />
@@ -74,7 +75,7 @@ export function PositionGradeList({ positionId, canManage, startAdding = false, 
 
 export function GradeForm({ grade, path, onSaved, onClose, onStage, allowanceTaxable=true }) {
   const toast = useToast();
-  const [form, setForm] = useState(() => grade.name ? positionForm({ ...EMPTY_POSITION, allowanceTaxable, ...grade }) : { ...EMPTY_POSITION, allowanceTaxable, allowances:[] });
+  const [form, setForm] = useState(() => grade.name ? positionForm({ ...EMPTY_POSITION, allowanceTaxable, ...grade }) : { ...EMPTY_POSITION, allowanceTaxable, allowances:[], benefits:[] });
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -88,8 +89,8 @@ export function GradeForm({ grade, path, onSaved, onClose, onStage, allowanceTax
     setFields(problems);
     setError('');
     if (Object.keys(problems).length) return;
-    const { name, basicMinor, allowanceMinor, allowances } = buildPosition(form);
-    const body={name,basicMinor,allowanceMinor,...(allowances===undefined?{}:{allowances})};
+    const { name, basicMinor, allowanceMinor, allowances, benefits } = buildPosition(form);
+    const body={name,basicMinor,allowanceMinor,...(allowances===undefined?{}:{allowances}),...(benefits===undefined?{}:{benefits})};
     if (onStage) {
       const conflict = onStage(body);
       if (conflict) setFields({ name: conflict });
@@ -118,6 +119,7 @@ export function GradeForm({ grade, path, onSaved, onClose, onStage, allowanceTax
     <Field label="Grade name" maxLength={100} value={form.name} error={fields.name} onChange={set('name')} disabled={busy} />
     <Field label="Monthly basic salary" inputMode="decimal" value={form.basic} error={fields.basic} onChange={set('basic')} disabled={busy} />
     <AllowanceEditor rows={editableAllowanceRows(form)} onChange={allowances=>{setForm(f=>({...f,allowances}));setFields(x=>({...x,allowances:undefined}));}} error={fields.allowances||fields.allowance} disabled={busy} title="Grade allowances"/>
+    <AllowanceEditor kind="benefit" title="Grade benefits" rows={form.benefits??[]} onChange={benefits=>{setForm(f=>({...f,benefits}));setFields(x=>({...x,benefits:undefined}));}} error={fields.benefits} disabled={busy}/>
     <div className="row end full">
       <Button size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
       <Button size="sm" type="submit" variant="primary" busy={busy}>Save grade</Button>

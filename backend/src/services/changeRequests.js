@@ -17,6 +17,8 @@ export async function fingerprint(db,policy){
   let row=table==='users'?"jsonb_build_object('id',id,'email',email,'username',username,'fullName',full_name,'role',role,'active',is_active,'password',password_hash,'mustChangePassword',must_change_password)":table==='positions'?"CASE WHEN to_jsonb(t)->>'requires_job_grade'='true' THEN to_jsonb(t) ELSE to_jsonb(t)-'requires_job_grade' END":table==='employees'?employeeFingerprintRow:'to_jsonb(t)';
   // A new nullable column must not invalidate unchanged legacy approval requests.
   if(['positions','position_job_grades','salary_profiles','payroll_entries'].includes(table)) row=`CASE WHEN to_jsonb(t)->>'allowances' IS NULL THEN (${row})-'allowances' ELSE (${row}) END`;
+  if(['positions','position_job_grades','salary_profiles','payroll_entries'].includes(table)) row=`CASE WHEN to_jsonb(t)->>'benefits' IS NULL THEN (${row})-'benefits' ELSE (${row}) END`;
+  if(table==='payroll_entries') row=`CASE WHEN to_jsonb(t)->>'benefit_minor' IS NULL THEN (${row})-'benefit_minor' ELSE (${row}) END`;
   const scope=policy.recordScope?.table===table?policy.recordScope:null;
   const {rows:[r]}=await db.query(`SELECT md5(COALESCE(string_agg(md5((${row})::text),'' ORDER BY md5((${row})::text)),'')) AS digest FROM ${table} t${scope?' WHERE id=$1':''}`,scope?[scope.id]:[]);
   parts.push(r.digest);

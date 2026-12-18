@@ -13,8 +13,9 @@ export function csvText(value) {
   return `"${text.replaceAll('"','""')}"`;
 }
 export function payrollCsv(entries) {
-  const rows=[CSV_COLUMNS.map(([,label])=>csvText(label)).join(',')];
-  for(const e of entries) rows.push(CSV_COLUMNS.map(([key],i)=>i<2?csvText(e[key]):formatMoney(e[key]).replaceAll(',','')).join(','));
+  const columns=entries.some(e=>e.benefitMinor!=null)?[...CSV_COLUMNS.slice(0,4),['benefitMinor','Benefits'],...CSV_COLUMNS.slice(4)]:CSV_COLUMNS;
+  const rows=[columns.map(([,label])=>csvText(label)).join(',')];
+  for(const e of entries) rows.push(columns.map(([key],i)=>i<2?csvText(e[key]):formatMoney(e[key]??0).replaceAll(',','')).join(','));
   return `\uFEFF${rows.join('\r\n')}\r\n`;
 }
 // Export every saved row, in sheet order, regardless of the UI's current pagination. No recalculation or source-data reads.

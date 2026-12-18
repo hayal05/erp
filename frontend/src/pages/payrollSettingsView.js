@@ -9,11 +9,11 @@ const nameError = (name) => (!name.trim() ? 'Enter a name' : name.trim().length 
 // ---- Pension + bases (GET/PATCH /payroll-settings/calculation)
 export const TAX_BASE_OPTIONS = [
   { value: 'basic', label: 'Basic salary only' },
-  { value: 'basic_plus_taxable_allowance', label: 'Basic salary + taxable allowance' },
+  { value: 'basic_plus_taxable_allowance', label: 'Basic salary + taxable allowances and benefits' },
 ];
 export const PENSION_BASE_OPTIONS = [
   { value: 'basic', label: 'Basic salary only' },
-  { value: 'basic_plus_pensionable_allowance', label: 'Basic salary + pensionable allowance' },
+  { value: 'basic_plus_pensionable_allowance', label: 'Basic salary + pensionable allowances and benefits' },
 ];
 export const calcForm = (s) => ({ employeePensionRate: String(s.employeePensionRate), companyPensionRate: String(s.companyPensionRate),
   taxBase: s.taxBase, pensionBase: s.pensionBase });
