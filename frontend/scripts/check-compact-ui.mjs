@@ -133,8 +133,8 @@ try{
  await render('pages/DepartmentDialog.jsx','default',{department});
  const allowanceItems=[{type:'Transport',amountMinor:50050,taxable:false},{type:'Meal',amountMinor:10025,taxable:true}];
  const plainDepartment=await render('pages/DepartmentDialog.jsx','default',{department});
- assert.ok(!plainDepartment.includes('Add allowance'),'Departments must not have allowance settings');
- const positionTyped=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:{id:1,name:'Officer',basicMinor:100000,allowanceMinor:60075,allowanceTaxable:true,allowancePensionable:true,pensionApplies:true,allowances:allowanceItems}});
+ assert.ok(!plainDepartment.includes('Add benefit')&&!plainDepartment.includes('Add allowance'),'Departments must not have allowance settings');
+ const positionTyped=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:{id:1,name:'Officer',basicMinor:100000,allowanceMinor:60075,allowanceTaxable:true,allowancePensionable:true,pensionApplies:true,allowances:allowanceItems,benefits:[{type:'Medical',amountMinor:10000,taxable:false},{type:'Holiday',amountMinor:20000,taxable:true}]}});
  for(const label of ['Add allowance','Allowance type','Monthly amount','Taxable','Transport','Meal','500.50','100.25'])assert.ok(positionTyped.includes(label),`Position allowance form lost ${label}`);
  const allowanceMarkup=positionTyped.match(/<table[^>]*aria-label="Position allowances"[^>]*>[\s\S]*?<\/table>/)?.[0];
  assert.ok(allowanceMarkup,'Position allowances must render as a table');
@@ -143,6 +143,14 @@ try{
  assert.equal((allowanceMarkup.match(/aria-label="Select allowance row /g)||[]).length,2);
  assert.equal((allowanceMarkup.match(/aria-label="Taxable allowance row /g)||[]).length,2);
  assert.ok(allowanceMarkup.includes('<tfoot>')&&allowanceMarkup.includes('600.75'));
+ const benefitMarkup=positionTyped.match(/<table[^>]*aria-label="Position benefits"[^>]*>[\s\S]*?<\/table>/)?.[0];
+ assert.ok(benefitMarkup,'Position benefits must render as a separate table');
+ const benefitHeader=benefitMarkup.match(/<thead>[\s\S]*?<\/thead>/)?.[0];
+ assert.ok(benefitHeader?.includes('aria-label="Add benefit"')&&benefitHeader.includes('aria-label="Remove selected benefit"'));
+ assert.equal((benefitMarkup.match(/aria-label="Select benefit row /g)||[]).length,2);
+ assert.equal((benefitMarkup.match(/aria-label="Taxable benefit row /g)||[]).length,2);
+ assert.ok(benefitMarkup.includes('Medical')&&benefitMarkup.includes('Holiday')&&benefitMarkup.includes('300.00'));
+ assert.notEqual(benefitMarkup.match(/type="radio" name="([^"]+)"/)?.[1],allowanceMarkup.match(/type="radio" name="([^"]+)"/)?.[1]);
  const emptyAllowance=await render('pages/AllowanceEditor.jsx','default',{rows:[],onChange(){}});
  assert.ok(emptyAllowance.includes('No allowances. Use + to add one.')&&emptyAllowance.includes('Remove selected allowance'));
  const readonlyAllowance=await render('pages/AllowanceEditor.jsx','AllowanceList',{items:allowanceItems});

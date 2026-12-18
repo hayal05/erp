@@ -53,8 +53,8 @@ export default function Payroll() {
   const columns = SALARY_COLUMNS.map((col, index) => ({ ...col, align: index > 1 ? 'num' : undefined, className: index < 2 ? 'nowrap' : undefined,
     render: index === 1 ? (entry) => <button type="button" className="salary-name" onClick={() => setDetails({ periodId: state.period.id, entry })} aria-label={`View salary details for ${entry.employeeName}`}>{entry.employeeName}</button> : index === 0 ? undefined : (entry) => col.editable && editable && entry.canEdit!==false && !(col.key==='allowanceMinor' && entry.allowances!=null) ?
       <button type="button" className="salary-cell" onClick={() => setEditing({ entry, field: col.key, period: state.period })} aria-label={`Edit ${col.header.toLowerCase()} for ${entry.employeeName}`}>
-        {formatMoney(entry[col.key])}<Pencil size={12} aria-hidden="true" />
-      </button> : <span className={col.key === 'netMinor' && entry.netMinor < 0 ? 'salary-negative' : undefined}>{formatMoney(entry[col.key])}</span>,
+        {formatMoney(entry[col.key]??0)}<Pencil size={12} aria-hidden="true" />
+      </button> : <span className={col.key === 'netMinor' && entry.netMinor < 0 ? 'salary-negative' : undefined}>{formatMoney(entry[col.key]??0)}</span>,
   }));
   const refresh = () => setReload((n) => n + 1);
   const shownMonth = validMonth(requestedMonth) ? requestedMonth : state.period?.month ?? localDate().slice(0,7);
@@ -104,7 +104,7 @@ function SalaryEditDialog({ period, entry, field, onClose, onSaved, onConflict }
     <form id="salary-entry-edit" className="stack" onSubmit={submit} noValidate>
       <p className="muted">{entry.employeeCode} · {period.month}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {entry.allowances!=null&&<p className="muted">Edit individual allowance types in the employee salary profile and regenerate payroll to change allowances.</p>}
+      {(entry.allowances!=null||entry.benefits!=null)&&<p className="muted">Edit individual allowance and benefit types in the employee salary profile and regenerate payroll.</p>}
       <div className="form-grid">{['basicMinor','allowanceMinor'].map((key) => <Field key={key} label={key === 'basicMinor' ? 'Basic salary' : 'Allowance'} inputMode="decimal" autoFocus={field === key} value={form[key]} disabled={busy||(key==='allowanceMinor' && entry.allowances!=null)} error={errors[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />)}</div>
       <small className="muted">This payroll only; salary profile unchanged.</small>
     </form>

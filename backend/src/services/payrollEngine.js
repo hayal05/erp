@@ -6,11 +6,11 @@
 // Money is integer MINOR units (money.js). Every percentage line is computed with ONE percentOf (one rounding) and a rounded
 // value is never rounded again. Nothing statutory is assumed: no brackets, taxes or rates exist unless HR entered them.
 //
-//   gross          = basic + allowance
+//   gross          = basic + allowance + cash benefits
 //   taxable income = basic                         (settings.taxBase 'basic')
-//                  = basic + taxable allowance     (settings.taxBase 'basic_plus_taxable_allowance')
+//                  = basic + taxable allowances and benefits (settings.taxBase 'basic_plus_taxable_allowance')
 //   income tax     = MAX(0, taxable x rate/100 - fixed deduction)   of the bracket with from <= taxable < to
-//   pensionable    = basic | basic + pensionable allowance, or 0 when the employee's pension does not apply
+//   pensionable    = basic | basic + pensionable allowances and benefits, or 0 when the employee's pension does not apply
 //   other taxes    = sum of base x rate/100 over enabled other taxes (base: gross | basic | taxable_income | pensionable)
 //   net            = gross - income tax - other taxes - EMPLOYEE pension - other deductions   (company pension never reduces net)
 //   employer cost  = gross + EMPLOYER pension
@@ -94,7 +94,10 @@ export function computeEntry({ settings, brackets, otherTaxes = [], profile, ded
   const basic = minor(profile.basicMinor, 'Basic salary');
   const allowance = minor(profile.allowanceMinor, 'Allowance');
   if (basic < 0 || allowance < 0) fail('invalid_input', 'Salary amounts cannot be negative');
-  const gross = sumMinor([basic, allowance]);
+  const parsedBenefits = profile.benefits == null ? {value:[]} : parseAllowances(profile.benefits, MAX_PROFILE_ALLOWANCES, 'benefit');
+  if (parsedBenefits.error) fail('invalid_input', parsedBenefits.error);
+  const {allowanceMinor:benefit, taxableAllowanceMinor:taxableBenefit} = allowanceTotals(parsedBenefits.value);
+  const gross = sumMinor([basic, allowance, benefit]);
 
   let taxableAllowance = profile.allowanceTaxable ? allowance : 0;
   if (profile.allowances != null) {
@@ -104,9 +107,9 @@ export function computeEntry({ settings, brackets, otherTaxes = [], profile, ded
     if (totals.allowanceMinor !== allowance) fail('itemized_allowance', 'Itemized allowances must match the total. Update the allowance types in the salary profile and regenerate payroll.');
     taxableAllowance = totals.taxableAllowanceMinor;
   }
-  const taxable = settings.taxBase === 'basic' ? basic : basic + taxableAllowance;
+  const taxable = settings.taxBase === 'basic' ? basic : basic + taxableAllowance + taxableBenefit;
   const pensionable = !profile.pensionApplies ? 0
-    : settings.pensionBase === 'basic' ? basic : basic + (profile.allowancePensionable ? allowance : 0);
+    : settings.pensionBase === 'basic' ? basic : basic + (profile.allowancePensionable ? allowance + benefit : 0);
 
   const bracket = findBracket(brackets, taxable);
   const incomeTax = Math.max(0, percentOf(taxable, bracket.rate, mode) - (bracket.fixedDeductionMinor ?? 0));
@@ -137,6 +140,7 @@ export function computeEntry({ settings, brackets, otherTaxes = [], profile, ded
   return {
     basicMinor: basic, allowanceMinor: allowance, grossMinor: gross,
     ...(profile.allowances == null ? {} : { allowances:profile.allowances }),
+    ...(profile.benefits == null ? {} : {benefits:parsedBenefits.value, benefitMinor:benefit}),
     taxableIncomeMinor: taxable, incomeTaxRate: bracket.rate, incomeTaxFixedDeductionMinor: bracket.fixedDeductionMinor ?? 0, incomeTaxMinor: incomeTax,
     otherTaxMinor: otherTax,
     pensionableMinor: pensionable,

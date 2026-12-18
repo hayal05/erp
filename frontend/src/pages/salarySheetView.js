@@ -2,6 +2,7 @@ import { formatMoney, parseMoney } from '../api/money.js';
 export const SALARY_COLUMNS = Object.freeze([
   { key: 'employeeCode', header: 'Employee ID' }, { key: 'employeeName', header: 'Employee Name' },
   { key: 'basicMinor', header: 'Basic Salary', editable: true }, { key: 'allowanceMinor', header: 'Allowance', editable: true },
+  { key: 'benefitMinor', header: 'Benefits' },
   { key: 'incomeTaxMinor', header: 'Income Tax' }, { key: 'otherTaxMinor', header: 'Other Tax' },
   { key: 'employeePensionMinor', header: 'Pension' }, { key: 'otherDeductionsMinor', header: 'Other Deductions' }, { key: 'netMinor', header: 'Net Salary' },
 ]);

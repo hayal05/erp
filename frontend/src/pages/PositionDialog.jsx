@@ -21,7 +21,7 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
   const [grades, setGrades] = useState([]);
   const [draftIndex, setDraftIndex] = useState(null);
   const positionPay = position ? !position.requiresJobGrade : noGradeNeeded;
-  const [form, setForm] = useState(position ? positionForm(position) : {...EMPTY_POSITION,allowances:[]});
+  const [form, setForm] = useState(position ? positionForm(position) : {...EMPTY_POSITION,allowances:[],benefits:[]});
   const [fields, setFields] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -97,13 +97,14 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
           <Field label="Monthly basic salary" inputMode="decimal" autoComplete="off" value={form.basic} error={fields.basic} onChange={set('basic')} />
         </>}
         <AllowanceEditor rows={editableAllowanceRows(form)} onChange={allowances=>{setForm(f=>({...f,allowances}));setFields(x=>({...x,allowances:undefined}));}} error={fields.allowances||fields.allowance} title="Position allowances" disabled={busy}/>
-        {!positionPay&&<small className="muted full">Position allowances apply to all grades unless overridden by a grade with the same type.</small>}
+    <AllowanceEditor kind="benefit" title="Position benefits" rows={form.benefits??[]} onChange={benefits=>{setForm(f=>({...f,benefits}));setFields(x=>({...x,benefits:undefined}));}} error={fields.benefits} disabled={busy}/>
+        {!positionPay&&<small className="muted full">Position allowances and benefits apply to all grades unless overridden by a grade with the same type.</small>}
         {(position || noGradeNeeded || grades.length > 0) && <fieldset className="salary-profile-flags full"><legend>Tax &amp; pension</legend>
           <div className="row">
-            <label><input type="checkbox" checked={form.allowancePensionable} onChange={check('allowancePensionable')} /> Pensionable allowance</label>
+            <label><input type="checkbox" checked={form.allowancePensionable} onChange={check('allowancePensionable')} /> Pensionable allowances and benefits</label>
             <label><input type="checkbox" checked={form.pensionApplies} onChange={check('pensionApplies')} /> Employee pension</label>
           </div>
-          <small className="muted">Per-type taxable flags take effect when payroll uses basic plus taxable allowances. Pensionability still follows the package setting.</small>
+          <small className="muted">Per-type taxable flags take effect when payroll uses basic plus taxable allowances and benefits. Pensionability still follows the package setting.</small>
         </fieldset>}
         {total && <div className="position-total full" aria-live="polite"><span>Monthly total</span><strong>{total}</strong></div>}
         {position && <small className="muted full">Existing salaries stay unchanged. Renaming updates job titles.</small>}
@@ -114,6 +115,7 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
         { key: 'name', header: 'Grade' },
         { key: 'basicMinor', header: 'Basic salary', align: 'num', render: grade => formatMoney(grade.basicMinor) },
         { key: 'allowanceMinor', header: 'Allowance', align: 'num', render: grade => formatMoney(grade.allowanceMinor) },
+        { key: 'benefits', header: 'Benefits', align: 'num', render: grade => formatMoney((grade.benefits??[]).reduce((sum,b)=>sum+b.amountMinor,0)) },
         { key: 'actions', header: 'Actions', render: grade => <div className="row">
           <Button size="sm" disabled={busy || draftIndex !== null} onClick={() => setDraftIndex(grades.indexOf(grade))}>Edit</Button>
           <Button size="sm" disabled={busy || draftIndex !== null} onClick={() => setGrades(items => items.filter(item => item !== grade))}>Remove</Button>

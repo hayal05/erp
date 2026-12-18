@@ -1,7 +1,7 @@
 import {hasPermission} from './permissions.js';
 // Registry identifiers and field allowlists are server constants, never interpolated user input.
 const HR=['audit.hr'],FIN=['audit.finance'],BOTH=['audit.hr','audit.finance'];
-const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies','allowances'];
+const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies','allowances','benefits'];
 export const AUDIT_RECORDS={
  custom_access_role:{table:'custom_access_roles',entity:'custom_access_role',domains:['audit.access'],read:'access.manage',fields:['name','activities']},
  custom_access_grant:{table:'custom_access_grants',entity:'custom_access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','employeeId','roleName','scopeType','departmentIds','employeeIds','roleId']},
@@ -15,7 +15,7 @@ export const AUDIT_RECORDS={
  salary_profile:{table:'employees',entity:'salary_profile',domains:HR,read:'salary_profiles.manage',fields:salary},
  attendance_record:{table:'attendance_records',entity:'attendance_record',domains:HR,read:'attendance.manage',fields:['status','checkInTime','checkOutTime','lateMinutes']},
  leave_request:{table:'leave_requests',entity:'leave_request',domains:HR,read:'leave.manage',fields:['employeeId','status','startDate','endDate','days','remarks','leaveTypeId']},
- payroll_period:{table:'payroll_periods',entity:'payroll_period',domains:BOTH,read:'payroll.read',fields:['month','employeeCount','from','to','paidOn','periodId','employeeId','basicMinor','allowanceMinor','grossMinor','incomeTaxMinor','employeePensionMinor','employerPensionMinor','otherDeductionsMinor','netMinor','taxableIncomeMinor','otherTaxMinor','pensionableMinor','employerCostMinor']},
+ payroll_period:{table:'payroll_periods',entity:'payroll_period',domains:BOTH,read:'payroll.read',fields:['month','employeeCount','from','to','paidOn','periodId','employeeId','basicMinor','allowanceMinor','benefitMinor','grossMinor','incomeTaxMinor','employeePensionMinor','employerPensionMinor','otherDeductionsMinor','netMinor','taxableIncomeMinor','otherTaxMinor','pensionableMinor','employerCostMinor']},
  access_employee:{table:'employees',entity:'access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','accessRole','bootstrap']},
  announcement:{table:'announcements',entity:'announcement',domains:HR,read:'announcements.manage',fields:['title','status','fromStatus','toStatus']},
  settlement_period:{table:'payroll_periods',entity:'payroll_settlement',domains:FIN,read:'settlements.manage',fields:['periodId','kind','amountMinor','paymentDate','reference']},
