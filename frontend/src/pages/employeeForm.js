@@ -12,6 +12,9 @@ export const EMPLOYMENT_TYPES = [
 
 export const GENDER_OPTIONS=[{value:'male',label:'Male'},{value:'female',label:'Female'}];
 
+export const MAX_PROBATION_DAYS = 2147483647; // PostgreSQL integer limit
+export const probationRequired = (original) => original?.employmentType !== 'intern' || original.probationDays != null;
+
 export const MIN_PASSWORD = 10;
 const MAX_PASSWORD_BYTES = 72; // bcrypt limit, same rule as the server
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,7 +22,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const emptyForm = () => ({
   ...personalDataForm(),
   employeeCode: '', fullName: '', gender:'',dateOfBirth:'',fieldOfStudy:'', username:'',email: '', phone: '', departmentId: '', positionId: '', jobGradeId: '', jobTitle: '',
-  startDate: '', employmentType: 'full_time', shiftId: '', password: '', applyPositionSalary: true,
+  startDate: '', employmentType: 'full_time', probationDays: '', shiftId: '', password: '', applyPositionSalary: true,
 });
 
 export const formFromEmployee = (e) => ({
@@ -29,7 +32,7 @@ export const formFromEmployee = (e) => ({
   departmentId: e.departmentId == null ? '' : String(e.departmentId), positionId: e.positionId == null ? '' : String(e.positionId),
   jobGradeId: e.jobGradeId == null ? '' : String(e.jobGradeId),
   jobTitle: e.jobTitle ?? '', // shown read-only: the position owns the title once one is chosen (task 6.10)
-  startDate: e.startDate, employmentType: e.employmentType, shiftId: String(e.shiftId), password: '',
+  startDate: e.startDate, employmentType: e.employmentType, probationDays: e.probationDays == null ? '' : String(e.probationDays), shiftId: String(e.shiftId), password: '',
   applyPositionSalary: true, // checked by default; only sent when the position actually changes
 });
 
@@ -60,6 +63,10 @@ export function validateForm(form, mode, original) {
   else if(!(mode==='edit'&&f.username===original?.username)&&!/^[A-Za-z0-9][A-Za-z0-9._@+\-]{2,253}$/.test(f.username)) errors.username='Use 3–254 letters, numbers and . _ - @ + only';
   if (f.email && !EMAIL.test(f.email)) errors.email = 'Enter a valid email address';
   if (!f.startDate) errors.startDate = 'Choose the start date';
+  if (f.employmentType === 'intern') {
+    if (!f.probationDays && probationRequired(original)) errors.probationDays = 'Enter the probation period in days';
+    else if (f.probationDays && (!/^\d+$/.test(f.probationDays) || Number(f.probationDays) < 1 || Number(f.probationDays) > MAX_PROBATION_DAYS)) errors.probationDays = 'Enter a positive whole number of days';
+  }
   if (f.phone && !/^[0-9+()\-.\s]+$/.test(f.phone)) errors.phone = 'Digits and + ( ) - . only';
   for (const [key, max] of PERSONAL_DATA_FIELDS) if (f[key]?.length > max) errors[key] = `At most ${max} characters`;
   if (f.maritalStatus && !MARITAL_STATUS_OPTIONS.some(o => o.value === f.maritalStatus)) errors.maritalStatus = 'Choose a marital status';
@@ -79,6 +86,7 @@ export function buildCreate(form) {
   const f = clean(form);
   const body = { employeeCode: f.employeeCode, fullName: f.fullName, username:f.username.toLowerCase(), startDate: f.startDate,
     employmentType: f.employmentType, password: form.password };
+  if (f.employmentType === 'intern' && f.probationDays) body.probationDays = Number(f.probationDays);
   for(const key of ['gender','dateOfBirth','fieldOfStudy'])if(f[key])body[key]=f[key];
   for (const [key] of PERSONAL_DATA_FIELDS) if (f[key]) body[key] = f[key];
   if (f.childrenNames?.length) body.childrenNames = f.childrenNames;
@@ -98,6 +106,8 @@ export function buildPatch(form, original) {
   const was = clean(formFromEmployee(original));
   const body = {};
   for (const key of ['employeeCode', 'fullName', 'startDate', 'employmentType']) if (now[key] !== was[key]) body[key] = now[key];
+  const probation = now.employmentType === 'intern' && now.probationDays ? Number(now.probationDays) : null;
+  if (probation !== (original.probationDays ?? null)) body.probationDays = probation;
   for(const key of ['gender','dateOfBirth','fieldOfStudy'])if(now[key]!==was[key])body[key]=now[key];
   for (const [key] of PERSONAL_DATA_FIELDS) if (now[key] !== was[key]) body[key] = now[key] || null;
   if (JSON.stringify(now.childrenNames ?? []) !== JSON.stringify(was.childrenNames)) body.childrenNames = now.childrenNames ?? [];

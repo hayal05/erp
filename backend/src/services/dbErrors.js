@@ -21,6 +21,7 @@ const MISSING_REF = {
   positions_department_id_fkey: ['departmentId', 'Department not found'], // 005_positions.sql
 };
 const CHECK = {
+  employees_intern_probation_days_valid: ['probationDays', 'Enter a positive whole number of days for an intern'],
   shifts_same_day: ['endTime', 'End time must be after start time'],
   deduction_items_recurring_never_consumed: ['recurring', 'An item already applied to a payroll cannot be made recurring'], // 004_payroll.sql
   deduction_items_amount_minor_check: ['amountMinor', 'Must be a positive amount'],

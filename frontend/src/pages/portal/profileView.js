@@ -9,3 +9,5 @@ export function tenure(start, today) {
   return [years && `${years} year${years === 1 ? '' : 's'}`, rest && `${rest} month${rest === 1 ? '' : 's'}`].filter(Boolean).join(', ');
 }
 export const employmentLabel = value => String(value ?? '').replaceAll('_', ' ');
+
+export const probationLabel = days => days == null ? null : `${days} ${days === 1 ? 'day' : 'days'}`;

@@ -42,8 +42,21 @@ const employeeFields = (create) => ({
   positionId: v.int({ nullable: true, min: 1 }), // must belong to departmentId (task 6.5); null clears it
   startDate: v.date({ required: create }),
   employmentType: v.enum({ values: EMPLOYMENT_TYPES, ...(create ? { default: 'full_time' } : {}) }),
+  probationDays: v.int({ nullable: true, min: 1, max: 2147483647 }),
   shiftId: v.int({ min: 1 }), // omitted on create = the first shift
 });
+
+// New interns and employees changing to Intern must supply their duration. Existing
+// interns whose duration predates the feature may keep it unknown on unrelated edits.
+export function probationProblem(fields, previous = null) {
+  const type = fields.employmentType ?? previous?.employmentType;
+  const supplied = Object.hasOwn(fields, 'probationDays');
+  if (type !== 'intern') return fields.probationDays != null ? 'Only interns can have a probation period' : null;
+  if ((supplied && fields.probationDays == null) || (!supplied && previous?.employmentType !== 'intern')) {
+    return 'Enter the probation period in days';
+  }
+  return null;
+}
 
 // The password is never trimmed; strength is checked in the route with services/password.js.
 export const employeeCreate = { ...employeeFields(true), password: v.string({ required: true, trim: false, max: 256 }) };

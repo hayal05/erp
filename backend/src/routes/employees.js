@@ -18,7 +18,7 @@ import { jobGradePay } from '../services/jobGrades.js';
 import {companyDate} from '../services/attendance.js';
 import { saveSalaryProfile, loadSalaryProfile } from '../services/salaryProfiles.js';
 import { PERSONAL_DATA_COLUMNS, PERSONAL_DATA_SELECT, isPersonalDataField, personalDataForWrite, toPersonalData } from '../services/employeePersonalData.js';
-import { employeeCreate, employeeListQuery, employeeUpdate, idParams, reasonBody } from '../services/hrSchemas.js';
+import { employeeCreate, employeeListQuery, employeeUpdate, idParams, reasonBody, probationProblem } from '../services/hrSchemas.js';
 
 // Employees are never hard-deleted (attendance, leave and payroll history point at them):
 // there is deliberately no DELETE route. Deactivate instead; that also blocks their login.
@@ -36,7 +36,7 @@ const FROM = `FROM employees e
 const COLUMNS = `e.id, e.employee_code, e.user_id, u.full_name, u.username, u.email, e.phone, e.department_id,
   d.name AS department_name, e.position_id, p.name AS position_name, e.job_grade_id, g.name AS job_grade_name, e.job_title, to_char(e.start_date, 'YYYY-MM-DD') AS start_date,
   e.gender, to_char(e.date_of_birth, 'YYYY-MM-DD') AS date_of_birth, e.field_of_study,
-  e.employment_type, e.status, e.shift_id, s.name AS shift_name, e.created_at`;
+  e.employment_type, e.probation_days, e.status, e.shift_id, s.name AS shift_name, e.created_at`;
 
 const optId = (x) => (x == null ? null : Number(x));
 const toEmployee = (r) => ({
@@ -46,7 +46,7 @@ const toEmployee = (r) => ({
   departmentId: optId(r.department_id), departmentName: r.department_name,
   positionId: optId(r.position_id), positionName: r.position_name ?? null, jobTitle: r.job_title,
   jobGradeId: optId(r.job_grade_id), jobGradeName: r.job_grade_name ?? null,
-  startDate: r.start_date, employmentType: r.employment_type, status: r.status,
+  startDate: r.start_date, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status,
   shiftId: Number(r.shift_id), shiftName: r.shift_name, createdAt: r.created_at,
 });
 async function findEmployee(db, id) {
@@ -150,8 +150,29 @@ const validateBirthDate=(req,res,next)=>{
   next();
 };
 
+const validateProbationCreate = (req, res, next) => {
+  const problem = probationProblem(req.body);
+  if (problem) return next(validationError({ probationDays: problem }));
+  next();
+};
+
+// Validate before queuing an HR approval. Repeat against the locked employee
+// snapshot when applying the write, since type or duration may change concurrently.
+const validateProbationPatch = async (req, res, next) => {
+  try {
+    if (!Object.hasOwn(req.body, 'employmentType') && !Object.hasOwn(req.body, 'probationDays')) return next();
+    await assertEmployeeScope({query},req.user,'employees.manage',req.params.id);
+    const {rows:[row]} = await query('SELECT employment_type, probation_days FROM employees WHERE id=$1',[req.params.id]);
+    if (!row) throw notFound();
+    const problem = probationProblem(req.body, {employmentType:row.employment_type});
+    if (problem) throw validationError({probationDays:problem});
+    if (row.probation_days != null && (req.body.employmentType ?? row.employment_type) !== 'intern') req.body.probationDays = null;
+    next();
+  } catch (err) { next(err); }
+};
+
 // Creates the login (users row, role 'employee') and the employee record together.
-router.post('/', requireSuppliedPersonalDetails, validate(employeeCreate), validateBirthDate, wrap(async (req, res) => {
+router.post('/', requireSuppliedPersonalDetails, validate(employeeCreate), validateBirthDate, validateProbationCreate, wrap(async (req, res) => {
   const b = {...req.body,username:req.body.username.toLowerCase()};
   const problem = passwordProblem(b.password);
   if (problem) throw validationError({ password: problem });
@@ -173,14 +194,14 @@ router.post('/', requireSuppliedPersonalDetails, validate(employeeCreate), valid
       `INSERT INTO users (email, full_name, password_hash, role, must_change_password, username) VALUES ($1, $2, $3, 'employee', true, $4) RETURNING id`,
       [b.email??null, b.fullName, hash,b.username]);
     const { rows: [emp] } = await db.query(
-      `INSERT INTO employees (employee_code, user_id, phone, department_id, position_id, job_title, start_date, employment_type, shift_id, gender, date_of_birth, field_of_study, job_grade_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+      `INSERT INTO employees (employee_code, user_id, phone, department_id, position_id, job_title, start_date, employment_type, shift_id, gender, date_of_birth, field_of_study, job_grade_id, probation_days)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
       [b.employeeCode, user.id, b.phone ?? null, b.departmentId ?? null, position?.id ?? null, position ? position.name : b.jobTitle ?? null,
-        b.startDate, b.employmentType, shiftId, b.gender??null, b.dateOfBirth??null, b.fieldOfStudy??null, b.jobGradeId??null]);
+        b.startDate, b.employmentType, shiftId, b.gender??null, b.dateOfBirth??null, b.fieldOfStudy??null, b.jobGradeId??null, b.probationDays??null]);
     const personal = setClause(PERSONAL_DATA_COLUMNS, personalDataForWrite(b));
     if (personal.sets.length) await db.query(`UPDATE employees SET ${personal.sets.join(', ')} WHERE id = $1`, [emp.id, ...personal.params]);
     await audit(db, { actorId: req.user.id, action: 'employee.create', entityType: 'employee', entityId: emp.id,
-      details: { personalDataFields: Object.keys(b).filter(isPersonalDataField), gender:b.gender??null,dateOfBirth:b.dateOfBirth??null,fieldOfStudy:b.fieldOfStudy??null,username:b.username,employeeCode: b.employeeCode, userId: Number(user.id), departmentId: b.departmentId ?? null, shiftId: Number(shiftId),
+      details: { ...(b.probationDays != null ? { probationDays: b.probationDays } : {}), personalDataFields: Object.keys(b).filter(isPersonalDataField), gender:b.gender??null,dateOfBirth:b.dateOfBirth??null,fieldOfStudy:b.fieldOfStudy??null,username:b.username,employeeCode: b.employeeCode, userId: Number(user.id), departmentId: b.departmentId ?? null, shiftId: Number(shiftId),
         positionId: position?.id ?? null, jobGradeId: b.jobGradeId ?? null, salaryApplied: Boolean(position) } });
     if (position) await saveSalaryProfile(db, { employeeId: emp.id, actorId: req.user.id, values: positionSalary(pay), source: { type: 'position', positionId: position.id, ...(b.jobGradeId ? { jobGradeId: b.jobGradeId } : {}) } });
     return findEmployee(db, emp.id);
@@ -193,7 +214,7 @@ const EMPLOYEE_COLUMNS = {
   ...PERSONAL_DATA_COLUMNS,
   employeeCode: 'employee_code', phone: 'phone', departmentId: 'department_id', positionId: 'position_id', jobGradeId: 'job_grade_id', jobTitle: 'job_title',
   gender:'gender', dateOfBirth:'date_of_birth', fieldOfStudy:'field_of_study',
-  startDate: 'start_date', employmentType: 'employment_type', shiftId: 'shift_id',
+  startDate: 'start_date', employmentType: 'employment_type', probationDays: 'probation_days', shiftId: 'shift_id',
 };
 
 // Partial update. Status is not editable here (use activate/deactivate); passwords are not either.
@@ -205,7 +226,7 @@ const EMPLOYEE_COLUMNS = {
 //    refuse the mismatch), in the same UPDATE statement as the department change.
 //  - while a position is held, job_title belongs to the position: a jobTitle in the request is ignored.
 //  - A grade change can apply pay using the current position. Other salary replacements require a positionId.
-router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetails, validate(employeeUpdate), validateBirthDate, wrap(async (req, res) => {
+router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetails, validate(employeeUpdate), validateBirthDate, validateProbationPatch, wrap(async (req, res) => {
   const { id } = req.params;
   const { applyPositionSalary, ...fields } = req.body;
   if(fields.username)fields.username=fields.username.toLowerCase();
@@ -241,6 +262,9 @@ router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetail
     if (applyPositionSalary && !position) throw validationError({ applyPositionSalary: 'Choose a position to apply its salary' });
     const pay = position || Object.hasOwn(fields, 'jobGradeId') ? await jobGradePay(db, position, gradeId) : null;
     const before = await findEmployee(db, id);
+    const probationError = probationProblem(fields, before);
+    if (probationError) throw validationError({ probationDays: probationError });
+    if (before.probationDays != null && (fields.employmentType ?? before.employmentType) !== 'intern') fields.probationDays = null;
     const missing={};
     for(const key of ['gender','dateOfBirth','fieldOfStudy'])if(!(Object.hasOwn(fields,key)?fields[key]:before[key]))missing[key]='Required';
     if(Object.keys(missing).length)throw validationError(missing);

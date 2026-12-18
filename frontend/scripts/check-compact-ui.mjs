@@ -119,6 +119,10 @@ try{
   for(const label of ['Employee ID','Full name','Gender','Date of birth','Field of study','Username','Department','Position','Start date','Family information','Spouse full name','Add child','Emergency contact','Residential address','Pension registration number','Tax Identification Number'])assert.ok(html.includes(label),`Employee form lost ${label}`);
   if(props.employee)for(const value of ['Example Spouse','First Child','Second Child','Remove child 2','0012345678'])assert.ok(html.includes(value),`Employee edit lost ${value}`);
  }
+ const internForm=await render('pages/EmployeeDialog.jsx','default',{employee:{...person,employmentType:'intern',probationDays:90},departments:[department],shifts:[shift]});
+ assert.ok(internForm.includes('Probation period (days)')&&internForm.includes('value="90"'),'Intern form lost probation days');
+ const regularForm=await render('pages/EmployeeDialog.jsx','default',{employee:person,departments:[department],shifts:[shift]});
+ assert.ok(!regularForm.includes('Probation period (days)'),'Non-intern unexpectedly has a probation field');
  await render('pages/DepartmentDialog.jsx','default',{department});
  const newPosition=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:null});
  assert.match(newPosition, /<button type="button" class="btn sm">Add job grade<\/button>/);
@@ -163,6 +167,11 @@ try{
  for(const label of ['Basic salary','Allowance','Gross salary','Taxable income','Income tax','Employee pension','Net salary','Total employer cost'])assert.ok(html.includes(label),`Salary detail lost ${label}`);
  assert.ok(html.includes('1,010.00')&&html.includes('1,310.00'),'Saved net/employer totals changed');
  const adminProfile={...person,departmentName:'Operations',positionName:'Officer',shiftName:'Day',gender:'female',dateOfBirth:'1995-11-05',fieldOfStudy:'Economics',experienceSummary:'Planning experience',positionHistory:{items:[{id:1,department:'Historic department',position:'Former Officer',recordedOn:'2025-01-02',baseline:true}],total:1}};
+ const internOwn=await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,profile:{...ownProfile,employmentType:'intern',probationDays:90}},'/portal/profile');
+ assert.ok(internOwn.includes('Probation period')&&internOwn.includes('90 days'));
+ assert.ok(!own.includes('Probation period'),'Non-intern portal profile shows probation');
+ const internAdmin=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,employmentType:'intern',probationDays:90}});
+ assert.ok(internAdmin.includes('Probation period')&&internAdmin.includes('90 days'));
  const adminProfileHtml=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts}});
  for(const text of ['Personal details','Employment','Contact &amp; account','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');

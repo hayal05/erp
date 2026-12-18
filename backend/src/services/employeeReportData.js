@@ -50,7 +50,8 @@ export async function readProfileReport(user, filters) {
   const fields = [
     ['Employee ID', profile.employeeCode], ['Name', profile.fullName],
     ['Department', profile.departmentName], ['Position', profile.positionName ?? profile.jobTitle],
-    ['Employment type', profile.employmentType], ['Status', profile.status],
+    ['Employment type', profile.employmentType],
+    ...(profile.employmentType === 'intern' ? [['Probation period (days)', profile.probationDays == null ? null : String(profile.probationDays)]] : []), ['Status', profile.status],
     ['Start date', profile.startDate], ['Date of birth', profile.dateOfBirth],
     ['Gender', profile.gender], ['Field of study', profile.fieldOfStudy],
     ['Email', profile.email], ['Phone', profile.phone], ['Shift', profile.shiftName],
