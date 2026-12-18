@@ -7,6 +7,7 @@ import Field from '../components/Field.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { get, patch, post } from '../api/client.js';
 import { EMPLOYMENT_TYPES, GENDER_OPTIONS, MIN_PASSWORD, buildCreate, buildPatch, changeDepartment, emptyForm, employeeSaveError, formFromEmployee, needsCurrentSalary, positionOptions, salaryPlan, savedMessage, validateForm } from './employeeForm.js';
+import { MARITAL_STATUS_OPTIONS } from './employeePersonalData.js';
 import { JobGradePicker } from './PositionGrades.jsx';
 import PositionSalaryPreview from './PositionSalaryPreview.jsx';
 
@@ -113,6 +114,40 @@ export default function EmployeeDialog({ employee, departments, shifts, onClose,
         <fieldset className="employee-form-group form-grid"><legend>Contact</legend>
         <Field label="Email (optional)" type="email" maxLength={254} autoComplete="off" inputMode="email" autoCapitalize="none" {...bind('email')} />
         <Field label="Phone" type="tel" maxLength={30} autoComplete="off" {...bind('phone')} />
+        </fieldset>
+        <fieldset className="employee-form-group form-grid"><legend>Family information (optional)</legend>
+        <Field as="select" label="Marital status" placeholder="Not provided" options={MARITAL_STATUS_OPTIONS} {...bind('maritalStatus')} />
+        <Field label="Spouse full name" maxLength={120} autoComplete="off" {...bind('spouseName')} />
+        <div className="full stack">
+          {form.childrenNames.map((name, i) => (
+            <div className="row employee-child-row" key={i}>
+              <Field label={`Child ${i + 1} – full name`} maxLength={120} autoComplete="off" value={name}
+                onChange={e => setForm(f => ({ ...f, childrenNames: f.childrenNames.map((v, j) => j === i ? e.target.value : v) }))} />
+              {!readOnly && <Button size="sm" type="button" disabled={busy} onClick={() => setForm(f => ({ ...f, childrenNames: f.childrenNames.filter((_, j) => i !== j) }))} aria-label={`Remove child ${i + 1}`}>Remove</Button>}
+            </div>
+          ))}
+          {fields.childrenNames && <small className="field-error" role="alert">{fields.childrenNames}</small>}
+          {!readOnly && <div><Button size="sm" type="button" disabled={busy} onClick={() => setForm(f => ({ ...f, childrenNames: [...f.childrenNames, ''] }))}>Add child</Button></div>}
+        </div>
+        </fieldset>
+        <fieldset className="employee-form-group form-grid"><legend>Emergency contact (optional)</legend>
+        <Field label="Contact full name" maxLength={120} autoComplete="off" {...bind('emergencyContactName')} />
+        <Field label="Relationship" maxLength={100} placeholder="e.g. Parent, spouse, sibling" {...bind('emergencyContactRelationship')} />
+        <Field label="Contact phone number" type="tel" maxLength={30} autoComplete="off" {...bind('emergencyContactPhone')} />
+        <Field className="full" as="textarea" label="Contact address" maxLength={500} rows={2} {...bind('emergencyContactAddress')} />
+        </fieldset>
+        <fieldset className="employee-form-group form-grid"><legend>Residential address (optional)</legend>
+        <Field label="Region" maxLength={100} {...bind('addressRegion')} />
+        <Field label="City / Town" maxLength={100} {...bind('addressCity')} />
+        <Field label="Sub-city / Zone" maxLength={100} {...bind('addressSubCity')} />
+        <Field label="Woreda" maxLength={50} {...bind('addressWoreda')} />
+        <Field label="Kebele" maxLength={50} {...bind('addressKebele')} />
+        <Field label="House number" maxLength={50} {...bind('addressHouseNumber')} />
+        <Field className="full" as="textarea" label="Additional address details" maxLength={500} rows={2} {...bind('addressDetails')} />
+        </fieldset>
+        <fieldset className="employee-form-group form-grid"><legend>Government identification (optional)</legend>
+        <Field label="Pension registration number" maxLength={50} autoComplete="off" {...bind('pensionNumber')} />
+        <Field label="Tax Identification Number (TIN)" maxLength={50} autoComplete="off" {...bind('tinNumber')} />
         </fieldset>
         <fieldset className="employee-form-group form-grid"><legend>Employment</legend>
         <Field as="select" label="Department" placeholder="No department" options={departments.map((d) => ({ value: d.id, label: d.name }))}

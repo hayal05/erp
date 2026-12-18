@@ -401,6 +401,14 @@ Migration `018_required_employee_personal_details.sql` backfills the two user-su
 
 HR changes retain independent approval; General Admin changes remain immediate. Employees can view these facts in their profile but cannot modify them through self-service. New internal-vacancy applications include the saved facts in the immutable profile snapshot; previously submitted applications keep their original snapshot.
 
+#### Extended personal data
+
+Migration `031_extended_employee_personal_data.sql` adds optional family information (marital status, spouse and a repeatable list of children's full names), emergency contact name/relationship/phone/address, residential address (region, city, sub-city/zone, woreda, kebele, house number and additional details), pension registration number and TIN. Existing records retain their values and start with the new fields empty. Registration and the Edit employee dialog include the new sections; the employee's own profile displays the HR-managed values read-only.
+
+The extended fields use the existing employee POST/PATCH endpoints. Omit a field to leave it unchanged; use `null` to clear optional text or marital status and `childrenNames: []` to remove all child names. Pension number and TIN are text, not numeric fields, so leading zeroes are preserved.
+
+Only users with `employees.manage` covering the specific employee, and the employee in their own portal, receive the extended data. The directory, general employee reports, vacancy snapshots, and unauthorized profile views omit it. HR edits still require an independent approval; the shared approval queue and audit history record field changes without exposing private values. An authorized requester or reviewer can inspect pending proposed values in the request detail. Apply migration 031 before running the updated application using the existing migration command.
+
 Apply migrations before starting the updated server; the existing Render startup migration command handles this during deployment. No new environment variables are required. Schema/data changes can make pending employee proposals stale; those must be resubmitted.
 
 

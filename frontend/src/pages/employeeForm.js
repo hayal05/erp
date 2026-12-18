@@ -1,5 +1,6 @@
 // Pure helpers for the employee form (kept free of React so they are unit-tested).
 // The server is the authority (task 1.15); these checks only save a round trip and shape the payload.
+import { MARITAL_STATUS_OPTIONS, PERSONAL_DATA_FIELDS, personalDataForm, cleanChildrenNames } from './employeePersonalData.js';
 import { salarySummary, sameSalary } from './positionForm.js';
 
 export const EMPLOYMENT_TYPES = [
@@ -16,11 +17,13 @@ const MAX_PASSWORD_BYTES = 72; // bcrypt limit, same rule as the server
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const emptyForm = () => ({
+  ...personalDataForm(),
   employeeCode: '', fullName: '', gender:'',dateOfBirth:'',fieldOfStudy:'', username:'',email: '', phone: '', departmentId: '', positionId: '', jobGradeId: '', jobTitle: '',
   startDate: '', employmentType: 'full_time', shiftId: '', password: '', applyPositionSalary: true,
 });
 
 export const formFromEmployee = (e) => ({
+  ...personalDataForm(e),
   gender:e.gender??'',dateOfBirth:e.dateOfBirth??'',fieldOfStudy:e.fieldOfStudy??'',
   employeeCode: e.employeeCode, fullName: e.fullName, username:e.username??'',email: e.email??'', phone: e.phone ?? '',
   departmentId: e.departmentId == null ? '' : String(e.departmentId), positionId: e.positionId == null ? '' : String(e.positionId),
@@ -31,7 +34,7 @@ export const formFromEmployee = (e) => ({
 });
 
 // Strings are trimmed (the password is not); the apply checkbox stays a boolean.
-const clean = (form) => Object.fromEntries(Object.entries(form).map(([k, v]) => [k, k === 'password' || typeof v === 'boolean' ? v : String(v ?? '').trim()]));
+const clean = (form) => Object.fromEntries(Object.entries(form).map(([k, v]) => [k, k === 'childrenNames' ? cleanChildrenNames(v) : k === 'password' || typeof v === 'boolean' ? v : String(v ?? '').trim()]));
 
 // Choosing another department empties the position (a position belongs to one department). Going back to the department the
 // employee started in restores their original position, so an accidental switch costs nothing.
@@ -58,6 +61,10 @@ export function validateForm(form, mode, original) {
   if (f.email && !EMAIL.test(f.email)) errors.email = 'Enter a valid email address';
   if (!f.startDate) errors.startDate = 'Choose the start date';
   if (f.phone && !/^[0-9+()\-.\s]+$/.test(f.phone)) errors.phone = 'Digits and + ( ) - . only';
+  for (const [key, max] of PERSONAL_DATA_FIELDS) if (f[key]?.length > max) errors[key] = `At most ${max} characters`;
+  if (f.maritalStatus && !MARITAL_STATUS_OPTIONS.some(o => o.value === f.maritalStatus)) errors.maritalStatus = 'Choose a marital status';
+  if (f.emergencyContactPhone && !/^[0-9+()\-.\s]+$/.test(f.emergencyContactPhone)) errors.emergencyContactPhone = 'Digits and + ( ) - . only';
+  if (f.childrenNames?.some(name => name.length > 120)) errors.childrenNames = 'Each name must be at most 120 characters';
   if (mode === 'create') {
     if (typeof form.password !== 'string' || form.password.length < MIN_PASSWORD) errors.password = `At least ${MIN_PASSWORD} characters`;
     else if (new TextEncoder().encode(form.password).length > MAX_PASSWORD_BYTES) errors.password = `At most ${MAX_PASSWORD_BYTES} bytes`;
@@ -73,6 +80,8 @@ export function buildCreate(form) {
   const body = { employeeCode: f.employeeCode, fullName: f.fullName, username:f.username.toLowerCase(), startDate: f.startDate,
     employmentType: f.employmentType, password: form.password };
   for(const key of ['gender','dateOfBirth','fieldOfStudy'])if(f[key])body[key]=f[key];
+  for (const [key] of PERSONAL_DATA_FIELDS) if (f[key]) body[key] = f[key];
+  if (f.childrenNames?.length) body.childrenNames = f.childrenNames;
   if (f.email) body.email=f.email;
   if (f.phone) body.phone = f.phone;
   if (f.departmentId) body.departmentId = Number(f.departmentId);
@@ -90,6 +99,8 @@ export function buildPatch(form, original) {
   const body = {};
   for (const key of ['employeeCode', 'fullName', 'startDate', 'employmentType']) if (now[key] !== was[key]) body[key] = now[key];
   for(const key of ['gender','dateOfBirth','fieldOfStudy'])if(now[key]!==was[key])body[key]=now[key];
+  for (const [key] of PERSONAL_DATA_FIELDS) if (now[key] !== was[key]) body[key] = now[key] || null;
+  if (JSON.stringify(now.childrenNames ?? []) !== JSON.stringify(was.childrenNames)) body.childrenNames = now.childrenNames ?? [];
   if(now.username.toLowerCase()!==was.username.toLowerCase())body.username=now.username.toLowerCase();
   if(now.email!==was.email)body.email=now.email||null;
   if (now.phone !== was.phone) body.phone = now.phone || null;

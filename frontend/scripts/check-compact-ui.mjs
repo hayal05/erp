@@ -113,9 +113,11 @@ try{
  for(const label of ['Weekly','Monthly','Custom range','From date','To date']) assert.ok(rangePreview.includes(label));
 
  const department={id:1,name:'Operations'},shift={id:1,name:'Day',startTime:'08:00',endTime:'17:00',workDays:[1,2,3,4,5],graceMinutes:10};
- for(const props of [{employee:null},{employee:person}]){
+ const privateFacts={maritalStatus:'married',spouseName:'Example Spouse',childrenNames:['First Child','Second Child'],emergencyContactName:'Example Contact',emergencyContactAddress:'Emergency address',addressCity:'Addis Ababa',addressWoreda:'03',pensionNumber:'0000123',tinNumber:'0012345678'};
+ for(const props of [{employee:null},{employee:{...person,...privateFacts}}]){
   const html=await render('pages/EmployeeDialog.jsx','default',{...props,departments:[department],shifts:[shift]});
-  for(const label of ['Employee ID','Full name','Gender','Date of birth','Field of study','Username','Department','Position','Start date'])assert.ok(html.includes(label),`Employee form lost ${label}`);
+  for(const label of ['Employee ID','Full name','Gender','Date of birth','Field of study','Username','Department','Position','Start date','Family information','Spouse full name','Add child','Emergency contact','Residential address','Pension registration number','Tax Identification Number'])assert.ok(html.includes(label),`Employee form lost ${label}`);
+  if(props.employee)for(const value of ['Example Spouse','First Child','Second Child','Remove child 2','0012345678'])assert.ok(html.includes(value),`Employee edit lost ${value}`);
  }
  await render('pages/DepartmentDialog.jsx','default',{department});
  const newPosition=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:null});
@@ -148,10 +150,10 @@ try{
  const negativeBalance=await render('pages/portal/Leave.jsx','EmployeeLeaveBalances',{year:2026,items:[{...balanceProps.items[0],remaining:-2,used:21,pending:1}]},'/portal/leave');
  assert.ok(negativeBalance.includes('-2 days left')&&negativeBalance.includes('leave-empty'),'Overspent leave balance is not visible');
  assert.ok(!(await render('pages/portal/Leave.jsx','EmployeeLeaveBalances',{year:2026,items:[]},'/portal/leave')).includes('aria-label="Leave balances'),'Empty balances rendered an unused list');
- const ownProfile={...person,gender:'female',dateOfBirth:'1995-02-28',fieldOfStudy:'Economics',experienceSummary:'Previous role in customer service'};
+ const ownProfile={...person,...privateFacts,gender:'female',dateOfBirth:'1995-02-28',fieldOfStudy:'Economics',experienceSummary:'Previous role in customer service'};
  const ownProps={profile:ownProfile,history:{items:[{id:1,position:'Officer',department:'Operations',recordedOn:'2025-01-01',baseline:true}],total:1,loading:false,error:''},page:1,summary:ownProfile.experienceSummary,editing:false,busy:false,saveError:''};
  const own=await render('pages/portal/Profile.jsx','ProfileDetails',ownProps,'/portal/profile');
- for(const value of [person.fullName,person.employeeCode,person.username,'Operations','Officer','Personal details &amp; contact','Employment','Previous role in customer service','Starting record','Female','Date of birth','Economics'])assert.ok(own.includes(value),`Employee profile lost ${value}`);
+ for(const value of [person.fullName,person.employeeCode,person.username,'Operations','Officer','Personal details &amp; contact','Employment','Previous role in customer service','Starting record','Female','Date of birth','Economics','Family information','Example Spouse','First Child','Second Child','Example Contact','Emergency address','Addis Ababa','0000123','0012345678'])assert.ok(own.includes(value),`Employee profile lost ${value}`);
  assert.ok(!own.includes('<input')&&!own.includes('<textarea'),'HR-managed profile facts became editable');
  await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,editing:true},'/portal/profile');
  await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,profile:{...ownProfile,fullName:'A very long employee name that must wrap in the identity header',email:null,phone:null},history:{items:[],total:0,loading:false,error:''}},'/portal/profile');
@@ -161,8 +163,8 @@ try{
  for(const label of ['Basic salary','Allowance','Gross salary','Taxable income','Income tax','Employee pension','Net salary','Total employer cost'])assert.ok(html.includes(label),`Salary detail lost ${label}`);
  assert.ok(html.includes('1,010.00')&&html.includes('1,310.00'),'Saved net/employer totals changed');
  const adminProfile={...person,departmentName:'Operations',positionName:'Officer',shiftName:'Day',gender:'female',dateOfBirth:'1995-11-05',fieldOfStudy:'Economics',experienceSummary:'Planning experience',positionHistory:{items:[{id:1,department:'Historic department',position:'Former Officer',recordedOn:'2025-01-02',baseline:true}],total:1}};
- const adminProfileHtml=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:adminProfile});
- for(const text of ['Personal details','Employment','Contact &amp; account','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
+ const adminProfileHtml=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts}});
+ for(const text of ['Personal details','Employment','Contact &amp; account','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');
  for(const title of ['Incoming attachments','Outgoing attachments'])assert.ok(adminProfileHtml.includes(title),`Profile missing ${title}`);
  const legacyProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,gender:null,dateOfBirth:null,fieldOfStudy:null,email:null,phone:null,experienceSummary:'',positionHistory:{items:[],total:0}}});
@@ -178,7 +180,8 @@ try{
  for(const text of ['Employment letter.pdf','hr.example','2 KB','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
  const previousUser=globalThis.__compactReview.user;globalThis.__compactReview.user={role:'employee',permissions:permissionsFor({role:'employee',accessRoles:['finance']})};
  const financeProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:adminProfile});
- assert.ok(!financeProfile.includes('type="file"')&&financeProfile.includes('Incoming attachments'),'Finance can upload or cannot view attachments');globalThis.__compactReview.user=previousUser;
+ assert.ok(!financeProfile.includes('type="file"')&&financeProfile.includes('Incoming attachments'),'Finance can upload or cannot view attachments');
+ assert.ok(!financeProfile.includes('Family information')&&!financeProfile.includes('Government identification'),'Restricted personal data was rendered without an authorized API response');globalThis.__compactReview.user=previousUser;
  const scopeRole={activities:['employees.manage','payroll_settings.manage']};
  const scopePicker=await render('pages/CustomAccessRoles.jsx','ScopeSelection',{role:scopeRole,departments:[{id:1,name:'Operations'},{id:2,name:'Finance'}],value:'department:1',onChange(){}});
  assert.ok(scopePicker.includes('value="department:1"')&&scopePicker.includes('value="department:2"'));

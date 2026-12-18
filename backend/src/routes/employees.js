@@ -17,6 +17,7 @@ import { loadAssignablePosition, positionSalary, toPosition } from '../services/
 import { jobGradePay } from '../services/jobGrades.js';
 import {companyDate} from '../services/attendance.js';
 import { saveSalaryProfile, loadSalaryProfile } from '../services/salaryProfiles.js';
+import { PERSONAL_DATA_COLUMNS, PERSONAL_DATA_SELECT, isPersonalDataField, personalDataForWrite, toPersonalData } from '../services/employeePersonalData.js';
 import { employeeCreate, employeeListQuery, employeeUpdate, idParams, reasonBody } from '../services/hrSchemas.js';
 
 // Employees are never hard-deleted (attendance, leave and payroll history point at them):
@@ -49,8 +50,8 @@ const toEmployee = (r) => ({
   shiftId: Number(r.shift_id), shiftName: r.shift_name, createdAt: r.created_at,
 });
 async function findEmployee(db, id) {
-  const { rows: [r] } = await db.query(`SELECT ${COLUMNS} ${FROM} WHERE e.id = $1`, [id]);
-  return r ? toEmployee(r) : null;
+  const { rows: [r] } = await db.query(`SELECT ${COLUMNS}, ${PERSONAL_DATA_SELECT} ${FROM} WHERE e.id = $1`, [id]);
+  return r ? { ...toEmployee(r), ...toPersonalData(r) } : null;
 }
 const notFound = () => new HttpError(404, 'Employee not found', 'not_found');
 
@@ -110,7 +111,8 @@ router.get('/:id/salary-preview',requirePermission('employees.manage'),wrap(asyn
 router.get('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
   const employee = await findEmployee({ query }, req.params.id);
   if (!employee) throw notFound();
-  res.json(employee);
+  const canManage = coversEmployee(req.user, 'employees.manage', employee.id, employee.departmentId);
+  res.json(canManage ? employee : Object.fromEntries(Object.entries(employee).filter(([key]) => !isPersonalDataField(key))));
 }));
 
 // Administrative profile is read-only; position history is paged in the same snapshot.
@@ -118,14 +120,15 @@ export function readEmployeeProfile(user, employeeId, pagination) {
  return withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   await assertEmployeeScope(db, user, 'employees.read', employeeId);
-  const {rows:[r]}=await db.query(`SELECT ${COLUMNS},e.experience_summary,
+  const {rows:[r]}=await db.query(`SELECT ${COLUMNS},${PERSONAL_DATA_SELECT},e.experience_summary,
    to_char(now() AT TIME ZONE $2,'YYYY-MM-DD') AS today ${FROM} WHERE e.id=$1`,[employeeId,config.company.timezone]);
   if(!r)throw notFound();
   const {rows}=await db.query(`SELECT id,department_name AS department,position_name AS position,
    to_char(recorded_at AT TIME ZONE $4,'YYYY-MM-DD') AS "recordedOn",is_baseline AS baseline
    FROM employee_position_history WHERE employee_id=$1 ORDER BY recorded_at DESC,id DESC LIMIT $2 OFFSET $3`,[employeeId,pagination.pageSize,pageOffset(pagination),config.company.timezone]);
   const {rows:[count]}=await db.query('SELECT count(*)::int AS total FROM employee_position_history WHERE employee_id=$1',[employeeId]);
-  return {...toEmployee(r),canManage:coversEmployee(user,'employees.manage',r.id,r.department_id),experienceSummary:r.experience_summary,today:r.today,
+  const canManage=coversEmployee(user,'employees.manage',r.id,r.department_id);
+  return {...toEmployee(r),...(canManage?toPersonalData(r):{}),canManage,experienceSummary:r.experience_summary,today:r.today,
    positionHistory:pageResult(rows.map(row=>({...row,id:Number(row.id)})),pagination,count.total)};
  });
 }
@@ -174,8 +177,10 @@ router.post('/', requireSuppliedPersonalDetails, validate(employeeCreate), valid
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
       [b.employeeCode, user.id, b.phone ?? null, b.departmentId ?? null, position?.id ?? null, position ? position.name : b.jobTitle ?? null,
         b.startDate, b.employmentType, shiftId, b.gender??null, b.dateOfBirth??null, b.fieldOfStudy??null, b.jobGradeId??null]);
+    const personal = setClause(PERSONAL_DATA_COLUMNS, personalDataForWrite(b));
+    if (personal.sets.length) await db.query(`UPDATE employees SET ${personal.sets.join(', ')} WHERE id = $1`, [emp.id, ...personal.params]);
     await audit(db, { actorId: req.user.id, action: 'employee.create', entityType: 'employee', entityId: emp.id,
-      details: { gender:b.gender??null,dateOfBirth:b.dateOfBirth??null,fieldOfStudy:b.fieldOfStudy??null,username:b.username,employeeCode: b.employeeCode, userId: Number(user.id), departmentId: b.departmentId ?? null, shiftId: Number(shiftId),
+      details: { personalDataFields: Object.keys(b).filter(isPersonalDataField), gender:b.gender??null,dateOfBirth:b.dateOfBirth??null,fieldOfStudy:b.fieldOfStudy??null,username:b.username,employeeCode: b.employeeCode, userId: Number(user.id), departmentId: b.departmentId ?? null, shiftId: Number(shiftId),
         positionId: position?.id ?? null, jobGradeId: b.jobGradeId ?? null, salaryApplied: Boolean(position) } });
     if (position) await saveSalaryProfile(db, { employeeId: emp.id, actorId: req.user.id, values: positionSalary(pay), source: { type: 'position', positionId: position.id, ...(b.jobGradeId ? { jobGradeId: b.jobGradeId } : {}) } });
     return findEmployee(db, emp.id);
@@ -185,6 +190,7 @@ router.post('/', requireSuppliedPersonalDetails, validate(employeeCreate), valid
 
 const USER_COLUMNS = { fullName: 'full_name', email: 'email',username:'username' };
 const EMPLOYEE_COLUMNS = {
+  ...PERSONAL_DATA_COLUMNS,
   employeeCode: 'employee_code', phone: 'phone', departmentId: 'department_id', positionId: 'position_id', jobGradeId: 'job_grade_id', jobTitle: 'job_title',
   gender:'gender', dateOfBirth:'date_of_birth', fieldOfStudy:'field_of_study',
   startDate: 'start_date', employmentType: 'employment_type', shiftId: 'shift_id',
@@ -239,7 +245,7 @@ router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetail
     for(const key of ['gender','dateOfBirth','fieldOfStudy'])if(!(Object.hasOwn(fields,key)?fields[key]:before[key]))missing[key]='Required';
     if(Object.keys(missing).length)throw validationError(missing);
     for (const [table, columns, key] of [['users', USER_COLUMNS, row.user_id], ['employees', EMPLOYEE_COLUMNS, id]]) {
-      const { sets, params } = setClause(columns, fields);
+      const { sets, params } = setClause(columns, personalDataForWrite(fields));
       if (sets.length) await db.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = $1`, [key, ...params]);
     }
     if (applyPositionSalary) {
@@ -247,6 +253,8 @@ router.patch('/:id', validate(idParams, 'params'), requireSuppliedPersonalDetail
     }
     const after = await findEmployee(db, id);
     const changes = diffFields(before, after, Object.keys(fields));
+    // Preserve which fields changed without copying family/contact or ID values into audit logs.
+    for (const key of Object.keys(changes).filter(isPersonalDataField)) changes[key] = { from: '[protected]', to: '[protected]' };
     if (Object.keys(changes).length) {
       await audit(db, { actorId: req.user.id, action: 'employee.update', entityType: 'employee', entityId: id,
         details: { changes, ...(position ? { positionId: position.id, salaryApplied: Boolean(applyPositionSalary) } : {}) } });

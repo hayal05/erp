@@ -1,3 +1,4 @@
+import {isPersonalDataField} from '../services/employeePersonalData.js';
 import {assertReviewScope,requestVisibilitySql} from '../services/requestScope.js';
 import {parseAttachment,sendAttachment} from '../services/employeeAttachments.js';
 import {Router} from 'express';
@@ -36,9 +37,23 @@ export default function changeRequestRoutes(operations){
  }));
  router.get('/:id',wrap(async(req,res)=>{
   const args=[idOf(req)],visibility=requestVisibilitySql(req.user,args);
-  const {rows:[row]}=await query(`SELECT ${columns} ${joins} WHERE c.id=$1 AND ${visibility}`,args);
+  const {rows:[row]}=await query(`SELECT ${columns},c.payload_cipher ${joins} WHERE c.id=$1 AND ${visibility}`,args);
   if(!row||!visible(req.user,row))throw new HttpError(404,'Request not found','not_found');
-  res.json(await present({query},req.user,row));
+  const {payload_cipher,...safeRow}=row;
+  const result=await present({query},req.user,safeRow);
+  // Only a still-authorized requester or reviewer may see pending private values.
+  // The shared request list, reports and completed-request history stay redacted.
+  if(row.status==='pending'&&payload_cipher&&row.permission==='employees.manage'&&Object.keys(row.payload_preview??{}).some(isPersonalDataField)){
+   let allowed=result.canReview;
+   if(!allowed&&result.canCancel&&hasPermission(req.user,row.permission)){
+    try{await assertReviewScope({query},req.user,row);allowed=true;}catch{allowed=false;}
+   }
+   if(allowed){
+    const body=decrypt(payload_cipher);
+    result.payload_preview={...result.payload_preview,...Object.fromEntries(Object.entries(body).filter(([key])=>isPersonalDataField(key)))};
+   }
+  }
+  res.json(result);
  }));
  router.post('/:id/:decision',wrap(async(req,res)=>{
   const id=idOf(req),decision=req.params.decision;
