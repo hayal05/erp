@@ -1,11 +1,13 @@
 import {usePageRefresh} from '../api/pageRefresh.jsx';
-import {usePermission} from '../api/auth.jsx';
+import {useAuth,usePermission} from '../api/auth.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Table, { Badge, Pager } from '../components/Table.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { get } from '../api/client.js';
+import LeaveTypes from './LeaveTypes.jsx';
+import { canConfigureLeaveTypes } from './leaveTypesView.js';
 import { DecisionDialog, EntitlementDialog } from './LeaveDialogs.jsx';
 import { NO_FILTERS, STATUS_FILTER, queueRow } from './leaveAdminView.js';
 
@@ -17,6 +19,8 @@ const empOption = (e) => ({ value: e.id, label: `${e.fullName} (${e.employeeCode
 export default function Leave() {
   const pageRefresh = usePageRefresh();
   const toast = useToast();
+  const {user}=useAuth();
+  const canConfigure=canConfigureLeaveTypes(user);
   const [tab, setTab] = useState('requests');
   const [lookups, setLookups] = useState({ departments: [], employees: [] });
 
@@ -35,9 +39,10 @@ export default function Leave() {
         <div className="row" role="group" aria-label="Leave sections">
           <Button size="sm" variant={tab === 'requests' ? 'primary' : 'default'} aria-pressed={tab === 'requests'} onClick={() => setTab('requests')}>Requests</Button>
           <Button size="sm" variant={tab === 'entitlements' ? 'primary' : 'default'} aria-pressed={tab === 'entitlements'} onClick={() => setTab('entitlements')}>Entitlements</Button>
+          {canConfigure&&<Button size="sm" variant={tab==='types'?'primary':'default'} aria-pressed={tab==='types'} onClick={()=>setTab('types')}>Leave types</Button>}
         </div>
       </div>
-      {tab === 'requests' ? <Requests lookups={lookups} /> : <Entitlements employees={lookups.employees} />}
+      {tab==='types'&&canConfigure ? <LeaveTypes/> : tab==='entitlements' ? <Entitlements employees={lookups.employees}/> : <Requests lookups={lookups}/> }
     </section>
   );
 }
@@ -133,7 +138,7 @@ function Entitlements({ employees }) {
 
   const years = data.year ? [data.year - 1, data.year, data.year + 1].map((y) => ({ value: y, label: String(y) })) : [];
   const columns = [
-    { key: 'name', header: 'Leave type', render: (b) => <strong>{b.name}</strong> },
+    { key: 'name', header: 'Leave type', render: (b) => <span><strong>{b.name}</strong>{b.active===false&&<small className="muted"> (Retired)</small>}</span> },
     { key: 'entitled', header: 'Entitlement', align: 'num', render: (b) => (b.hasBalance ? b.entitled : '—') },
     { key: 'adjusted', header: 'HR adjustment', align: 'num', render: (b) => (b.hasBalance ? `${b.adjusted > 0 ? '+' : ''}${b.adjusted}` : '—') },
     { key: 'used', header: 'Used', align: 'num' },

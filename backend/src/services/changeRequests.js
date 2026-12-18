@@ -19,6 +19,8 @@ export async function fingerprint(db,policy){
   if(['positions','position_job_grades','salary_profiles','payroll_entries'].includes(table)) row=`CASE WHEN to_jsonb(t)->>'allowances' IS NULL THEN (${row})-'allowances' ELSE (${row}) END`;
   if(['positions','position_job_grades','salary_profiles','payroll_entries'].includes(table)) row=`CASE WHEN to_jsonb(t)->>'benefits' IS NULL THEN (${row})-'benefits' ELSE (${row}) END`;
   if(table==='payroll_entries') row=`CASE WHEN to_jsonb(t)->>'benefit_minor' IS NULL THEN (${row})-'benefit_minor' ELSE (${row}) END`;
+  if(table==='leave_types') row=`CASE WHEN to_jsonb(t)->>'active'='false' THEN (${row}) ELSE (${row})-'active' END`;
+  if(table==='leave_requests') row=`CASE WHEN to_jsonb(t)->>'leave_type_name' IS NULL THEN (${row})-'leave_type_name' ELSE (${row}) END`;
   const scope=policy.recordScope?.table===table?policy.recordScope:null;
   const {rows:[r]}=await db.query(`SELECT md5(COALESCE(string_agg(md5((${row})::text),'' ORDER BY md5((${row})::text)),'')) AS digest FROM ${table} t${scope?' WHERE id=$1':''}`,scope?[scope.id]:[]);
   parts.push(r.digest);

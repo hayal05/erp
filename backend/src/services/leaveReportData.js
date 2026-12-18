@@ -1,5 +1,6 @@
 import { query } from '../db/pool.js';
 import { scopeSql } from './accessScope.js';
+import { leaveDefaultJoin, leaveYearAvailable } from './leaveTypes.js';
 import { shapeBalance } from './leave.js';
 import { pageOffset, pageResult } from './sql.js';
 
@@ -41,14 +42,15 @@ export async function readLeaveBalancesReport(user, filters) {
       e.employee_code AS "employeeCode", u.full_name AS "fullName",
       COALESCE(d.name, 'Unassigned') AS "departmentName", t.name AS "leaveTypeName",
       t.id AS type_id, t.code, t.name, t.is_paid, t.has_balance,
-      COALESCE(b.entitled_days, t.default_days) AS entitled,
+      COALESCE(b.entitled_days, defaults.default_days, t.default_days) AS entitled,
       COALESCE(b.adjusted_days, 0) AS adjusted, ${dayTotals}
     FROM employees e ${employeeJoins}
     CROSS JOIN leave_types t
+    ${leaveDefaultJoin('$1::int')}
     LEFT JOIN leave_balances b ON b.employee_id=e.id AND b.leave_type_id=t.id AND b.year=$1
     LEFT JOIN leave_requests r ON r.employee_id=e.id AND r.leave_type_id=t.id AND ${yearRange}
-    WHERE ${where}
-    GROUP BY e.id, u.full_name, d.name, t.id, b.id
+    WHERE ${where} AND (${leaveYearAvailable} OR b.id IS NOT NULL OR r.id IS NOT NULL)
+    GROUP BY e.id, u.full_name, d.name, t.id, b.id, defaults.default_days
   `, args, filters);
   return { ...result, items: result.items.map(row => {
     const balance = shapeBalance({ ...row, id: row.type_id });

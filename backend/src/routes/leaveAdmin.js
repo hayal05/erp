@@ -10,12 +10,26 @@ import { validate } from '../middleware/validate.js';
 import { idParams, leaveApproveBody, leaveBalanceChange, leaveHrBalanceQuery, leaveHrListQuery, leaveRejectBody } from '../services/hrSchemas.js';
 import { pageOffset, pageResult } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
+import { assertLeaveConfiguration, leaveTypeCreate, leaveTypeUpdate, prepareLeaveTypeCreate, prepareLeaveTypeUpdate, readLeaveTypes, createLeaveType, updateLeaveType } from '../services/leaveTypes.js';
 import { balanceRows, changeBalance, decideLeaveRequest, REQUEST_COLUMNS, requestView } from '../services/leave.js';
 
 // HR leave (spec 10, task 3.4), mounted at /api/leave-admin. Locked tablets get 423 (default-deny in requireHr).
 const router = Router();
 router.use(noStore, requirePermission('leave.read'));
 router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePermission('leave.manage')(req,res,next));
+
+// Company-wide leave policy is managed alongside the existing per-employee balances.
+// Scope and validation run before enqueueing and again during approved execution.
+function configure(req,res,next){
+  try{assertLeaveConfiguration(req.user);next();}catch(err){next(err);}
+}
+router.get('/types',requirePermission('leave.manage'),configure,wrap(async(req,res)=>res.json(await readLeaveTypes({query}))));
+router.post('/types',configure,validate(leaveTypeCreate),async(req,res,next)=>{
+  try{await prepareLeaveTypeCreate({query},req.body);next();}catch(err){next(err);}
+},wrap(async(req,res)=>res.status(201).json(await withTransaction(db=>createLeaveType(db,req.user,req.body)))));
+router.patch('/types/:id',configure,validate(idParams,'params'),validate(leaveTypeUpdate),async(req,res,next)=>{
+  try{await prepareLeaveTypeUpdate({query},req.params.id,req.body);next();}catch(err){next(err);}
+},wrap(async(req,res)=>res.json(await withTransaction(db=>updateLeaveType(db,req.user,req.params.id,req.body)))));
 
 // GET /requests?page&pageSize&status&year&employeeId&departmentId -> pending first, then newest
 export async function readLeaveRequests(user, q) {

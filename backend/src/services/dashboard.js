@@ -49,7 +49,7 @@ export async function loadDashboard(db,{now=null,user=null}={}){
   FROM attendance_records a JOIN employees e ON e.id=a.employee_id JOIN users u ON u.id=e.user_id
   WHERE ${recentScope} ORDER BY a.work_date DESC,a.updated_at DESC,a.id DESC LIMIT 8`,recentArgs);
  const pendingArgs=[],pendingScope=user?scopeSql(user,'dashboard.read','e',pendingArgs):'TRUE';
- const {rows:pending}=await db.query(`SELECT l.id,e.employee_code,u.full_name,t.name AS leave_type,
+ const {rows:pending}=await db.query(`SELECT l.id,e.employee_code,u.full_name,COALESCE(l.leave_type_name,t.name) AS leave_type,
   to_char(l.start_date,'YYYY-MM-DD') AS start_date,to_char(l.end_date,'YYYY-MM-DD') AS end_date,l.days
   FROM leave_requests l JOIN employees e ON e.id=l.employee_id JOIN users u ON u.id=e.user_id JOIN leave_types t ON t.id=l.leave_type_id
   WHERE l.status='pending' AND ${pendingScope} ORDER BY l.created_at,l.id LIMIT 6`,pendingArgs);

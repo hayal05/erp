@@ -15,6 +15,7 @@ const rules=[
  ['hr','organization.manage',/^\/api\/(?:departments(?:\/\d+(?:\/positions)?)?|positions\/\d+|shifts(?:\/\d+)?|settings\/holidays(?:\/\d+)?)$/,['departments','positions','employees','shifts','holidays']],
  ['hr','salary_profiles.manage',/^\/api\/salary-profiles\/\d+$/,['salary_profiles','employees']],
  ['hr','attendance.manage',/^\/api\/attendance-records\/\d+$/,['attendance_records','employees','shifts']],
+ ['hr','leave.manage',/^\/api\/leave-admin\/types(?:\/\d+)?$/,['leave_types','leave_type_defaults','leave_balances','leave_requests']],
  ['hr','leave.manage',/^\/api\/leave-admin\/balances$/,['leave_balances','leave_types','employees']],
  ['hr','announcements.manage',/^\/api\/announcements(?:\/\d+)?$/,['announcements']],
  ['finance','payroll_settings.manage',/^\/api\/payroll-settings\/(?:brackets|calculation|attendance-deductions|other-taxes(?:\/\d+)?)$/,['payroll_settings','income_tax_brackets','other_taxes']],

@@ -6,6 +6,7 @@ import { HttpError } from '../middleware/error.js';
 import { validationError } from './dbErrors.js';
 import { audit } from './audit.js';
 import { workingDaysForEmployee } from './workdays.js';
+import { leaveDefaultJoin, leaveYearAvailable } from './leaveTypes.js';
 import { applyApprovedLeaveToAttendance } from './attendanceStatus.js';
 
 // ---- pure
@@ -22,23 +23,25 @@ export function shapeBalance(r) {
   const hasBalance = r.has_balance;
   return { leaveTypeId: Number(r.id), code: r.code, name: r.name, isPaid: r.is_paid, hasBalance,
     entitled, adjusted, total: entitled + adjusted, used, pending,
-    remaining: hasBalance ? entitled + adjusted - used - pending : null };
+    remaining: hasBalance ? entitled + adjusted - used - pending : null, ...(r.active===false?{active:false}:{}) };
 }
 
 // ---- database (`db` = the pool or a transaction client)
 // One row per leave type (or just `typeId`) with the numbers for `year`. Used/pending come from the requests themselves.
 export async function balanceRows(db, employeeId, year, typeId = null) {
   const { rows } = await db.query(
-    `SELECT t.id, t.code, t.name, t.is_paid, t.has_balance,
-            coalesce(b.entitled_days, t.default_days) AS entitled, coalesce(b.adjusted_days, 0) AS adjusted,
+    `SELECT t.id, t.code, t.name, t.is_paid, t.has_balance, t.active,
+            coalesce(b.entitled_days, defaults.default_days, t.default_days) AS entitled, coalesce(b.adjusted_days, 0) AS adjusted,
             coalesce(sum(r.days) FILTER (WHERE r.status = 'approved'), 0)::int AS used,
             coalesce(sum(r.days) FILTER (WHERE r.status = 'pending'), 0)::int AS pending
        FROM leave_types t
+       ${leaveDefaultJoin('$2::int')}
        LEFT JOIN leave_balances b ON b.leave_type_id = t.id AND b.employee_id = $1 AND b.year = $2::int
        LEFT JOIN leave_requests r ON r.leave_type_id = t.id AND r.employee_id = $1
                                  AND r.start_date BETWEEN make_date($2::int, 1, 1) AND make_date($2::int, 12, 31)
       WHERE ($3::bigint IS NULL OR t.id = $3)
-      GROUP BY t.id, b.id ORDER BY t.id`, [employeeId, year, typeId]);
+        AND (${leaveYearAvailable} OR b.id IS NOT NULL OR r.id IS NOT NULL)
+      GROUP BY t.id, b.id, defaults.default_days ORDER BY t.id`, [employeeId, year, typeId]);
   return rows.map(shapeBalance);
 }
 
@@ -50,7 +53,7 @@ export async function activeEmployeeForUser(db, userId) {
   return { id: Number(emp.id) };
 }
 
-export const REQUEST_COLUMNS = `r.id, r.leave_type_id, t.code AS type_code, t.name AS type_name,
+export const REQUEST_COLUMNS = `r.id, r.leave_type_id, t.code AS type_code, COALESCE(r.leave_type_name,t.name) AS type_name,
   to_char(r.start_date, 'YYYY-MM-DD') AS start_date, to_char(r.end_date, 'YYYY-MM-DD') AS end_date,
   r.days, r.reason, r.status, r.decision_remarks, r.decided_at, r.created_at`;
 
@@ -67,8 +70,8 @@ async function loadRequest(db, id) {
 // simultaneous requests are checked one after the other and cannot jointly overspend a balance or overlap.
 export async function createLeaveRequest(tx, { employeeId, userId, leaveTypeId, startDate, endDate, reason }) {
   await tx.query('SELECT 1 FROM employees WHERE id = $1 FOR UPDATE', [employeeId]);
-  const { rows: [type] } = await tx.query('SELECT id, name, has_balance FROM leave_types WHERE id = $1', [leaveTypeId]);
-  if (!type) throw validationError({ leaveTypeId: 'Leave type not found' });
+  const { rows: [type] } = await tx.query('SELECT id, name, has_balance, active FROM leave_types WHERE id = $1 FOR SHARE', [leaveTypeId]);
+  if (!type||!type.active) throw validationError({ leaveTypeId: 'Choose an active leave type' });
   const bad = checkLeaveDates(startDate, endDate);
   if (Object.keys(bad).length) throw validationError(bad);
 
@@ -85,8 +88,9 @@ export async function createLeaveRequest(tx, { employeeId, userId, leaveTypeId, 
     throw new HttpError(409, msg, 'leave_overlap', { fields: { startDate: msg } });
   }
 
+  const [bal] = await balanceRows(tx, employeeId, Number(startDate.slice(0, 4)), type.id);
+  if (!bal) throw validationError({leaveTypeId:'This leave type is not available for the selected year'});
   if (type.has_balance) {
-    const [bal] = await balanceRows(tx, employeeId, Number(startDate.slice(0, 4)), type.id);
     if (days > bal.remaining) {
       const msg = `This request needs ${days} day(s) but you have ${Math.max(bal.remaining, 0)} left of ${type.name.toLowerCase()} for ${startDate.slice(0, 4)}`;
       throw new HttpError(409, msg, 'insufficient_balance', { fields: { leaveTypeId: msg }, remaining: bal.remaining, requested: days });
@@ -94,8 +98,8 @@ export async function createLeaveRequest(tx, { employeeId, userId, leaveTypeId, 
   }
 
   const { rows: [row] } = await tx.query(
-    `INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days, reason) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [employeeId, type.id, startDate, endDate, days, reason]);
+    `INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days, reason, leave_type_name) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [employeeId, type.id, startDate, endDate, days, reason, type.name]);
   await audit(tx, { actorId: userId, action: 'leave.request', entityType: 'leave_request', entityId: row.id,
     details: { employeeId, leaveTypeId: Number(type.id), startDate, endDate, days } });
   return loadRequest(tx, row.id);
@@ -149,11 +153,12 @@ export async function changeBalance(tx, { userId, employeeId, leaveTypeId, year,
   if (entitledDays === undefined && adjustDays === undefined) throw validationError({ entitledDays: 'Give an entitlement or an adjustment' });
   const { rows: [emp] } = await tx.query('SELECT id FROM employees WHERE id = $1 FOR UPDATE', [employeeId]);
   if (!emp) throw validationError({ employeeId: 'Employee not found' });
-  const { rows: [type] } = await tx.query('SELECT id, name, has_balance, default_days FROM leave_types WHERE id = $1', [leaveTypeId]);
+  const { rows: [type] } = await tx.query('SELECT id, name, has_balance, default_days FROM leave_types WHERE id = $1 FOR SHARE', [leaveTypeId]);
   if (!type) throw validationError({ leaveTypeId: 'Leave type not found' });
   if (!type.has_balance) throw validationError({ leaveTypeId: `${type.name} has no balance to change` });
 
   const [before] = await balanceRows(tx, employeeId, year, type.id);
+  if(!before)throw validationError({leaveTypeId:'This leave type is not available for the selected year'});
   const entitled = entitledDays ?? before.entitled, adjusted = before.adjusted + (adjustDays ?? 0);
   if (entitled + adjusted < 0) throw validationError({ [entitledDays !== undefined && adjustDays === undefined ? 'entitledDays' : 'adjustDays']: 'The total cannot be negative' });
   if (entitled + adjusted < before.used + before.pending) {

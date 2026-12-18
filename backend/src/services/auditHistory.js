@@ -1,3 +1,4 @@
+import {permissionScope} from './accessScope.js';
 import {hasPermission} from './permissions.js';
 // Registry identifiers and field allowlists are server constants, never interpolated user input.
 const HR=['audit.hr'],FIN=['audit.finance'],BOTH=['audit.hr','audit.finance'];
@@ -14,6 +15,7 @@ export const AUDIT_RECORDS={
  position:{table:'positions',entity:'position',domains:HR,read:'organization.manage',fields:['name','departmentId','gradeId','gradeName',...salary]},
  salary_profile:{table:'employees',entity:'salary_profile',domains:HR,read:'salary_profiles.manage',fields:salary},
  attendance_record:{table:'attendance_records',entity:'attendance_record',domains:HR,read:'attendance.manage',fields:['status','checkInTime','checkOutTime','lateMinutes']},
+ leave_type:{table:'leave_types',entity:'leave_type',domains:HR,read:'leave.manage',fields:['name','defaultDays','isPaid','hasBalance','active','effectiveYear']},
  leave_request:{table:'leave_requests',entity:'leave_request',domains:HR,read:'leave.manage',fields:['employeeId','status','startDate','endDate','days','remarks','leaveTypeId']},
  payroll_period:{table:'payroll_periods',entity:'payroll_period',domains:BOTH,read:'payroll.read',fields:['month','employeeCount','from','to','paidOn','periodId','employeeId','basicMinor','allowanceMinor','benefitMinor','grossMinor','incomeTaxMinor','employeePensionMinor','employerPensionMinor','otherDeductionsMinor','netMinor','taxableIncomeMinor','otherTaxMinor','pensionableMinor','employerCostMinor']},
  access_employee:{table:'employees',entity:'access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','accessRole','bootstrap']},
@@ -21,7 +23,7 @@ export const AUDIT_RECORDS={
  settlement_period:{table:'payroll_periods',entity:'payroll_settlement',domains:FIN,read:'settlements.manage',fields:['periodId','kind','amountMinor','paymentDate','reference']},
  payroll_settings:{table:'payroll_settings',entity:'payroll_settings',domains:BOTH,read:'payroll_settings.read',singleton:true,fields:['taxBase','pensionBase','employeePensionRate','companyPensionRate','absenceDeductionEnabled','unpaidLeaveDeductionEnabled','currencyCode']},
 };
-export const canReadAudit=(user,type)=>{const c=AUDIT_RECORDS[type];return !!c&&hasPermission(user,c.read)&&c.domains.some(p=>hasPermission(user,p));};
+export const canReadAudit=(user,type)=>{const c=AUDIT_RECORDS[type];return !!c&&(type!=='leave_type'||permissionScope(user,'leave.manage')===null)&&hasPermission(user,c.read)&&c.domains.some(p=>hasPermission(user,p));};
 function value(v){
  if(v===null||['string','number','boolean'].includes(typeof v))return typeof v==='string'?v.slice(0,500):v;
  if(Array.isArray(v)&&v.length>0&&v.length<=60&&v.every(x=>x&&typeof x.type==='string'&&Number.isSafeInteger(x.amountMinor)&&typeof x.taxable==='boolean'))return v.map(x=>`${x.type}: ${(x.amountMinor/100).toFixed(2)} (${x.taxable?'taxable':'not taxable'})`).join('; ').slice(0,500);

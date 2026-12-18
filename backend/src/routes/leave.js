@@ -16,7 +16,7 @@ const router = Router();
 router.use(noStore, requireEmployee);
 
 router.get('/types', wrap(async (req, res) => {
-  const { rows } = await query('SELECT id, code, name, is_paid, has_balance FROM leave_types ORDER BY id');
+  const { rows } = await query('SELECT id, code, name, is_paid, has_balance FROM leave_types WHERE active ORDER BY id');
   res.json({ items: rows.map((t) => ({ id: Number(t.id), code: t.code, name: t.name, isPaid: t.is_paid, hasBalance: t.has_balance })) });
 }));
 

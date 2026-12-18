@@ -18,7 +18,7 @@ export function balanceView(b) {
   return {
     id: b.leaveTypeId, name: b.name,
     headline: b.hasBalance ? `${b.remaining} of ${dayWord(b.total)} left` : 'No limit',
-    detail: b.hasBalance ? parts.join(' · ') : `Used ${b.used} · pending ${b.pending} · unpaid`,
+    detail: b.hasBalance ? parts.join(' · ') : `Used ${b.used} · pending ${b.pending} · ${b.isPaid?'paid':'unpaid'}`,
     empty: b.hasBalance && b.remaining <= 0,
   };
 }
