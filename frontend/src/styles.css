@@ -969,16 +969,37 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .dashboard-bars g:focus { outline: 1px solid var(--accent); }
 @media (max-width: 800px) { .dashboard-charts { grid-template-columns: minmax(0,1fr); } }
 
-/* Allowance rows stay editable in a modal on narrow screens. */
-.allowance-editor { min-width:0; }
-.allowance-edit-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto auto; align-items:end; gap:10px; padding-block:8px; border-bottom:1px solid var(--border); }
-.allowance-tax-check { display:flex; gap:6px; align-items:center; min-height:var(--control-sm); white-space:nowrap; }
-.allowance-edit-row .field { min-width:0; }
-.allowance-edit-row .btn { justify-self:end; }
-.allowance-editor-footer { flex-wrap:wrap; }
-.allowance-list-item { flex-wrap:wrap; overflow-wrap:anywhere; padding-block:4px; border-bottom:1px solid var(--border); }
-.allowance-list-item small { margin-left:6px; }
+/* Allowances use the same compact table layout in templates, salary profiles and details. */
+.allowance-editor { min-width:0; display:grid; gap:var(--space-sm); }
+.allowance-table-wrap { min-width:0; max-width:100%; }
+.allowance-table { table-layout:fixed; min-width:260px; }
+.allowance-table th, .allowance-table td { padding:6px 8px; vertical-align:middle; overflow-wrap:anywhere; }
+.allowance-table th { white-space:normal; }
+.allowance-table .allowance-header { padding:6px 8px; background:var(--surface-2); color:var(--text); }
+.allowance-header-inner { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.allowance-header-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+.allowance-table-action { width:var(--control-sm); min-height:var(--control-sm); padding:0; flex-shrink:0; }
+.allowance-table .allowance-toggle-cell { text-align:center; }
+.allowance-table th.allowance-toggle-cell { white-space:nowrap; padding-inline:3px; font-size:.83rem; }
+.allowance-edit-table .allowance-select-col { width:54px; }
+.allowance-edit-table .allowance-amount-col { width:33%; }
+.allowance-edit-table .allowance-tax-col { width:63px; }
+.allowance-table-toggle { display:grid; place-items:center; min-height:var(--tap); cursor:pointer; }
+.allowance-table-toggle input { margin:0; width:17px; height:17px; accent-color:var(--accent); }
+.allowance-table-toggle:has(input:disabled) { cursor:default; }
+.allowance-edit-table .field input { padding:4px 7px; }
+.allowance-edit-table .allowance-row-selected { background:var(--surface-2); }
+.allowance-table tfoot { border-top:1px solid var(--border); }
+.allowance-table tfoot th, .allowance-table tfoot td { border-bottom:0; color:var(--text); }
+.allowance-read-table th:first-child { width:42%; }
+.allowance-read-table th:last-child { width:65px; }
 @media (max-width:600px) {
- .allowance-edit-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
- .allowance-tax-check { white-space:normal; }
+ .allowance-table th, .allowance-table td { padding:5px 4px; }
+ .allowance-edit-table .allowance-select-col { width:48px; }
+ .allowance-edit-table .allowance-tax-col { width:58px; }
+ .allowance-edit-table .allowance-amount-col { width:31%; }
+ .allowance-header-inner strong { font-size:.88rem; }
+ .allowance-table .allowance-header { padding:6px; }
+ .allowance-edit-table .field input { padding:4px; }
+ .allowance-read-table th:last-child { width:55px; }
 }

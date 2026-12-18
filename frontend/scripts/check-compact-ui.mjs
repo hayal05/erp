@@ -136,7 +136,18 @@ try{
  assert.ok(!plainDepartment.includes('Add allowance'),'Departments must not have allowance settings');
  const positionTyped=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:{id:1,name:'Officer',basicMinor:100000,allowanceMinor:60075,allowanceTaxable:true,allowancePensionable:true,pensionApplies:true,allowances:allowanceItems}});
  for(const label of ['Add allowance','Allowance type','Monthly amount','Taxable','Transport','Meal','500.50','100.25'])assert.ok(positionTyped.includes(label),`Position allowance form lost ${label}`);
- assert.equal((positionTyped.match(/aria-label="Remove allowance /g)||[]).length,2);
+ const allowanceMarkup=positionTyped.match(/<table[^>]*aria-label="Position allowances"[^>]*>[\s\S]*?<\/table>/)?.[0];
+ assert.ok(allowanceMarkup,'Position allowances must render as a table');
+ const allowanceHeader=allowanceMarkup.match(/<thead>[\s\S]*?<\/thead>/)?.[0];
+ assert.ok(allowanceHeader?.includes('aria-label="Add allowance"')&&allowanceHeader.includes('aria-label="Remove selected allowance"'),'Both row actions must be in the allowance table header');
+ assert.equal((allowanceMarkup.match(/aria-label="Select allowance row /g)||[]).length,2);
+ assert.equal((allowanceMarkup.match(/aria-label="Taxable allowance row /g)||[]).length,2);
+ assert.ok(allowanceMarkup.includes('<tfoot>')&&allowanceMarkup.includes('600.75'));
+ const emptyAllowance=await render('pages/AllowanceEditor.jsx','default',{rows:[],onChange(){}});
+ assert.ok(emptyAllowance.includes('No allowances. Use + to add one.')&&emptyAllowance.includes('Remove selected allowance'));
+ const readonlyAllowance=await render('pages/AllowanceEditor.jsx','AllowanceList',{items:allowanceItems});
+ assert.ok(readonlyAllowance.includes('<table')&&readonlyAllowance.includes('600.75')&&!readonlyAllowance.includes('Add allowance'));
+
  assert.ok(!positionTyped.includes('Inherited department allowances'));
  const newPosition=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:null});
  assert.match(newPosition, /<button type="button" class="btn sm">Add job grade<\/button>/);
