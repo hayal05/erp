@@ -1,4 +1,4 @@
-import {assertEmployeeAuditScope} from '../services/employeeAuditScope.js';
+import {assertEmployeeAuditScope,employeeEventScopeSql} from '../services/employeeAuditScope.js';
 import {assertAttendanceScope} from '../services/accessScope.js';
 import {AUDIT_AREAS,loadAuditActivity} from '../services/auditActivity.js';
 import {Router} from 'express';
@@ -32,6 +32,7 @@ router.get('/:type/:id',validate({type:v.enum({required:true,values:Object.keys(
   if(type==='payroll_settings'){condition='a.entity_type=$1 AND a.entity_id IS NULL';args=[c.entity];}
   if(type==='payroll_period')condition="((a.entity_type=$1 AND a.entity_id=$2) OR (a.entity_type='payroll_entry' AND a.details->>'periodId'=$2))";
   condition=`(${condition}) AND a.action<>'attendance.photo_view'`;
+  if(type==='employee')condition+=` AND ${employeeEventScopeSql(req.user,args)}`;
   const cte=`WITH events AS (SELECT a.id,a.action,a.occurred_at AS at,u.full_name AS actor,a.reason,a.details FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id WHERE ${condition})`;
   const {rows}=await db.query(`${cte} SELECT * FROM events ORDER BY at DESC,id DESC LIMIT $${args.length+1} OFFSET $${args.length+2}`,[...args,req.query.pageSize,pageOffset(req.query)]);
   const {rows:[count]}=await db.query(`${cte} SELECT count(*)::int AS total FROM events`,args);

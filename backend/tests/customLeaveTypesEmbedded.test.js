@@ -38,7 +38,7 @@ before(async()=>{
  const hrEmployee=await createEmployee(),scopedEmployee=await createEmployee();
  for(const e of [employee,hrEmployee,scopedEmployee])await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
  await q("INSERT INTO access_grants(user_id,access_role,granted_by_user_id) VALUES($1,'hr',$2)",[hrEmployee.userId,root]);
- const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped Leave',activities:['leave.read','leave.manage','approvals.read','changes.hr.approve']}),201);
+ const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped Leave',activities:['leave.manage','leave.types.manage','changes.hr.approve']}),201);
  await reply(admin.post('/api/custom-access/employees/'+scopedEmployee.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
  hr=await signIn(app,{username:hrEmployee.username,password});scoped=await signIn(app,{username:scopedEmployee.username,password});employeeClient=await signIn(app,{username:employee.username,password});
 });
@@ -97,4 +97,16 @@ test('validation, access scope and independent approval',async()=>{
  const unlimited=await reply(createType(admin,{name:'Special leave',defaultDays:0,isPaid:true,hasBalance:false}),201);
  assert.equal((await balance(employee.id,year,unlimited.id)).remaining,null);
  assert.equal((await q("SELECT count(*)::int AS n FROM audit_logs WHERE entity_type='leave_type' AND action IN ('leave_type.create','leave_type.update')")).rows[0].n,5);
+});
+
+test('leave configuration-only role cannot manage leave decisions or entitlements',async()=>{
+ const configurator=await createEmployee();
+ await q('UPDATE users SET must_change_password=false WHERE id=$1',[configurator.userId]);
+ const role=await reply(admin.post('/api/custom-access/roles').send({name:'Leave type configuration only',activities:['leave.types.manage']}),201);
+ await reply(admin.post('/api/custom-access/employees/'+configurator.id+'/custom-grants').send({roleId:role.id,scopeType:'all',departmentIds:[],employeeIds:[]}),201);
+ const client=await signIn(app,{username:configurator.username,password});
+ assert.equal((await client.get('/api/leave-admin/types')).status,200);
+ assert.equal((await updateType(client,annual,{defaultDays:23})).status,202);
+ assert.equal((await client.post('/api/leave-admin/balances').send({})).status,403);
+ assert.equal((await client.post('/api/leave-admin/requests/'+legacyIds[0]+'/approve').send({})).status,403);
 });

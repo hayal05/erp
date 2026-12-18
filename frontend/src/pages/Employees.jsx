@@ -26,7 +26,7 @@ function useDebounced(value, ms = 300) {
 
 export default function Employees() {
   const pageRefresh = usePageRefresh();
-  const canManage=usePermission('employees.manage'),canReadSalary=usePermission('payroll.read');
+  const canManage=usePermission('employees.manage'),canManageStatus=usePermission('employees.status.manage'),canReadSalary=usePermission('payroll.read');
   const toast = useToast();
   const [filters, setFilters] = useState({ search: '', status: '', departmentId: '' });
   const [page, setPage] = useState(1);
@@ -85,7 +85,7 @@ export default function Employees() {
         <EmployeeProfileLink employee={r}/>
         {canManage&&r.canManage!==false&&<Button size="sm" onClick={() => setDialog({ employee: r })} aria-label={`Edit ${r.fullName}`}>Edit</Button>}
         {canReadSalary&&r.canReadSalary!==false&&<Button size="sm" onClick={() => setSalaryEmployee(r)} aria-label={`Salary for ${r.fullName}`}>Salary</Button>}
-        {canManage && r.canManage!==false && <>
+        {canManageStatus && r.canManageStatus!==false && <>
           {r.status !== 'active' && <Button size="sm" onClick={() => setConfirm({employee:r,action:{value:'activate',label:'Activate',past:'activated'},reason:'',busy:false})} aria-label={`Activate ${r.fullName}`}>Activate</Button>}
           <EmployeeStatusMenu employee={r} onSelect={action=>setConfirm({employee:r,action,reason:'',busy:false})}/>
         </>}
@@ -120,7 +120,7 @@ export default function Employees() {
 
       {salaryEmployee && <SalaryProfileDialog key={salaryEmployee.id} employee={salaryEmployee} onClose={() => setSalaryEmployee(null)} />}
 
-      <Modal open={canManage&&!!confirm} title={confirm?.action.value==='resign'?'Record resignation?':`${confirm?.action.label ?? 'Change'} employee?`} onClose={() => !confirm?.busy && setConfirm(null)}
+      <Modal open={canManageStatus&&!!confirm} title={confirm?.action.value==='resign'?'Record resignation?':`${confirm?.action.label ?? 'Change'} employee?`} onClose={() => !confirm?.busy && setConfirm(null)}
         footer={<>
           <Button onClick={() => setConfirm(null)} disabled={confirm?.busy}>Cancel</Button>
           <Button variant={confirm?.action.value==='activate'?'primary':'danger'} busy={confirm?.busy} onClick={() => { setConfirm((c) => ({ ...c, busy: true })); changeStatus(confirm.employee, confirm.action, confirm.reason.trim()); }}>{confirm?.action.label ?? 'Confirm'}</Button>

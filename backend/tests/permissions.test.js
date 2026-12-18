@@ -22,13 +22,13 @@ test('registration identity has self-service but no privileged operations', () =
 });
 test('HR prepares payroll and employee facts but cannot approve, pay or settle', () => {
   const user=person('hr');
-  for (const p of ['employees.manage','organization.manage','salary_profiles.manage','attendance.manage','leave.manage','announcements.manage','payroll.prepare','audit.hr']) assert.equal(hasPermission(user,p),true,p);
+  for (const p of ['employees.manage','employees.status.manage','employees.progress.read','employees.progress.manage','leave.types.manage','organization.manage','salary_profiles.manage','attendance.manage','leave.manage','announcements.manage','payroll.prepare','audit.hr']) assert.equal(hasPermission(user,p),true,p);
   for (const p of ['payroll.approve','payroll.pay','payroll_settings.manage','deductions.manage','settlements.manage','access.manage','audit.access']) assert.equal(hasPermission(user,p),false,p);
 });
 test('Finance reviews and pays but cannot modify HR records or issue access', () => {
   const user=person('finance');
   for (const p of ['employees.read','attendance.read','leave.read','payroll.read','payroll.approve','payroll.pay','payroll_settings.manage','deductions.manage','settlements.manage','audit.finance']) assert.equal(hasPermission(user,p),true,p);
-  for (const p of ['employees.manage','organization.manage','salary_profiles.manage','attendance.manage','leave.manage','announcements.manage','payroll.prepare','access.manage','audit.access']) assert.equal(hasPermission(user,p),false,p);
+  for (const p of ['employees.manage','employees.status.manage','employees.progress.read','employees.progress.manage','leave.types.manage','organization.manage','salary_profiles.manage','attendance.manage','leave.manage','announcements.manage','payroll.prepare','access.manage','audit.access']) assert.equal(hasPermission(user,p),false,p);
 });
 test('additive grants retain employee portal access, combine and revoke without mutating identity', () => {
   const user=person('hr','finance');
@@ -86,3 +86,4 @@ test('appraisals follow shared read access with HR and Admin managing the workfl
   assert.equal(hasPermission(person('finance'),permission),false);
  }
 });
+
