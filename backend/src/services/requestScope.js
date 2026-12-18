@@ -10,10 +10,15 @@ export async function assertReviewScope(db,user,row){
  throw new HttpError(403,'This change is outside your review scope','forbidden');
 }
 export function requestVisibilitySql(user,params,alias='c'){
- if((user.accessRoles??[]).some(r=>['admin','hr','finance'].includes(r)))return 'TRUE';
+ // Ordinary cross-department proposal visibility must not reveal targeted
+ // training calls or participant records to managers without training access.
+ const privileged=(user.accessRoles??[]).some(r=>['admin','hr','finance'].includes(r));
+ if(privileged&&hasPermission(user,'training.admin_read')&&permissionScope(user,'training.admin_read')===null)return 'TRUE';
+ if(privileged&&!hasPermission(user,'training.admin_read')){params.push(user.id);return `(${alias}.permission NOT IN ('training.calls.manage','training.records.manage') OR ${alias}.requester_id=$${params.length})`;}
+ const shared=privileged?[`${alias}.permission NOT IN ('training.calls.manage','training.records.manage')`]:[];
  params.push(user.id);const own=`${alias}.requester_id=$${params.length}`;
  const areas=['hr','finance'].filter(area=>hasPermission(user,`changes.${area}.approve`));
- if(!areas.length)return own;
+ if(!areas.length)return `(${[...shared,own].join(' OR ')})`;
  const unrestricted=PERMISSIONS.filter(p=>hasPermission(user,p)&&permissionScope(user,p)===null);
  params.push(areas,unrestricted);const all=`(${alias}.department=ANY($${params.length-1}::text[]) AND ${alias}.permission=ANY($${params.length}::text[]))`;
  const scoped=[];
@@ -38,5 +43,5 @@ export function requestVisibilitySql(user,params,alias='c'){
   const from=op.table?`${op.table} sr JOIN employees se ON se.id=sr.employee_id`:'employees se';
   scoped.push(`(${alias}.department='${op.area}' AND ${alias}.permission='${op.permission}' AND EXISTS(SELECT 1 FROM ${from} WHERE ${condition} AND ${alias}.path=${op.pathSql}${op.body?` AND ${alias}.payload_preview->>'employeeId'=se.id::text`:''}))`);
  }
- return `(${[own,all,...scoped].join(' OR ')})`;
+ return `(${[...shared,own,all,...scoped].join(' OR ')})`;
 }

@@ -1009,3 +1009,10 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .training-detail-grid dt { color: var(--muted); }
 .training-detail-grid dd { margin: 0; overflow-wrap: anywhere; }
 .training-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Targeted training call selection */
+.training-selection { display: grid; gap: var(--space-sm); margin: 0; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.training-selection legend { padding: 0 6px; font-weight: 600; }
+.training-selected-list { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+.training-selected-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px; background: var(--surface-2); border-radius: 6px; overflow-wrap: anywhere; }
+.training-selection input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
