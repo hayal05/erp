@@ -1004,6 +1004,14 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
  .allowance-read-table th:last-child { width:55px; }
 }
 
+/* Training calls: the post action occupies the fourth toolbar column, not a new row. */
+.toolbar.training-calls-toolbar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.3fr) max-content; }
+.training-calls-toolbar > .btn { min-height: var(--tap); min-width: 0; }
+.training-calls-toolbar > .btn svg { flex-shrink: 0; }
+@media (max-width: 700px) {
+ .toolbar.training-calls-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Training details: compact key/value rows, with wrapping for participant names and notes. */
 .training-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 6px 14px; margin: 0; font-size: .9rem; }
 .training-detail-grid dt { color: var(--muted); }

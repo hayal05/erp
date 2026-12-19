@@ -65,6 +65,13 @@ try{
  fixtures['/training/my-calls']={items:[Object.fromEntries(Object.entries(trainingCall).filter(([key])=>key!=='selectedEmployees'))],total:1,today:'2026-11-04'};
  fixtures['/training/employee-options']={items:trainingCall.selectedEmployees,total:1};
  const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
+ assert.match(trainingMarkup,/<div class="toolbar training-calls-toolbar">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
+ const oldTrainingUser=globalThis.__compactReview.user;
+ const trainingViewer={...person,role:'employee',accessRoles:[],customGrants:[{scopeType:'all',permissions:['training.admin_read']}]};
+ trainingViewer.permissions=permissionsFor(trainingViewer);globalThis.__compactReview.user=trainingViewer;
+ const trainingViewerMarkup=await render('pages/TrainingDevelopment.jsx');
+ assert.ok(!trainingViewerMarkup.includes('training-calls-toolbar')&&!trainingViewerMarkup.includes('Post training call'),'Read-only training viewers retain the three-filter toolbar');
+ globalThis.__compactReview.user=oldTrainingUser;
  for(const value of ['Training and HCD','Training calls','Training records','Skill development','Training Center','Training type','Medium term','Selected employees','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
  const portalTraining=await render('pages/TrainingDevelopment.jsx','default',{employee:true},'/portal/training');
  assert.ok(portalTraining.includes('Training and HCD')&&portalTraining.includes('Skill development')&&portalTraining.includes('My training records')&&!portalTraining.includes('Post training call')&&!portalTraining.includes('Nominate</button>'));

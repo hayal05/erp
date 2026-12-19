@@ -58,7 +58,7 @@ function ManagementTraining(){
     <Button size="sm" variant={tab==='records'?'primary':'default'} aria-pressed={tab==='records'} onClick={()=>{setCallFilter(null);setRecordPage(1);setTab('records');}}>Training records</Button>
   </div></div>
   {tab==='calls'?<>
-    <div className="toolbar"><Field type="search" label="Search training calls" placeholder="Title or provider" value={callSearch} onChange={e=>{setCallSearch(e.target.value);setCallPage(1);}}/>
+    <div className={canCalls?'toolbar training-calls-toolbar':'toolbar'}><Field type="search" label="Search training calls" placeholder="Title or provider" value={callSearch} onChange={e=>{setCallSearch(e.target.value);setCallPage(1);}}/>
       <Field as="select" hideLabel label="Call status" placeholder="All statuses" options={CALL_OPTIONS} value={callStatus} onChange={e=>{setCallStatus(e.target.value);setCallPage(1);}}/>
       <Field as="select" hideLabel label="Training type" placeholder="All training types" options={TRAINING_TYPE_OPTIONS} value={callType} onChange={e=>{setCallType(e.target.value);setCallPage(1);}}/>
       {canCalls&&<Button size="sm" variant="primary" onClick={()=>setCallEdit({call:null})}><Plus size={16}/> Post training call</Button>}
