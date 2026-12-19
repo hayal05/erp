@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import postcss from 'postcss'; // Included by Vite; parse the actual screen-only stylesheet.
 import { normalizeTheme, otherTheme, readTheme, saveTheme, applyTheme } from '../src/components/theme.js';
 import { pageInfo } from '../src/components/pagination.js';
 import { toastsReducer, MAX_TOASTS } from '../src/components/toasts.js';
@@ -52,8 +53,9 @@ test('toasts: add keeps newest, caps the stack, remove by id', () => {
 
 // ---- WCAG contrast of the colour tokens, in both themes ----
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-const block = (selector) => {
-  const m = css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
+const dayCss = readFileSync(new URL('../src/day-theme.css', import.meta.url), 'utf8');
+const block = (selector, source = css) => {
+  const m = source.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
   assert.ok(m, `block ${selector} not found`);
   return Object.fromEntries([...m[1].matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map((x) => [x[1], x[2]]));
 };
@@ -64,7 +66,7 @@ const lum = (hex) => {
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-const themes = { dark: block(':root, :root[data-theme="dark"]'), light: block(':root[data-theme="light"]') };
+const themes = { dark: block(':root, :root[data-theme="dark"]'), light: block(':root[data-theme="light"]'), dayScreen: { ...block(':root[data-theme="light"]'), ...block(':root[data-theme="light"]', dayCss) } };
 // [foreground, background, minimum ratio]: 4.5 for text, 3 for control borders (WCAG 1.4.11)
 const PAIRS = [
   ['text', 'bg', 4.5], ['text', 'surface', 4.5], ['text', 'surface-2', 4.5],
@@ -85,3 +87,44 @@ for (const [name, tokens] of Object.entries(themes)) {
     assert.deepEqual(bad, []);
   });
 }
+
+test('day mode: navy navigation, table surfaces, focus and status fills meet contrast targets', () => {
+  const tokens = themes.dayScreen;
+  const pairs = [
+    ['day-nav-text', 'day-nav-bg', 4.5], ['day-nav-active-text', 'day-nav-hover', 4.5],
+    ['day-nav-active-text', 'day-nav-active', 4.5], ['day-nav-indicator', 'day-nav-bg', 3],
+    ['day-nav-indicator', 'day-nav-active', 3], ['day-nav-indicator', 'day-nav-hover', 3],
+    ['on-accent', 'day-accent-hover', 4.5], ['ok', 'day-ok-bg', 4.5],
+    ['warn', 'day-warn-bg', 4.5], ['danger', 'day-danger-bg', 4.5],
+    ['day-accent-hover', 'day-info-bg', 4.5], ['muted', 'day-neutral-bg', 4.5],
+    ['accent', 'surface-2', 4.5], ['accent', 'day-info-bg', 3],
+    ...['day-table-head', 'day-table-stripe', 'day-row-hover'].flatMap(bg =>
+      ['text', 'muted', 'day-accent-hover'].map(fg => [fg, bg, 4.5])),
+    ['input-border', 'day-table-stripe', 3], ['text', 'day-info-bg', 4.5],
+  ];
+  for (const [fg, bg, min] of pairs) {
+    assert.ok(tokens[fg] && tokens[bg], `missing token ${fg}/${bg}`);
+    const r = ratio(tokens[fg], tokens[bg]);
+    assert.ok(r >= min, `${fg} on ${bg}: ${r.toFixed(2)} < ${min}`);
+  }
+});
+
+test('day mode: every rule is scoped to screen and explicit light mode; loaded after shared CSS', () => {
+  const stylesheet = postcss.parse(dayCss);
+  let rules = 0;
+  stylesheet.walkRules(rule => {
+    rules++;
+    for (const selector of rule.selectors) {
+      assert.match(selector, /^:root\[data-theme="light"\](?:$|\s)/, selector);
+    }
+    assert.equal(rule.parent.type, 'atrule');
+    assert.equal(rule.parent.name, 'media');
+    assert.match(rule.parent.params, /^screen(?:$| and )/);
+  });
+  assert.ok(rules >= 30, 'light-theme overrides must be present');
+  stylesheet.walkAtRules(at => assert.equal(at.name, 'media', 'no unscoped imports or other at-rules'));
+  const main = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /import '\.\/styles\.css';\s*import '\.\/day-theme\.css';/);
+  assert.match(dayCss, /@media screen and \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)/);
+  assert.match(dayCss, /@media screen and \(max-width: 480px\)\s*\{\s*:root\[data-theme="light"\] \.dashboard-mini \.day-metric-icon \{ display: none; \}/);
+});

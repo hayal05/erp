@@ -106,6 +106,8 @@ try{
  for(const theme of ['dark','light']){
   document.documentElement.dataset.theme=theme;
   await render('components/HrLayout.jsx');await render('components/Skeleton.jsx','default',{variant:'dashboard'});
+  const metricMarkup=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard']});
+  assert.equal((metricMarkup.match(/<span hidden="" aria-hidden="true" class="day-metric-icon day-metric-/g)||[]).length,7,'All dashboard metric icons must be decorative and hidden by default');
  }
  assert.match(await render('pages/AppraisalTemplates.jsx'), />New template</);
  assert.match(await render('pages/AppraisalCycles.jsx'), />New cycle</);
