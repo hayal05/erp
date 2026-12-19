@@ -1033,3 +1033,8 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .training-selected-list { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
 .training-selected-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px; background: var(--surface-2); border-radius: 6px; overflow-wrap: anywhere; }
 .training-selection input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* Keep letter creation alongside the search and status filters. */
+.toolbar.letters-toolbar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) max-content; }
+.letters-toolbar > .btn { min-height: var(--tap); min-width: 0; }
+@media (max-width: 700px) { .toolbar.letters-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

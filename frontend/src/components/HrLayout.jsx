@@ -11,7 +11,7 @@ import { useAuth } from '../api/auth.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { HR_NAV, QR_PATH, formatClock, initials, layoutMode } from './hrNav.js';
 
-const ICONS = { training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
+const ICONS = { letters: FileText, training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());

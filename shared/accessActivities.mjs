@@ -2,6 +2,7 @@
 export const ACTIVITY_GROUPS=[
  ['People',[['employees.read','View employee profiles and retirement'],['employees.manage','Manage employee personal/family data, internship probation, profiles and attachments (retirement age with All employees scope)'],['employees.status.manage','Suspend, terminate, resign and reactivate employees'],['salary_profiles.manage','Manage salary profiles, allowances and benefits']]],
  ['Employees Progress',[['employees.progress.read','View employee progress history'],['employees.progress.manage','Record promotions, demotions and lateral transfers (including optional position salary)']]],
+ ['Letters',[['letters.read','View employee letters and download issued documents'],['letters.manage','Generate, edit and submit employee letters'],['letters.approve','Review and officially issue letters'],['letters.templates.manage','Configure letter templates and letterhead (All employees scope)']]],
  ['Attendance',[['attendance.read','View attendance and selfies'],['attendance.manage','Correct attendance'],['attendance.qr.read','View QR attendance'],['attendance.qr','Generate QR codes'],['attendance.qr.lock','Lock and unlock own QR screen']]],
  ['Organization',[['organization.read','View scoped departments and shared schedules'],['organization.manage','Manage departments, positions, job grades, allowances, benefits, holidays and schedules']]],
  ['Leave',[['leave.read','View leave'],['leave.manage','Review leave and adjust balances'],['leave.types.manage','Configure leave types and default days (All employees scope)']]],
@@ -12,8 +13,11 @@ export const ACTIVITY_GROUPS=[
  ['Review and reports',[['dashboard.read','View dashboard for scoped employees'],['approvals.read','View permitted approval requests'],['changes.hr.approve','Approve another person’s permitted HR changes'],['changes.finance.approve','Approve another person’s permitted Finance changes'],['audit.hr','View permitted HR audit records'],['audit.finance','View permitted Finance audit records'],['access.read','View access assignments']]]
 ];
 export const ACTIVITY_IDS=ACTIVITY_GROUPS.flatMap(([,items])=>items.map(([id])=>id));
-export const SCOPED_ACTIVITIES=['employees.status.manage','employees.progress.read','employees.progress.manage','training.admin_read','training.records.manage','appraisals.read','appraisals.review','appraisals.approve','announcements.admin_read','salary_profiles.manage','leave.read','leave.manage','deductions.read','deductions.manage','payroll.read','payroll.prepare','company_costs.read','dashboard.read','access.read','organization.read','payroll_settings.read','vacancies.read','vacancies.admin_read','vacancies.review','changes.finance.approve','audit.finance','employees.manage','employees.read','attendance.read','attendance.manage','attendance.qr.read','attendance.qr','attendance.qr.lock','approvals.read','changes.hr.approve','audit.hr'];
+export const SCOPED_ACTIVITIES=['letters.read','letters.manage','letters.approve','employees.status.manage','employees.progress.read','employees.progress.manage','training.admin_read','training.records.manage','appraisals.read','appraisals.review','appraisals.approve','announcements.admin_read','salary_profiles.manage','leave.read','leave.manage','deductions.read','deductions.manage','payroll.read','payroll.prepare','company_costs.read','dashboard.read','access.read','organization.read','payroll_settings.read','vacancies.read','vacancies.admin_read','vacancies.review','changes.finance.approve','audit.finance','employees.manage','employees.read','attendance.read','attendance.manage','attendance.qr.read','attendance.qr','attendance.qr.lock','approvals.read','changes.hr.approve','audit.hr'];
 export const ACTIVITY_DEPENDENCIES={
+ 'letters.manage':['letters.read','employees.read','audit.hr'],
+ 'letters.approve':['letters.read','audit.hr'],
+ 'letters.templates.manage':['audit.hr'],
  'training.calls.manage':['training.admin_read','audit.hr','approvals.read'],
  'training.records.manage':['training.admin_read','employees.read','audit.hr','approvals.read'],
  'appraisals.configure':['appraisals.read'],
