@@ -1,3 +1,4 @@
+import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList} from 'lucide-react';
 import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
 import {Link as RouterLink} from 'react-router-dom';
@@ -19,21 +20,26 @@ function DashboardContent({data:d}){
  const leaves=[{key:'employeeName',header:'Employee'},{key:'leaveType',header:'Leave'},{key:'dates',header:'Dates',render:r=><span className="nowrap">{r.start} – {r.end}</span>},{key:'days',header:'Days',align:'num'}];
  return <>
   <div className="dashboard-main-stats">
-   <article className="card dashboard-stat"><div className="row between"><h2>Employees</h2><WorkspaceLink to="/hr/employees" aria-label="View employees">View</WorkspaceLink></div><strong className="dashboard-number">{s.totalEmployees}</strong>
+   <article className="card dashboard-stat"><div className="row between"><h2><DayMetricIcon icon={Users}/>Employees</h2><WorkspaceLink to="/hr/employees" aria-label="View employees">View</WorkspaceLink></div><strong className="dashboard-number">{s.totalEmployees}</strong>
 
    </article>
-   <article className="card dashboard-stat"><div className="row between"><h2>Present today</h2><WorkspaceLink to="/hr/attendance" aria-label="View attendance">View</WorkspaceLink></div><strong className="dashboard-number">{s.presentToday}</strong></article>
-   <article className="card dashboard-stat dashboard-retirement"><div className="row between"><h2>Retirement</h2><WorkspaceLink to="/hr/retirement" aria-label="View retirement">View</WorkspaceLink></div>
+   <article className="card dashboard-stat"><div className="row between"><h2><DayMetricIcon icon={CalendarCheck} tone="ok"/>Present today</h2><WorkspaceLink to="/hr/attendance" aria-label="View attendance">View</WorkspaceLink></div><strong className="dashboard-number">{s.presentToday}</strong></article>
+   <article className="card dashboard-stat dashboard-retirement"><div className="row between"><h2><DayMetricIcon icon={Hourglass} tone="neutral"/>Retirement</h2><WorkspaceLink to="/hr/retirement" aria-label="View retirement">View</WorkspaceLink></div>
     {d.retirement?.retirementAge!=null?<dl className="dashboard-retirement-counts"><div><dt>Nearing · 3 months</dt><dd className="dashboard-number">{d.retirement.nearing}</dd></div><div><dt>Passed</dt><dd className="dashboard-number">{d.retirement.passed}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
    </article>
   </div>
   <div className="dashboard-small-stats">
-   {[['Late today',s.lateToday],['Absent today',s.absentToday],['On leave today',s.onLeaveToday],['Pending leave',s.pendingLeave]].map(([label,n])=><article className="card dashboard-mini" key={label}><h2>{label}</h2><strong className="dashboard-number">{n}</strong></article>)}
+   {[['Late today',s.lateToday,Clock3,'warn'],['Absent today',s.absentToday,UserX,'danger'],['On leave today',s.onLeaveToday,CalendarDays,'info'],['Pending leave',s.pendingLeave,ClipboardList,'warn']].map(([label,n,Icon,iconTone])=><article className="card dashboard-mini" key={label}><h2><DayMetricIcon icon={Icon} tone={iconTone}/>{label}</h2><strong className="dashboard-number">{n}</strong></article>)}
   </div>
   <DashboardCharts gender={d.employeeGender} departments={d.employeeDepartments??[]} total={s.totalEmployees}/>
   <div className="dashboard-tables"><section className="stack"><div className="row between"><h2>Recent attendance</h2><WorkspaceLink to="/hr/attendance">All attendance</WorkspaceLink></div><Table caption="Recent attendance" columns={attendance} rows={d.recentAttendance} empty="No attendance records yet."/></section>
   <section className="stack"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
  </>;
+}
+
+// Decorative icons are hidden by default; only the screen light-theme stylesheet displays them.
+function DayMetricIcon({icon:Icon,tone='info'}){
+ return <span hidden aria-hidden="true" className={`day-metric-icon day-metric-${tone}`}><Icon size={16} focusable="false"/></span>;
 }
 
 function DashboardCharts({gender,departments,total}){
