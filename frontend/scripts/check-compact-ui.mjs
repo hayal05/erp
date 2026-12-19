@@ -65,9 +65,9 @@ try{
  fixtures['/training/my-calls']={items:[Object.fromEntries(Object.entries(trainingCall).filter(([key])=>key!=='selectedEmployees'))],total:1,today:'2026-11-04'};
  fixtures['/training/employee-options']={items:trainingCall.selectedEmployees,total:1};
  const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
- for(const value of ['Training and Development','Training calls','Training records','Skill development','Training Center','Training type','Medium term','Selected employees','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
+ for(const value of ['Training and HCD','Training calls','Training records','Skill development','Training Center','Training type','Medium term','Selected employees','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
  const portalTraining=await render('pages/TrainingDevelopment.jsx','default',{employee:true},'/portal/training');
- assert.ok(portalTraining.includes('Skill development')&&portalTraining.includes('My training records')&&!portalTraining.includes('Post training call')&&!portalTraining.includes('Nominate</button>'));
+ assert.ok(portalTraining.includes('Training and HCD')&&portalTraining.includes('Skill development')&&portalTraining.includes('My training records')&&!portalTraining.includes('Post training call')&&!portalTraining.includes('Nominate</button>'));
  for(const [name,props,labels] of [
   ['TrainingCallDialog',{call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Training title','Provider','Training type','Short term','Medium term','Long term','Selected employees','Choose employees for the training call','Nomination deadline','Description / eligibility']],
   ['TrainingRecordDialog',{employee:person,call:trainingCall,today:'2026-11-04',onClose(){},onSaved(){}},['Nominate participant','Nominate','Training status','Remarks']],
@@ -286,7 +286,7 @@ try{
  const roleEditor=await render('pages/CustomAccessRoles.jsx','RoleEditor',{role:{name:'Team Leader',activities:['attendance.read','attendance.qr','attendance.qr.lock']},onClose(){},onSaved(){}});
  for(const text of ['Team Leader','Correct attendance','Generate QR codes','Lock and unlock own QR screen','Approve another person','Supports department and employee scopes'])assert.ok(roleEditor.includes(text),`Custom role editor lost ${text}`);
  assert.ok(!roleEditor.includes('access.manage'),'Protected General Admin power appears as a custom checkbox');
- for(const text of ['View employee progress history','Record promotions, demotions and lateral transfers','Suspend, terminate, resign and reactivate employees','Configure leave types and default days','Manage targeted training calls','Manage employee training nominations and completion records'])assert.ok(roleEditor.includes(text),`Missing recent feature role activity: ${text}`);
+ for(const text of ['Training and HCD','View employee progress history','Record promotions, demotions and lateral transfers','Suspend, terminate, resign and reactivate employees','Configure leave types and default days','Manage targeted training calls','Manage employee training nominations and completion records'])assert.ok(roleEditor.includes(text),`Missing recent feature role activity: ${text}`);
  const customManager={...person,role:'employee',accessRoles:[],customGrants:[{name:'Team Leader',scopeType:'departments',departmentIds:[1],employeeIds:[],permissions:['attendance.read','attendance.qr.read','attendance.qr','attendance.qr.lock']}]};customManager.permissions=permissionsFor(customManager);
  const oldUser=globalThis.__compactReview.user;globalThis.__compactReview.user=customManager;
  const customNav=await render('components/HrLayout.jsx');assert.ok(customNav.includes('href="/hr/attendance"')&&!customNav.includes('href="/hr/payroll"')&&!customNav.includes('href="/hr/access-management"'),'Custom role sidebar shows unticked pages');

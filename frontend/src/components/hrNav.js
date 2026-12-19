@@ -17,7 +17,7 @@ export const HR_NAV = [
   { key: 'announcements', label: 'Announcements', to: '/hr/announcements' },
   { key: 'approvals', label: 'Approvals', to: '/hr/approvals' },
   { key: 'access', label: 'Access Management', to: '/hr/access-management', permission: 'access.read' },
-  { key: 'training', label: 'Training and Development', to: '/hr/training' },
+  { key: 'training', label: 'Training and HCD', to: '/hr/training' },
   { key: 'appraisals', label: 'Performance Appraisal', to: '/hr/appraisals' },
   { key: 'reports', label: 'Reports', to: '/hr/reports' },
   { key: 'settings', label: 'Settings', to: '/hr/settings' },

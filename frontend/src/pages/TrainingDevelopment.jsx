@@ -53,7 +53,7 @@ function ManagementTraining(){
  ];
  function recordSaved(){setRecordEdit(null);setRecordPage(1);records.reload();calls.reload();}
  return <section className="stack">
-  <div className="row between"><h1>Training and Development</h1><div className="row" role="group" aria-label="Training sections">
+  <div className="row between"><h1>Training and HCD</h1><div className="row" role="group" aria-label="Training sections">
     <Button size="sm" variant={tab==='calls'?'primary':'default'} aria-pressed={tab==='calls'} onClick={()=>setTab('calls')}>Training calls</Button>
     <Button size="sm" variant={tab==='records'?'primary':'default'} aria-pressed={tab==='records'} onClick={()=>{setCallFilter(null);setRecordPage(1);setTab('records');}}>Training records</Button>
   </div></div>
@@ -174,7 +174,7 @@ function EmployeeTraining(){
  const columns=[{key:'title',header:'Training / provider',render:r=><CourseName row={r}/>},{key:'dates',header:'Dates',render:r=><DateDuration row={r}/>},{key:'trainingType',header:'Training type',render:r=>tab==='calls'||r.callId?trainingTypeLabel(r.trainingType):'—'},
   ...(tab==='calls'?[{key:'nominationDeadline',header:'Nomination deadline'}]:[{key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>}]),
   {key:'actions',header:<span className="sr-only">Details</span>,render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
- return <section className="stack"><h1>Training and Development</h1><div className="row" role="group" aria-label="Training sections">
+ return <section className="stack"><h1>Training and HCD</h1><div className="row" role="group" aria-label="Training sections">
   <Button size="sm" variant={tab==='calls'?'primary':'default'} aria-pressed={tab==='calls'} onClick={()=>{setTab('calls');setPage(1);}}>Training calls</Button>
   <Button size="sm" variant={tab==='records'?'primary':'default'} aria-pressed={tab==='records'} onClick={()=>{setTab('records');setPage(1);}}>My training records</Button>
  </div>{tab==='calls'&&<p className="muted">These are the training calls for which HR has selected you.</p>}

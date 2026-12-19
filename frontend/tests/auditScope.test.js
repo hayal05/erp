@@ -33,3 +33,12 @@ test('a page must be editable by the current user for its footer to appear',()=>
  assert.equal(auditScope('/hr/employees',{role:'employee',permissions:[]}),null);
  assert.equal(auditScope('/hr/employees',null),null);
 });
+
+test('Training and HCD retains its existing audit area and permissions',()=>{
+ const manager={role:'employee',permissions:['training.calls.manage']};
+ const viewer={role:'employee',permissions:['training.admin_read']};
+ for(const prefix of ['/hr','/finance']){
+  assert.deepEqual(auditScope(prefix+'/training',manager),{area:'training',label:'Training and HCD'});
+  assert.equal(auditScope(prefix+'/training',viewer),null);
+ }
+});
