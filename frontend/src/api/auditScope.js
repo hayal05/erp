@@ -3,7 +3,7 @@ export function auditScope(pathname,user){
  const path=pathname.replace(/^\/(hr|finance)(?=\/|$)/,'').replace(/\/+$/,'');
  // Reports and workflow-only screens do not have an editable-record footer.
  if(path==='/payroll/company-costs'||path.startsWith('/payroll/company-costs/'))return null;
- const scopes=[['/training','training','Training and Development',['training.calls.manage','training.records.manage']],['/retirement','retirement','Retirement',['employees.manage']],['/vacancies','vacancies','Internal vacancies',['vacancies.manage','vacancies.review']],['/settings/payroll','payroll_settings','Payroll settings',['payroll_settings.manage']],
+ const scopes=[['/training','training','Training and HCD',['training.calls.manage','training.records.manage']],['/retirement','retirement','Retirement',['employees.manage']],['/vacancies','vacancies','Internal vacancies',['vacancies.manage','vacancies.review']],['/settings/payroll','payroll_settings','Payroll settings',['payroll_settings.manage']],
  ['/employees','employees','Employees',['employees.manage']],['/departments','departments','Departments',['organization.manage']],
  ['/attendance','attendance','Attendance',['attendance.manage']],['/announcements','announcements','Announcements',['announcements.manage']],
  ['/settlements','settlements','Settlements',['settlements.manage']],['/access-management','access','Access Management',['access.manage']],
