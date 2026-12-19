@@ -48,6 +48,16 @@ test('ten seeded templates, validated custom templates and scoped permissions',a
  const t=await response(admin.post('/api/letters/templates').send({kind:'custom',name:'Warning',subject:'Warning for {{employee_name}}',body:'Review',active:true}),201);
  assert.equal(t.version,1);
 });
+test('letter employee search matches employee ID and name, respecting scope',async()=>{
+ for(const search of [employee.employeeCode.toLowerCase(),employee.fullName.toLowerCase()]){
+  const matches=await response(scoped.get('/api/letters/employees?search='+encodeURIComponent(search)));
+  assert.deepEqual(matches.items.map(r=>r.id),[employee.id]);
+ }
+ const excluded=await response(scoped.get('/api/letters/employees?search='+encodeURIComponent(other.employeeCode)));
+ assert.equal(excluded.total,0);
+ const noMatch=await response(scoped.get('/api/letters/employees?search=not-a-real-employee'));
+ assert.equal(noMatch.total,0);
+});
 test('draft, review, return, independent approval, immutable snapshot and real downloads',async()=>{
  const p=await response(preview(scoped,'employment_confirmation'));
  assert.match(p.body,new RegExp(employee.fullName));assert.equal(p.companyName,'Example company');assert.equal(p.signatoryName,'HR Manager');

@@ -69,12 +69,34 @@ export default function Letters(){
   {dialog?.type==='template'&&<TemplateForm template={dialog.template} onClose={()=>setDialog(null)} onSaved={()=>{templates.reload();setDialog(null);}}/>}
  </section>;
 }
+// No directory request is made until a nonblank employee ID or name is entered.
+function EmployeeSearch({disabled,onChoose}){
+ const [search,setSearch]=useState(''),[page,setPage]=useState(1);
+ const term=search.trim();
+ return <div className="stack">
+  <Field type="search" label="Search by Employee ID or name" placeholder="Search by Employee ID or name" value={search} maxLength={120} disabled={disabled} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+  {term&&<EmployeeMatches key={JSON.stringify([term,page])} search={term} page={page} onPage={setPage} onChoose={onChoose} disabled={disabled}/>}
+ </div>;
+}
+// Key the results by query and page so a previous search cannot offer stale matches.
+function EmployeeMatches({search,page,onPage,onChoose,disabled}){
+ const result=useResource('/letters/employees',{search,page,pageSize:PAGE});
+ const items=result.data?.items??[],total=result.data?.total??0;
+ if(result.loading)return <p className="muted" role="status">Searching employees…</p>;
+ if(result.error)return <ResourceState {...result} onRetry={result.reload}/>;
+ return <>{items.length?<Field as="select" label="Matching employees" placeholder="Select employee" value="" disabled={disabled}
+  options={items.map(r=>({value:r.id,label:[r.employeeCode,r.employeeName,r.position].filter(Boolean).join(' · ')}))}
+  onChange={e=>{const match=items.find(r=>String(r.id)===e.target.value);if(match)onChoose(match);}}/>:<p className="muted" role="status">No employees match your search.</p>}
+  {(total>PAGE||page>1)&&<Pager page={page} pageSize={PAGE} total={total} onPage={onPage} disabled={disabled}/>}
+ </>;
+}
 function NewLetter({templates,onClose,onSaved}){
- const [kind,setKind]=useState('promotion'),[templateId,setTemplateId]=useState(''),[employee,setEmployee]=useState(null),[search,setSearch]=useState(''),[page,setPage]=useState(1),[source,setSource]=useState(''),[preview,setPreview]=useState(null),[content,setContent]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const employees=useResource(preview?null:'/letters/employees',{search,page,pageSize:PAGE});
+ const [templateId,setTemplateId]=useState(''),[employee,setEmployee]=useState(null),[source,setSource]=useState(''),[preview,setPreview]=useState(null),[content,setContent]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const available=(templates.data?.items??[]).filter(t=>t.active);
+ const selected=available.find(t=>String(t.id)===templateId);
+ const kind=selected?.kind??'';
+ const groups=kinds.map(k=>({label:k.label,options:available.filter(t=>t.kind===k.value).map(t=>({value:t.id,label:t.name}))})).filter(g=>g.options.length);
  const sources=useResource(!preview&&employee&&requiresLetterSource(kind)?'/letters/employees/'+employee.id+'/sources':null,{kind});
- const available=(templates.data?.items??[]).filter(t=>t.active&&t.kind===kind);
- const selected=available.find(t=>String(t.id)===templateId)??available[0];
  const sourceOptions=(sources.data?.items??[]).map(s=>({value:s.id,label:s.label}));
  const sourceId=sourceOptions.some(s=>String(s.value)===source)?Number(source):null;
  async function generate(){
@@ -89,18 +111,13 @@ function NewLetter({templates,onClose,onSaved}){
  }
  return <Modal open wide title={preview?'Review and edit letter':'Generate employee letter'} onClose={onClose} dismissible={!busy} footer={<>
   <Button disabled={busy} onClick={onClose}>Cancel</Button>
-  {preview?<><Button disabled={busy} onClick={()=>{setPreview(null);setError('');}}>Back</Button><Button variant="primary" busy={busy} disabled={!content.subject.trim()||!content.body.trim()} onClick={save}>Save draft</Button></>:<Button variant="primary" busy={busy} disabled={!employee||!selected||templates.loading||(requiresLetterSource(kind)&&(sources.loading||!sourceId))} onClick={generate}>Generate preview</Button>}
+  {preview?<><Button disabled={busy} onClick={()=>{setPreview(null);setError('');}}>Back</Button><Button variant="primary" busy={busy} disabled={!content.subject.trim()||!content.body.trim()} onClick={save}>Save draft</Button></>:<Button variant="primary" busy={busy} disabled={!employee||!selected||templates.loading||!!templates.error||(requiresLetterSource(kind)&&(sources.loading||!!sources.error||!sourceId))} onClick={generate}>Generate preview</Button>}
  </>}>
  <div className="stack">
  {preview?<><ContentFields value={content} onChange={setContent} disabled={busy}/><Preview letter={{...preview,...content}}/></>:<>
-  <div className="row wrap" role="group" aria-label="Letter type">{kinds.map(k=><Button key={k.value} size="sm" disabled={busy} variant={kind===k.value?'primary':'default'} aria-pressed={kind===k.value} onClick={()=>{setKind(k.value);setTemplateId('');setSource('');setError('');}}>{k.label}</Button>)}</div>
   <ResourceState {...templates} onRetry={templates.reload}/>
-  <Field as="select" label="Template" disabled={busy||templates.loading||!available.length} value={selected?.id??''} placeholder="Choose an active template" options={available.map(t=>({value:t.id,label:t.name}))} onChange={e=>setTemplateId(e.target.value)}/>
-  {employee?<div className="row between wrap"><strong>{employee.employeeName} · {employee.employeeCode}</strong><Button size="sm" disabled={busy} onClick={()=>{setEmployee(null);setSource('');}}>Change employee</Button></div>:<>
-   <Field type="search" label="Search employees" placeholder="Employee name or code" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} disabled={busy}/>
-   <Table caption="Choose employee" rows={employees.data?.items??[]} columns={[{key:'employeeCode',header:'Code'},{key:'employeeName',header:'Name'},{key:'position',header:'Position'},{key:'select',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={busy||employees.loading} onClick={()=>{setEmployee(r);setSource('');}}>Choose</Button>}]} loading={employees.loading} error={employees.error} onRetry={employees.reload} empty="No eligible employees."/>
-   <Pager page={page} pageSize={PAGE} total={employees.data?.total??0} onPage={setPage} disabled={employees.loading}/>
-  </>}
+  <Field as="select" label="Letter template" disabled={busy||templates.loading||!!templates.error||!available.length} value={selected?.id??''} placeholder="Choose an active template" groups={groups} onChange={e=>{setTemplateId(e.target.value);setSource('');setError('');}}/>
+  {employee?<div className="row between wrap"><strong>{employee.employeeName} · {employee.employeeCode}</strong><Button size="sm" disabled={busy} onClick={()=>{setEmployee(null);setSource('');setError('');}}>Change employee</Button></div>:<EmployeeSearch disabled={busy} onChoose={r=>{setEmployee(r);setSource('');setError('');}}/>}
   {employee&&requiresLetterSource(kind)&&<><ResourceState {...sources} onRetry={sources.reload}/><Field as="select" label="Recorded employee action" disabled={busy||sources.loading||!sourceOptions.length} placeholder="Choose an approved or applicable record" options={sourceOptions} value={source} onChange={e=>setSource(e.target.value)}/>{!sources.loading&&!sources.error&&!sourceOptions.length&&<p className="muted">No eligible recorded action. Complete the related employee action before generating this letter.</p>}</>}
  </>}
  <ErrorText error={error}/>
