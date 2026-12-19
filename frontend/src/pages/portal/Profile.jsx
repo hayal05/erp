@@ -1,4 +1,4 @@
-import {employeeStatusLabel,employeeStatusTone} from '../employeeStatus.js';
+import {ProfileFacts,ProfileIdentity} from '../EmployeeProfileSummary.jsx';
 import EmployeePersonalData from '../EmployeePersonalData.jsx';
 import {usePageRefresh} from '../../api/pageRefresh.jsx';
 import Skeleton from '../../components/Skeleton.jsx';
@@ -6,9 +6,8 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Button from '../../components/Button.jsx';
 import Field from '../../components/Field.jsx';
-import {Badge,Pager} from '../../components/Table.jsx';
-import {Briefcase,ContactRound,History,Pencil} from 'lucide-react';
-import {initials} from '../../components/hrNav.js';
+import {Pager} from '../../components/Table.jsx';
+import {Briefcase,ContactRound,FileText,History,Pencil} from 'lucide-react';
 import { get, put } from '../../api/client.js';
 import { useToast } from '../../components/Toast.jsx';
 import { formatWorkDate } from '../attendanceForm.js';
@@ -50,24 +49,16 @@ export default function Profile() {
 export function ProfileDetails({profile,history,page,onPage,onRetry,summary,editing,busy,saveError,onSummaryChange,onSave,onEdit,onCancel}){
   const contact=[['Gender',profile.gender==='male'?'Male':profile.gender==='female'?'Female':null],['Date of birth',profile.dateOfBirth?formatWorkDate(profile.dateOfBirth):null],['Field of study',profile.fieldOfStudy],['Username',profile.username],['Email',profile.email],['Phone',profile.phone]];
   const employment=[['Joined',formatWorkDate(profile.startDate)],['Time employed',tenure(profile.startDate,profile.today)],['Employment type',employmentLabel(profile.employmentType)],...(profile.employmentType==='intern'?[['Probation period',probationLabel(profile.probationDays)]]:[]),['Shift',profile.shift]];
-  const facts=items=><dl className="profile-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value || 'Not provided'}</dd></div>)}</dl>;
   return <section className="stack portal-profile-page">
     <div className="row between"><h1>My profile</h1><Link className="btn sm" to="/portal/appraisals">My appraisals</Link></div>
-    <header className="card employee-profile-hero">
-      <div className="employee-profile-avatar" aria-hidden="true">{initials(profile.fullName)}</div>
-      <div className="employee-profile-identity">
-        <h2>{profile.fullName}</h2>
-        <p className="employee-profile-role">{profile.position || 'Position not assigned'}</p>
-        <div className="row"><span className="muted">{profile.department || 'Department not assigned'}</span><Badge tone={employeeStatusTone(profile)}>{employeeStatusLabel(profile)}</Badge></div>
-        <small className="muted">Employee ID · {profile.employeeCode}</small>
-      </div>
-    </header>
+    <ProfileIdentity profile={profile} position={profile.position||'Position not assigned'} department={profile.department||'Department not assigned'}/>
     <div className="employee-profile-grid">
-      <section className="card stack employee-profile-section"><h2><ContactRound size={18} aria-hidden="true"/>Personal details &amp; contact</h2>{facts(contact)}</section>
-      <section className="card stack employee-profile-section"><h2><Briefcase size={18} aria-hidden="true"/>Employment</h2>{facts(employment)}</section>
+      <section className="card stack employee-profile-section"><h2><ContactRound size={16} aria-hidden="true"/>Personal details &amp; contact</h2><ProfileFacts items={contact}/></section>
+      <section className="card stack employee-profile-section"><h2><Briefcase size={16} aria-hidden="true"/>Employment</h2><ProfileFacts items={employment}/></section>
     </div>
     <EmployeePersonalData profile={profile}/>
-    <section className="card stack employee-profile-section"><div className="row between"><h2>Experience</h2>{!editing&&<Button size="sm" onClick={onEdit}><Pencil size={14} aria-hidden="true"/>{profile.experienceSummary?'Edit':'Add'}</Button>}</div>
+    <div className="employee-profile-grid employee-profile-records">
+    <section className="card stack employee-profile-section"><div className="row between"><h2><FileText size={16} aria-hidden="true"/>Experience</h2>{!editing&&<Button size="sm" onClick={onEdit}><Pencil size={14} aria-hidden="true"/>{profile.experienceSummary?'Edit':'Add'}</Button>}</div>
       {editing?<form className="stack" onSubmit={onSave}>
         <Field as="textarea" label="Experience summary" value={summary} maxLength={5000} rows={4} placeholder="Previous employers, roles and dates" disabled={busy} onChange={e=>onSummaryChange(e.target.value)}/>
         <small className="muted">{summary.length}/5000</small>
@@ -76,7 +67,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
       </form>:<p className="profile-summary">{profile.experienceSummary || 'No experience added.'}</p>}
     </section>
     <section className="card stack employee-profile-section" aria-busy={history.loading || undefined}>
-      <h2><History size={18} aria-hidden="true"/>Position history</h2>
+      <h2><History size={16} aria-hidden="true"/>Position history</h2>
       {history.error?<p className="form-error" role="alert">{history.error} <Button size="sm" onClick={onRetry}>Retry</Button></p>:history.loading&&!history.items.length?<Skeleton variant="cards" label="Loading position history…"/>:!history.items.length?<p className="muted">No position history recorded yet.</p>:<>
         <ol className="employee-profile-timeline">{history.items.map(item=><li key={item.id}>
           <div className="row between"><strong>{item.position || 'Position not assigned'}</strong><time className="muted" dateTime={item.recordedOn}>{formatWorkDate(item.recordedOn)}</time></div>
@@ -87,6 +78,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
       </>}
       {history.total>SIZE&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} disabled={history.loading}/>}
     </section>
+    </div>
     <small className="muted">Contact HR to update your personal or employment details.</small>
   </section>;
 }

@@ -1,12 +1,12 @@
-import {employeeStatusLabel,employeeStatusTone} from './employeeStatus.js';
+import {ContactRound,Briefcase,FileText,History} from 'lucide-react';
+import {ProfileFacts,ProfileIdentity} from './EmployeeProfileSummary.jsx';
 import EmployeePersonalData from './EmployeePersonalData.jsx';
 import EmployeeAttachments from './EmployeeAttachments.jsx';
 import {useState} from 'react';
 import {Link,useLocation,useParams} from 'react-router-dom';
 import {workspacePath} from '../api/workspaces.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
-import {Badge,Pager} from '../components/Table.jsx';
-import {initials} from '../components/hrNav.js';
+import {Pager} from '../components/Table.jsx';
 import {formatWorkDate} from './attendanceForm.js';
 import {tenure,probationLabel} from './portal/profileView.js';
 const SIZE=10;
@@ -21,31 +21,20 @@ export default function EmployeeProfile(){
   {r.error?<ResourceState error={r.error} onRetry={r.reload}/>:!r.data||r.data.id!==Number(id)?<ResourceState variant="profile" loading={r.loading}/>:<EmployeeProfileDetails key={id} profile={r.data} page={page} onPage={setPage} loading={r.loading}/>}
  </section>;
 }
-function Facts({items}){
- return <dl className="profile-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}</dl>;
-}
 export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
  const history=p.positionHistory;
  return <>
-  <header className="card employee-profile-hero">
-   <div className="employee-profile-avatar" aria-hidden="true">{initials(p.fullName)}</div>
-   <div className="employee-profile-identity"><h2>{p.fullName}</h2><p className="employee-profile-role">{p.positionName||p.jobTitle||'—'}</p>
-    <div className="row"><span className="muted">{p.departmentName||'—'}</span><Badge tone={employeeStatusTone(p)}>{employeeStatusLabel(p)}</Badge></div>
-    <small className="muted">Employee ID · {p.employeeCode}</small>
-   </div>
-  </header>
-  <div className="admin-profile-columns">
-   <section className="card stack employee-profile-section"><h2>Personal details</h2><Facts items={[
-    ['Full name',p.fullName],['Gender',p.gender==='male'?'Male':p.gender==='female'?'Female':null],['Date of birth',p.dateOfBirth?formatWorkDate(p.dateOfBirth):null],['Field of study',p.fieldOfStudy]]}/></section>
-   <section className="card stack employee-profile-section"><h2>Employment</h2><Facts items={[
-    ['Department',p.departmentName],['Position',p.positionName||p.jobTitle||null],...(p.jobGradeName?[['Job grade',p.jobGradeName]]:[]),['Joined',formatWorkDate(p.startDate)],['Time employed',tenure(p.startDate,p.today)],['Employment type',types[p.employmentType]||p.employmentType],...(p.employmentType==='intern'?[['Probation period',probationLabel(p.probationDays)]]:[]),['Shift',p.shiftName]]}/></section>
-   <section className="card stack employee-profile-section"><h2>Contact &amp; account</h2><Facts items={[
-    ['Username',p.username],['Email',p.email],['Phone',p.phone]]}/></section>
+  <ProfileIdentity profile={p} position={p.positionName||p.jobTitle||'—'} department={p.departmentName||'—'}/>
+  <div className="employee-profile-grid">
+   <section className="card stack employee-profile-section"><h2><ContactRound size={16} aria-hidden="true"/>Personal details &amp; contact</h2><ProfileFacts emptyLabel="—" items={[
+    ['Gender',p.gender==='male'?'Male':p.gender==='female'?'Female':null],['Date of birth',p.dateOfBirth?formatWorkDate(p.dateOfBirth):null],['Field of study',p.fieldOfStudy],['Username',p.username],['Email',p.email],['Phone',p.phone]]}/></section>
+   <section className="card stack employee-profile-section"><h2><Briefcase size={16} aria-hidden="true"/>Employment</h2><ProfileFacts emptyLabel="—" items={[
+    ['Department',p.departmentName],['Position',p.positionName||p.jobTitle||null],...(p.jobGradeName?[['Job grade',p.jobGradeName]]:[]),['Employment type',types[p.employmentType]||p.employmentType],['Joined',formatWorkDate(p.startDate)],['Time employed',tenure(p.startDate,p.today)],['Shift',p.shiftName],...(p.employmentType==='intern'?[['Probation period',probationLabel(p.probationDays)]]:[])]}/></section>
   </div>
   <EmployeePersonalData profile={p}/>
-  <div className="admin-profile-records">
-   <section className="card stack employee-profile-section"><h2>Experience</h2><p className="profile-summary">{p.experienceSummary||'No experience added.'}</p></section>
-   <section className="card stack employee-profile-section" aria-busy={loading||undefined}><h2>Position history</h2>
+  <div className="employee-profile-grid employee-profile-records">
+   <section className="card stack employee-profile-section"><h2><FileText size={16} aria-hidden="true"/>Experience</h2><p className="profile-summary">{p.experienceSummary||'No experience added.'}</p></section>
+   <section className="card stack employee-profile-section" aria-busy={loading||undefined}><h2><History size={16} aria-hidden="true"/>Position history</h2>
     {!history.items.length?<p className="muted">No position history recorded.</p>:<>
      <ol className="employee-profile-timeline">{history.items.map(item=><li key={item.id}>
       <div className="row between"><strong>{item.position||'—'}</strong><time className="muted" dateTime={item.recordedOn}>{formatWorkDate(item.recordedOn)}</time></div>
@@ -55,6 +44,6 @@ export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
     {(history.total>SIZE||page>1)&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} disabled={loading}/>}
    </section>
   </div>
-  <div className="admin-profile-records"><EmployeeAttachments key={`${p.id}-incoming`} employeeId={p.id} allowManage={p.canManage!==false} direction="incoming"/><EmployeeAttachments key={`${p.id}-outgoing`} employeeId={p.id} allowManage={p.canManage!==false} direction="outgoing"/></div>
+  <div className="employee-profile-grid employee-profile-records"><EmployeeAttachments key={`${p.id}-incoming`} employeeId={p.id} allowManage={p.canManage!==false} direction="incoming"/><EmployeeAttachments key={`${p.id}-outgoing`} employeeId={p.id} allowManage={p.canManage!==false} direction="outgoing"/></div>
  </>;
 }

@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {Paperclip} from 'lucide-react';
 import {usePermission} from '../api/auth.jsx';
 import {post} from '../api/client.js';
 import {useResource} from './payrollResource.jsx';
@@ -30,7 +31,7 @@ export default function EmployeeAttachments({employeeId,direction,allowManage=tr
   catch(e){if(e.name!=='AbortError'){if(e.code==='approval_pending'){setNotice('Submitted for approval');reset();}else setError(e.message);}}
   finally{request.current=null;if(!ctrl.signal.aborted)setBusy(false);}
  }
- return <section className="card stack employee-profile-section employee-attachments"><h2>{titles[direction]}</h2>
+ return <section className="card stack employee-profile-section employee-attachments"><h2><Paperclip size={16} aria-hidden="true"/>{titles[direction]}</h2>
   {canManage&&allowManage&&<form className="attachment-upload" onSubmit={upload}>
    <Field key={inputKey} type="file" label={`${titles[direction]} file`} hideLabel accept={ATTACHMENT_ACCEPT} disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);setError('');setNotice('');}}/>
    <Button size="sm" type="submit" busy={busy} disabled={!file}>Upload</Button>
