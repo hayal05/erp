@@ -23,13 +23,14 @@ const extraExports={
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
+ 'Letters.jsx':['NewLetter','EmployeeMatches'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
  name:'offline-compact-markup-review',enforce:'pre',transform(code,id,options){
   if(!options?.ssr)return;
   const path=id.split('?')[0];
   if(path.endsWith('/api/auth.jsx'))return `export function useAuth(){return {user:globalThis.__compactReview.user,status:'ready',locked:false,logout(){},login(){},changePassword(){},setLocked(){}};} export const usePermission=p=>useAuth().user.permissions.includes(p); export const AuthProvider=({children})=>children;`;
-  if(path.endsWith('/pages/payrollResource.jsx'))return `import Skeleton from '../components/Skeleton.jsx';export function useResource(path){return {data:path?(globalThis.__compactReview.fixtures[path]??{items:[],total:0}):null,loading:false,error:'',reload(){}};} export const ResourceState=({error,loading})=>error?<p role="alert">{error}</p>:loading?<Skeleton/>:null;`;
+  if(path.endsWith('/pages/payrollResource.jsx'))return `import Skeleton from '../components/Skeleton.jsx';export function useResource(path,query){globalThis.__compactReview.calls?.push({path,query});return {data:path?(globalThis.__compactReview.fixtures[path]??{items:[],total:0}):null,loading:false,error:'',reload(){}};} export const ResourceState=({error,loading})=>error?<p role="alert">{error}</p>:loading?<Skeleton/>:null;`;
   // React's server renderer cannot render portals; keep real Modal markup inline for this check.
   if(path.endsWith('/components/Modal.jsx'))return code.replace("import { createPortal } from 'react-dom';",'const createPortal=node=>node;');
   if(path.includes('/pages/')){const names=extraExports[path.split('/').pop()];if(names)return code+'\nexport { '+names.join(',')+' };';}
@@ -84,6 +85,23 @@ try{
  fixtures['/letters']={items:[{id:1,employeeName:person.fullName,employeeCode:person.employeeCode,kind:'promotion',subject:'Promotion notice',status:'pending',canApprove:true}],total:1};
  const letterMarkup=await render('pages/Letters.jsx');
  for(const value of ['Letters','Templates','Letterhead','New letter','Promotion notice','Pending approval','Review'])assert.ok(letterMarkup.includes(value),`Missing letters page: ${value}`);
+ const letterTemplates={data:{items:[{id:1,kind:'promotion',name:'Promotion notice',active:true},{id:2,kind:'promotion',name:'Management promotion',active:true},{id:3,kind:'custom',name:'General correspondence',active:true},{id:4,kind:'termination',name:'Retired template',active:false}]},loading:false,error:'',reload(){}};
+ fixtures['/letters/employees']={items:[{id:person.id,employeeName:person.fullName,employeeCode:person.employeeCode,position:person.position}],total:1};
+ globalThis.__compactReview.calls=[];
+ const newLetter=await render('pages/Letters.jsx','NewLetter',{templates:letterTemplates,onClose(){},onSaved(){}});
+ assert.match(newLetter,/<optgroup label="Promotion">[\s\S]*?<option value="1">Promotion notice<\/option>[\s\S]*?<option value="2">Management promotion<\/option>/);
+ assert.match(newLetter,/<optgroup label="Custom letter"><option value="3">General correspondence<\/option>/);
+ assert.ok(!newLetter.includes('Retired template')&&!newLetter.includes('aria-label="Letter type"'));
+ assert.ok(newLetter.includes('Search by Employee ID or name')&&!newLetter.includes(person.fullName)&&!newLetter.includes('Matching employees')&&!newLetter.includes('Choose employee'));
+ assert.ok(!globalThis.__compactReview.calls.some(c=>c.path==='/letters/employees'),'Opening New letter must not request the employee directory');
+ const matches=await render('pages/Letters.jsx','EmployeeMatches',{search:'E-1',page:1,onPage(){},onChoose(){}});
+ assert.match(matches,/<option value="1">E-1 · Example Employee · Officer<\/option>/);
+ assert.ok(matches.includes('Matching employees')&&!matches.includes('class="table"'));
+ assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/letters/employees'&&c.query.search==='E-1'&&c.query.page===1),'Search must pass the entered Employee ID or name to the API');
+ fixtures['/letters/employees']={items:[],total:0};
+ const noMatch=await render('pages/Letters.jsx','EmployeeMatches',{search:'missing',page:1,onPage(){},onChoose(){}});
+ assert.ok(noMatch.includes('No employees match your search.')&&!noMatch.includes('Matching employees'));
+ delete globalThis.__compactReview.calls;
  const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
  fixtures['/employees/progress']={items:[move],total:1};
  const progressMarkup=await render('pages/EmployeesProgress.jsx');
