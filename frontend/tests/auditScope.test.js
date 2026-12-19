@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {auditScope} from '../src/api/auditScope.js';
-const admin={role:'hr',permissions:['access.manage','employees.manage','organization.manage','attendance.manage','announcements.manage','settlements.manage','payroll_settings.manage','payroll.prepare','payroll.approve','payroll.pay']};
-test('the footer is hidden on dashboard, QR, leave, reports and workflow-only screens',()=>{
- for(const prefix of ['/hr','/finance'])for(const suffix of ['', '/', '/qr','/qr/','/leave','/leave/','/payroll/company-costs','/payroll/company-costs/','/approvals','/not-a-page']){
+const admin={role:'hr',permissions:['access.manage','employees.manage','organization.manage','attendance.manage','announcements.manage','settlements.manage','payroll_settings.manage','payroll.prepare','payroll.approve','payroll.pay','audit.hr','leave.manage','leave.types.manage','employees.progress.manage','appraisals.configure','training.calls.manage']};
+test('the footer is hidden on dashboard, QR, reports and workflow-only screens',()=>{
+ for(const prefix of ['/hr','/finance'])for(const suffix of ['', '/', '/qr','/qr/','/payroll/company-costs','/payroll/company-costs/','/approvals','/not-a-page']){
   assert.equal(auditScope(prefix+suffix,admin),null,prefix+suffix);
  }
 });
@@ -35,10 +35,35 @@ test('a page must be editable by the current user for its footer to appear',()=>
 });
 
 test('Training and HCD retains its existing audit area and permissions',()=>{
- const manager={role:'employee',permissions:['training.calls.manage']};
+ const manager={role:'employee',permissions:['training.calls.manage','audit.hr']};
  const viewer={role:'employee',permissions:['training.admin_read']};
  for(const prefix of ['/hr','/finance']){
   assert.deepEqual(auditScope(prefix+'/training',manager),{area:'training',label:'Training and HCD'});
   assert.equal(auditScope(prefix+'/training',viewer),null);
+ }
+});
+
+test('recent feature audit bars appear in both management workspaces for independently authorized managers',()=>{
+ const recent=[
+  ['/employees-progress','employees_progress','Employees Progress','employees.progress.manage'],
+  ['/leave','leave','Leave','leave.types.manage'],
+  ['/leave','leave','Leave','leave.manage'],
+  ['/appraisals','appraisals','Performance Appraisal','appraisals.configure'],
+  ['/appraisals','appraisals','Performance Appraisal','appraisals.review'],
+  ['/appraisals','appraisals','Performance Appraisal','appraisals.approve'],
+  ['/training','training','Training and HCD','training.records.manage'],
+ ];
+ for(const [path,area,label,permission] of recent)for(const prefix of ['/hr','/finance']){
+  const manager={role:'employee',permissions:[permission,'audit.hr'],customGrants:[{scopeType:'all',permissions:[permission,'audit.hr']}]};
+  assert.deepEqual(auditScope(prefix+path,manager),{area,label});
+  assert.equal(auditScope(prefix+path,{role:'employee',permissions:[permission]}),null);
+  assert.equal(auditScope(prefix+path,{role:'employee',permissions:['audit.hr']}),null);
+ }
+ assert.equal(auditScope('/hr/appraisals',{role:'employee',permissions:['appraisals.configure','audit.hr'],customGrants:[{scopeType:'all',permissions:['appraisals.configure']},{scopeType:'departments',permissions:['audit.hr']}]}),null);
+ for(const permission of ['employees.status.manage','salary_profiles.manage']){
+  assert.equal(auditScope('/hr/employees',{role:'employee',permissions:[permission,'audit.hr']}).area,'employees');
+ }
+ for(const path of ['/leave','/training','/appraisals','/employees-progress']){
+  assert.equal(auditScope('/portal'+path,admin),null);
  }
 });

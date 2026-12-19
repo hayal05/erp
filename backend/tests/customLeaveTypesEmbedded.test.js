@@ -106,7 +106,22 @@ test('leave configuration-only role cannot manage leave decisions or entitlement
  await reply(admin.post('/api/custom-access/employees/'+configurator.id+'/custom-grants').send({roleId:role.id,scopeType:'all',departmentIds:[],employeeIds:[]}),201);
  const client=await signIn(app,{username:configurator.username,password});
  assert.equal((await client.get('/api/leave-admin/types')).status,200);
+ const audit=await reply(client.get('/api/audit-history?area=leave'));
+ assert.ok(audit.items.some(r=>r.type==='leave_type'&&r.action==='leave_type.update'));
+ assert.ok(audit.items.every(r=>r.type==='leave_type'));
  assert.equal((await updateType(client,annual,{defaultDays:23})).status,202);
  assert.equal((await client.post('/api/leave-admin/balances').send({})).status,403);
  assert.equal((await client.post('/api/leave-admin/requests/'+legacyIds[0]+'/approve').send({})).status,403);
+});
+
+test('leave audit includes scoped entitlement changes but excludes company-wide configuration and other departments',async()=>{
+ const other=await reply(admin.post('/api/departments').send({name:'Outside audit scope'}),201);
+ const outsider=await createEmployee();
+ await q('UPDATE employees SET department_id=$2 WHERE id=$1',[outsider.id,other.id]);
+ const adjust=id=>reply(admin.post('/api/leave-admin/balances').send({employeeId:id,leaveTypeId:annual,year,adjustDays:1,reason:'Audit scope test'}));
+ await adjust(employee.id);await adjust(outsider.id);
+ const audit=await reply(scoped.get('/api/audit-history?area=leave'));
+ assert.ok(audit.items.some(r=>r.type==='leave_balance'&&r.recordId.startsWith(employee.id+':')&&r.changes.some(c=>c.field==='adjusted'&&c.to===c.from+1)));
+ assert.ok(audit.items.every(r=>r.type!=='leave_type'&&!(r.type==='leave_balance'&&r.recordId.startsWith(outsider.id+':'))));
+ assert.equal((await employeeClient.get('/api/audit-history?area=leave')).status,403);
 });

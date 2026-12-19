@@ -2,7 +2,7 @@ import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from './Skeleton.jsx';
 import {useEffect,useId,useRef,useState} from 'react';
 import {History} from 'lucide-react';
-import {get} from '../api/client.js';
+import {get,onMutation} from '../api/client.js';
 import {useAuth} from '../api/auth.jsx';
 import {auditLabel} from '../api/auditScope.js';
 import {formatMoney} from '../api/money.js';
@@ -20,6 +20,7 @@ export default function AuditBottomBar({scope}){
  const [open,setOpen]=useState(false),[page,setPage]=useState(1),[retry,setRetry]=useState(0),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const ref=useRef(null),panel=useRef(null),toggle=useRef(null),panelId=useId();
  const permissions=(user?.permissions??[]).join('|');
+ useEffect(()=>onMutation(()=>{setPage(1);setRetry(n=>n+1);}),[]);
  useEffect(()=>{
   const ctrl=new AbortController();setBusy(true);setError('');
   get('/audit-history',{area:scope.area,page,pageSize:10},{signal:ctrl.signal}).then(r=>{if(!ctrl.signal.aborted)setData(r);}).catch(e=>{if(!ctrl.signal.aborted){setData(null);setError(e.status===403?'Audit history is unavailable for this section.':e.message);}}).finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
