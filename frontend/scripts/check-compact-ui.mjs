@@ -81,6 +81,9 @@ try{
   ['TrainingRecordDialog',{record:trainingRecord,today:'2026-11-06',onClose(){},onSaved(){}},['Edit training record','Completed','Completed successfully']],
   ['TrainingDetail',{record:trainingRecord,onClose(){}},['Participant','Completed successfully','3 days']],
  ]){const markup=await render('pages/TrainingDevelopment.jsx',name,props);for(const value of labels)assert.ok(markup.includes(value),`Missing training ${name}: ${value}`);}
+ fixtures['/letters']={items:[{id:1,employeeName:person.fullName,employeeCode:person.employeeCode,kind:'promotion',subject:'Promotion notice',status:'pending',canApprove:true}],total:1};
+ const letterMarkup=await render('pages/Letters.jsx');
+ for(const value of ['Letters','Templates','Letterhead','New letter','Promotion notice','Pending approval','Review'])assert.ok(letterMarkup.includes(value),`Missing letters page: ${value}`);
  const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
  fixtures['/employees/progress']={items:[move],total:1};
  const progressMarkup=await render('pages/EmployeesProgress.jsx');
@@ -106,7 +109,7 @@ try{
  for(const theme of ['dark','light']){
   document.documentElement.dataset.theme=theme;
   await render('components/HrLayout.jsx');await render('components/Skeleton.jsx','default',{variant:'dashboard'});
-  for(const route of ['employees-progress','leave','training','appraisals']){
+  for(const route of ['employees-progress','letters','leave','training','appraisals']){
    for(const workspace of ['hr','finance']){
     const shell=await render('components/HrLayout.jsx','default',{},`/${workspace}/${route}`);
     assert.ok(shell.includes('aria-label="Audit bottom bar"')&&shell.includes('has-audit-footer'),`Missing audit bar: ${workspace}/${route} (${theme})`);

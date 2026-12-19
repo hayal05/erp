@@ -5,6 +5,7 @@ export const PERMISSIONS = Object.freeze([
   'attendance.qr.lock','changes.hr.approve','changes.finance.approve',
   'vacancies.read','vacancies.admin_read','vacancies.manage','vacancies.review',
   'training.admin_read','training.calls.manage','training.records.manage',
+  'letters.read','letters.manage','letters.approve','letters.templates.manage',
   'dashboard.read','organization.read','attendance.qr.read','announcements.admin_read','settlements.read','access.read',
   'self.profile', 'self.attendance', 'self.leave', 'self.payslips',
   'employees.read', 'employees.manage', 'employees.status.manage', 'employees.progress.read', 'employees.progress.manage', 'organization.manage', 'salary_profiles.manage',
@@ -19,6 +20,7 @@ const employeePermissions = Object.freeze(['self.profile', 'self.attendance', 's
 const sharedManagementReads=['vacancies.read','vacancies.admin_read','dashboard.read','organization.read','attendance.qr.read','announcements.admin_read','company_costs.read','settlements.read','access.read','appraisals.read'];
 const hrPermissions = Object.freeze([
   'attendance.qr.lock','changes.hr.approve',...sharedManagementReads, 'vacancies.manage', 'vacancies.review', 'training.admin_read','training.calls.manage','training.records.manage',
+  'letters.read','letters.manage','letters.approve','letters.templates.manage',
   'employees.read', 'employees.manage', 'employees.status.manage', 'employees.progress.read', 'employees.progress.manage', 'organization.manage', 'salary_profiles.manage',
   'attendance.read', 'attendance.manage', 'attendance.qr', 'leave.read', 'leave.manage', 'leave.types.manage',
   'announcements.read', 'announcements.manage', 'payroll.read', 'payroll.prepare',

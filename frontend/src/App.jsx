@@ -40,6 +40,8 @@ const Placeholder = ({ title }) => <section><h1>{title}</h1></section>;
 
 const TrainingDevelopment = lazy(() => import('./pages/TrainingDevelopment.jsx'));
 const trainingPage = <Suspense fallback={<Skeleton variant="table" />}><TrainingDevelopment /></Suspense>;
+const Letters = lazy(() => import('./pages/Letters.jsx'));
+const lettersPage = <Suspense fallback={<Skeleton variant="table" />}><Letters /></Suspense>;
 const EmployeesProgress = lazy(() => import('./pages/EmployeesProgress.jsx'));
 const progressPage = <Suspense fallback={<Skeleton variant="table" />}><EmployeesProgress /></Suspense>;
 const PerformanceAppraisal = lazy(() => import('./pages/PerformanceAppraisal.jsx'));
@@ -103,6 +105,7 @@ export default function App() {
           <Route path="retirement" element={<Retirement />} />
           <Route path="employees" element={<Employees />} />
           <Route path="employees-progress" element={progressPage} />
+          <Route path="letters" element={lettersPage} />
           <Route path="training" element={trainingPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
@@ -128,6 +131,7 @@ export default function App() {
           <Route path="retirement" element={<Retirement />} />
           <Route path="employees" element={<Employees />} />
           <Route path="employees-progress" element={progressPage} />
+          <Route path="letters" element={lettersPage} />
           <Route path="training" element={trainingPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
