@@ -167,7 +167,7 @@ try{
  const suspendedItems=await render('pages/EmployeeStatusMenu.jsx','EmployeeStatusMenuItems',{employee:{...person,status:'inactive',inactiveKind:'suspended'},onSelect(){}});
  assert.ok(/disabled=""[^>]*>Suspend<\/button>/.test(suspendedItems),'Current status is not disabled');
  const department={id:1,name:'Operations'},shift={id:1,name:'Day',startTime:'08:00',endTime:'17:00',workDays:[1,2,3,4,5],graceMinutes:10};
- const privateFacts={maritalStatus:'married',spouseName:'Example Spouse',childrenNames:['First Child','Second Child'],emergencyContactName:'Example Contact',emergencyContactAddress:'Emergency address',addressCity:'Addis Ababa',addressWoreda:'03',pensionNumber:'0000123',tinNumber:'0012345678'};
+ const privateFacts={maritalStatus:'married',spouseName:'Example Spouse',childrenNames:['First Child','Second Child'],emergencyContactName:'Example Contact',emergencyContactRelationship:'Sibling',emergencyContactPhone:'+251900000000',emergencyContactAddress:'Emergency address',addressRegion:'Example region',addressCity:'Addis Ababa',addressSubCity:'Example sub-city',addressWoreda:'03',addressKebele:'04',addressHouseNumber:'005',addressDetails:'Additional address note',pensionNumber:'0000123',tinNumber:'0012345678'};
  for(const props of [{employee:null},{employee:{...person,...privateFacts}}]){
   const html=await render('pages/EmployeeDialog.jsx','default',{...props,departments:[department],shifts:[shift]});
   for(const label of ['Employee ID','Full name','Gender','Date of birth','Field of study','Username','Department','Position','Start date','Family information','Spouse full name','Add child','Emergency contact','Residential address','Pension registration number','Tax Identification Number'])assert.ok(html.includes(label),`Employee form lost ${label}`);
@@ -247,6 +247,15 @@ try{
  const own=await render('pages/portal/Profile.jsx','ProfileDetails',ownProps,'/portal/profile');
  for(const value of [person.fullName,person.employeeCode,person.username,'Operations','Officer','Personal details &amp; contact','Employment','Previous role in customer service','Starting record','Female','Date of birth','Economics','Family information','Example Spouse','First Child','Second Child','Example Contact','Emergency address','Addis Ababa','0000123','0012345678'])assert.ok(own.includes(value),`Employee profile lost ${value}`);
  assert.ok(!own.includes('<input')&&!own.includes('<textarea'),'HR-managed profile facts became editable');
+ const assertCompactFacts=markup=>{
+  assert.equal((markup.match(/class="profile-facts profile-facts-compact"/g)??[]).length,6,'The profile should have six compact fact groups');
+  const address=markup.match(/Residential address<\/h2><dl class="profile-facts profile-facts-compact">([\s\S]*?)<\/dl>/)?.[1];
+  assert.ok(address,'Residential address needs a paired table-style fact grid');
+  for(const label of ['Region','City / Town','Sub-city / Zone','Woreda','Kebele','House number','Additional details'])assert.ok(address.includes('<dt>'+label+'</dt>'),`Address field lost: ${label}`);
+  for(const value of ['Example region','Addis Ababa','Example sub-city','03','04','005','Additional address note'])assert.ok(address.includes('<dd>'+value+'</dd>'),`Address value lost: ${value}`);
+  assert.ok(markup.includes('class="profile-facts-list"')&&markup.includes('class="employee-profile-column"'),'Family details and independent compact profile columns are missing');
+ };
+ assertCompactFacts(own);
  await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,editing:true},'/portal/profile');
  await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,profile:{...ownProfile,fullName:'A very long employee name that must wrap in the identity header',email:null,phone:null},history:{items:[],total:0,loading:false,error:''}},'/portal/profile');
  const historyError=await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,history:{items:[],total:0,loading:false,error:'History unavailable'}},'/portal/profile');
@@ -265,9 +274,12 @@ try{
   assert.ok(html.includes(`>${label}</span>`),'Employee profile lost '+label);
  }
  const adminProfileHtml=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts}});
- for(const text of ['Personal details','Employment','Contact &amp; account','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
+ assertCompactFacts(adminProfileHtml);
+ for(const text of ['Personal details &amp; contact','Employment','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');
  for(const title of ['Incoming attachments','Outgoing attachments'])assert.ok(adminProfileHtml.includes(title),`Profile missing ${title}`);
+ const longPrivateProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts,addressDetails:'Long residential address '+('address note '.repeat(35)),childrenNames:['First Child','Second Child','Third Child','Fourth Child'],tinNumber:'0000000001'}});
+ assert.ok(longPrivateProfile.includes('address note '.repeat(35))&&longPrivateProfile.includes('Fourth Child')&&longPrivateProfile.includes('0000000001'),'Long or zero-prefixed profile values were clipped or lost');
  const legacyProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,gender:null,dateOfBirth:null,fieldOfStudy:null,email:null,phone:null,experienceSummary:'',positionHistory:{items:[],total:0}}});
  assert.ok(legacyProfile.includes('No experience added.')&&legacyProfile.includes('No position history recorded.'),'Legacy profile empty states lost');
  const historyPage=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,positionHistory:{...adminProfile.positionHistory,total:12}},page:2,loading:true});
