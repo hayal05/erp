@@ -57,6 +57,7 @@ after(()=>db.close());
 test('migration has no fabricated career events; accessible history starts empty',async()=>{
  assert.equal((await history(employee.id)).total,0);
  assert.equal((await plain.get('/api/employees/progress')).status,403);
+ assert.equal((await plain.get('/api/audit-history?area=employees_progress')).status,403);
  assert.equal((await finance.get('/api/employees/progress')).status,403);
  assert.equal((await response(admin.get(`/api/employees/positions?departmentId=${dept.id}&search=Offic`))).total,1);
 });
@@ -113,6 +114,10 @@ test('HR approval is independent, applies atomically, and history retains origin
  await response(admin.post(`/api/change-requests/${queued.requestId}/approve`).send({}));
  assert.equal((await getEmployee(e.id)).jobGradeId,gradeII.id);assert.equal((await profile(e.id)).basicMinor,gradeII.basicMinor);
  const {items:[record]}=await history(e.id);assert.ok(record.approvedBy&&record.recordedBy&&record.approvedBy!==record.recordedBy);
+ const audit=await response(admin.get('/api/audit-history?area=employees_progress'));
+ assert.equal(audit.summary.modified.id,String(e.id));assert.equal(audit.summary.approved.id,String(e.id));
+ assert.ok(audit.items.some(r=>r.action==='change.approve'&&r.recordId===String(e.id)));
+ assert.ok(audit.items.every(r=>['employee.promotion','employee.demotion','employee.lateral_transfer','change.approve'].includes(r.action)));
 });
 test('scoped HR cannot cross departments; scoped independent reviewer can approve an in-scope movement',async()=>{
  const e=await create({departmentId:dept.id,positionId:position.id,jobGradeId:gradeI.id});
@@ -131,6 +136,12 @@ test('scoped HR cannot cross departments; scoped independent reviewer can approv
  const queued=await response(submit(scoped,e,move(e,'promotion',{departmentId:dept.id,positionId:position.id,jobGradeId:gradeII.id})),202);
  const inbox=await response(reviewer.get('/api/change-requests'));assert.ok(inbox.items.some(r=>r.id===queued.requestId&&r.canReview));
  await response(reviewer.post(`/api/change-requests/${queued.requestId}/approve`).send({}));
+ const scopedAudit=await response(scoped.get('/api/audit-history?area=employees_progress'));
+ assert.ok(scopedAudit.items.some(r=>r.recordId===String(e.id)&&r.action==='employee.promotion'));
+ assert.ok(scopedAudit.items.some(r=>r.recordId===String(e.id)&&r.action==='change.approve'));
+ assert.ok(scopedAudit.items.every(r=>r.recordId!==String(employee.id)));
+ assert.equal(scopedAudit.summary.approved.id,String(e.id));
+ assert.equal((await finance.get('/api/audit-history?area=employees_progress')).status,403);
  assert.equal((await history(e.id,scoped)).total,1);
  // A later grade rename does not change the original progress snapshot.
  await response(admin.patch(`/api/positions/${position.id}/grades/${gradeII.id}`).send({name:'Grade II revised',basicMinor:gradeII.basicMinor,allowanceMinor:gradeII.allowanceMinor}));
@@ -161,6 +172,7 @@ test('read-only progress and ordinary employee editors remain distinct activitie
   assert.equal(result.status,canRead?200:403);
   if(canRead)assert.equal(result.body.total,1);
   assert.equal((await submit(client,target,body)).status,403);
+  assert.equal((await client.get('/api/audit-history?area=employees_progress')).status,403);
   assert.equal((await client.post(`/api/employees/${target.id}/suspend`).send({})).status,403);
   assert.equal((await client.get(`/api/employees/${target.id}/salary-preview?scope=employees.progress.manage`)).status,403);
   if(!canRead){

@@ -11,9 +11,14 @@ export const EMPLOYEE_AUDIT={
 };
 // Employee audit events share a historical entity type, but access depends on
 // the specific action and the scope of its corresponding activity.
+// Approval rows use the original employee entity and the linked change request.
+// Categorize historical approvals by the same activity that created them.
+const approvalFor=(alias,suffixes)=>`(${alias}.action='change.approve' AND EXISTS(SELECT 1 FROM change_requests ar
+  WHERE ar.id::text=${alias}.details->>'requestId' AND ar.path IN (${suffixes.map(s=>`'/api/employees/'||${alias}.entity_id||'/${s}'`).join(',')})))`;
+export const employeeProgressEventSql=(alias='a')=>`(${alias}.action IN ('employee.promotion','employee.demotion','employee.lateral_transfer') OR ${approvalFor(alias,['progress'])})`;
 export function employeeEventScopeSql(user,args,alias='a'){
- const progress=`${alias}.action IN ('employee.promotion','employee.demotion','employee.lateral_transfer')`;
- const status=`${alias}.action IN ('employee.activate','employee.deactivate','employee.suspend','employee.terminate','employee.resign')`;
+ const progress=employeeProgressEventSql(alias);
+ const status=`(${alias}.action IN ('employee.activate','employee.deactivate','employee.suspend','employee.terminate','employee.resign') OR ${approvalFor(alias,['activate','deactivate','suspend','terminate','resign'])})`;
  const conditions=[['employees.manage',`NOT (${progress} OR ${status})`],['employees.status.manage',status],['employees.progress.read',progress]];
  const predicates=conditions.filter(([permission])=>hasPermission(user,permission)).map(([permission,action])=>{
   const scope=scopeSql(user,permission,'se',args),audit=scopeSql(user,'audit.hr','se',args);
@@ -28,7 +33,7 @@ export function employeeAuditSql(user,args,alias='a'){
   if(permissionScope(user,c.permission)===null&&(type==='payroll_entry'||permissionScope(user,c.domain)===null))return 'TRUE';
   const scope=scopeSql(user,c.permission,'se',args);
   const domain=type==='payroll_entry'?'TRUE':scopeSql(user,c.domain,'se',args);
-  const match=c.table?`EXISTS(SELECT 1 FROM ${c.table} sr WHERE sr.id::text=${alias}.entity_id AND sr.employee_id=se.id)${c.deleted?` OR ${alias}.details->>'employeeId'=se.id::text`:''}`:`se.id::text=${alias}.entity_id`;
+  const match=type==='leave_balance'? `EXISTS(SELECT 1 FROM leave_balances sr WHERE sr.employee_id=se.id AND (sr.id::text=${alias}.entity_id OR (sr.employee_id::text||':'||sr.leave_type_id::text||':'||sr.year::text)=${alias}.entity_id))`:c.table?`EXISTS(SELECT 1 FROM ${c.table} sr WHERE sr.id::text=${alias}.entity_id AND sr.employee_id=se.id)${c.deleted?` OR ${alias}.details->>'employeeId'=se.id::text`:''}`:`se.id::text=${alias}.entity_id`;
   return `(${alias}.entity_type<>'${type}' OR EXISTS(SELECT 1 FROM employees se WHERE (${match}) AND ${scope} AND ${domain}))`;
  }).join(' AND ')+(permissionScope(user,'payroll.read')===null?'':` AND ${alias}.entity_type<>'payroll_period'`);
 }

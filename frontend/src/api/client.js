@@ -26,6 +26,15 @@ let listener = () => {};
 export const onSessionEvent = (fn) => { listener = fn || (() => {}); };
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+// Audit footers refresh after a committed write, including 204 responses.
+const mutationListeners = new Set();
+export function onMutation(fn) { mutationListeners.add(fn); return () => mutationListeners.delete(fn); }
+function notifyMutation(path, method) {
+  if (!SAFE.has(method) && !path.startsWith('/auth/')) for (const fn of mutationListeners) {
+    // A presentation subscriber must never turn a committed write into an API error.
+    try { fn(); } catch { /* The next refresh can recover the display. */ }
+  }
+}
 
 function buildUrl(path, query) {
   const qs = new URLSearchParams();
@@ -57,7 +66,7 @@ export async function api(path, { method = 'GET', body, query, signal, responseT
     throw new ApiError(0, 'network', 'Cannot reach the server. Check your connection and try again.');
   }
 
-  if (res.status === 204) return null;
+  if (res.status === 204) { notifyMutation(path, method); return null; }
   if (res.ok && responseType === 'blob') return res.blob();
   const data = await res.json().catch(() => null); // proxies can return HTML error pages
   if (res.status === 202 && data?.code === 'approval_pending') {
@@ -65,6 +74,7 @@ export async function api(path, { method = 'GET', body, query, signal, responseT
     throw new ApiError(202, data.code, data.message, {requestId:data.requestId});
   }
   if (res.ok) {
+    notifyMutation(path, method);
     if (path.startsWith('/auth/')) syncIncrementalIdentity(data);
     if (incremental) {
       try { return decodeIncrementalData(url, data, baseline); }
