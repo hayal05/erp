@@ -135,6 +135,18 @@ try{
   }
   const metricMarkup=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard']});
   assert.equal((metricMarkup.match(/<span hidden="" aria-hidden="true" class="day-metric-icon day-metric-/g)||[]).length,7,'All dashboard metric icons must be decorative and hidden by default');
+  const fullDashboard=await render('pages/Dashboard.jsx');
+  assert.match(fullDashboard, /aria-controls="dashboard-essential-issues" aria-expanded="true">Hide essential issues<\/button>/);
+  const issueIndex=metricMarkup.indexOf('<aside id="dashboard-essential-issues"');
+  assert.ok(issueIndex>0,'Essential issues must be a separate pane');
+  const workforce=metricMarkup.slice(0,issueIndex),issues=metricMarkup.slice(issueIndex);
+  for(const label of ['Workforce overview','Gender share','Employees by department','Recent attendance'])assert.ok(workforce.includes(label),`Missing workforce content: ${label}`);
+  assert.ok(workforce.includes('class="dashboard-charts"')&&!workforce.includes('Pending leave requests'));
+  assert.ok(issues.includes('Essential issues')&&issues.includes('Pending leave requests')&&!issues.includes('Recent attendance'));
+  const collapsed=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issuesOpen:false});
+  assert.ok(collapsed.includes('dashboard-panes-collapsed')&&/<aside id="dashboard-essential-issues"[^>]* hidden=""/.test(collapsed),'Collapsing must hide only the essential issues pane');
+  assert.ok(collapsed.includes('class="dashboard-charts"')&&collapsed.includes('Recent attendance'));
+
  }
  assert.match(await render('pages/AppraisalTemplates.jsx'), />New template</);
  assert.match(await render('pages/AppraisalCycles.jsx'), />New cycle</);
