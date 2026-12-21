@@ -149,6 +149,28 @@ try{
   for(const issue of dashboardIssueDefinitions){
    assert.ok(fullDashboard.includes(issue.label)&&fullDashboard.includes('/hr/'+issue.module+'?dashboardIssue='+issue.key),'Missing issue shortcut: '+issue.key);
   }
+  const fullIssues=fullDashboard.slice(fullDashboard.indexOf('<aside id="dashboard-essential-issues"'));
+  assert.equal((fullIssues.match(/class="card dashboard-issue-summary"/g)||[]).length,1,'All priority groups belong to one card');
+  assert.equal((fullIssues.match(/class="dashboard-issue-group dashboard-issue-(urgent|pending|upcoming)"/g)||[]).length,3);
+  assert.equal((fullIssues.match(/class="dashboard-issue-row"/g)||[]).length,dashboardIssueDefinitions.length,'Retain every accessible issue row');
+  assert.equal((fullIssues.match(/class="dashboard-issue-link"/g)||[]).length,dashboardIssueDefinitions.length,'Every known issue count, including zero, remains clickable');
+  assert.equal((fullIssues.match(/class="[^"]*dashboard-issue-chevron[^"]*"/g)||[]).length,dashboardIssueDefinitions.length);
+  assert.match(fullIssues,/<span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span>/,'Zero count must be neutral');
+  assert.match(fullIssues,/<span class="dashboard-issue-count">1<\/span>/,'Positive count should use its priority tone');
+  assert.match(fullIssues,/aria-label="Incomplete attendance: 0"/,'Preserve accessible count in issue link');
+  const scopedIssues=await render('pages/Dashboard.jsx','DashboardContent',{
+   data:fixtures['/dashboard'],
+   issues:{data:{issues:[{key:'pending_leave',count:4},{key:'retirement_reached',count:null},{key:'unknown_issue',count:5}]}}
+  },'/finance');
+  const scoped= scopedIssues.slice(scopedIssues.indexOf('<aside id="dashboard-essential-issues"'));
+  assert.equal((scoped.match(/class="dashboard-issue-row"/g)||[]).length,2,'Do not introduce unreturned or unrecognized categories');
+  assert.equal((scoped.match(/class="dashboard-issue-link"/g)||[]).length,1,'An unconfigured count should not navigate');
+  assert.equal((scoped.match(/class="[^"]*dashboard-issue-chevron[^"]*"/g)||[]).length,1,'Do not display a navigation affordance for an unavailable count');
+  assert.ok(scoped.includes('/finance/leave?dashboardIssue=pending_leave')&&scoped.includes('Not set')&&scoped.includes('No accessible issue categories'));
+  assert.ok(!scoped.includes('missing_salary')&&!scoped.includes('retirement_reached?dashboardIssue')&&!scoped.includes('?dashboardIssue=retirement_reached')&&!scoped.includes('unknown_issue'),'Unavailable or unauthorized issue links must not render');
+  const failedIssues=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issues:{error:'Endpoint unavailable',reload(){}}});
+  assert.ok(failedIssues.includes('Additional issue totals unavailable.')&&failedIssues.includes('Try again')&&failedIssues.includes('Retirement age reached'),'Preserve issue-load fallback and retry');
+
   const issueRecords=await render('App.jsx','default',{},'/finance/leave?dashboardIssue=pending_leave');
   assert.ok(issueRecords.includes('1 matching record')&&issueRecords.includes('Annual leave')&&issueRecords.includes('/finance/leave?employeeId=1&amp;status=pending'),'Issue records must stay in their module and workspace');
   assert.ok(!issueRecords.includes('dashboard-panes'),'Issue record list must not mount the dashboard');
@@ -162,7 +184,8 @@ try{
    assert.equal((loading.match(/class="card dashboard-stat(?: |")/g)||[]).length,3);
    assert.equal((loading.match(/class="card dashboard-mini"/g)||[]).length,4);
    assert.equal((loading.match(/class="card dashboard-chart"/g)||[]).length,2);
-   assert.equal((loading.match(/class="card dashboard-issue-group"/g)||[]).length,3);
+   assert.equal((loading.match(/class="card dashboard-issue-summary"/g)||[]).length,1);
+   assert.equal((loading.match(/class="dashboard-issue-group dashboard-issue-(urgent|pending|upcoming)"/g)||[]).length,3);
    assert.ok(!/class="dashboard-number"|<button|<a\s|<svg|tabindex=/i.test(loading),'Skeleton must not show fake values, interactive controls or actual charts');
    globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:false,error:'Dashboard unavailable'}};
    const failed=await render('pages/Dashboard.jsx');
@@ -189,16 +212,16 @@ try{
   const prioritySections=['dashboard-urgent-title','dashboard-pending-title','dashboard-upcoming-title','Pending leave requests'];
   const priorityStarts=prioritySections.map(id=>issues.indexOf(id));
   assert.ok(priorityStarts.every((start,i)=>start>=0&&(i===0||start>priorityStarts[i-1])),'Essential issues should show urgent, pending and upcoming summaries before existing leave records');
-  assert.match(issues,/<dt>Retirement age reached<\/dt><dd class="dashboard-number">2<\/dd>/);
-  assert.match(issues,/<dt>Leave requests<\/dt><dd class="dashboard-number">0<\/dd>/);
-  assert.match(issues,/<dt>Retirement within 3 months<\/dt><dd class="dashboard-number">4<\/dd>/);
+  assert.match(issues,/<dt>Retirement age reached<\/dt><dd><span class="dashboard-issue-count">2<\/span><\/dd>/);
+  assert.match(issues,/<dt>Leave requests<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span><\/dd>/);
+  assert.match(issues,/<dt>Retirement within 3 months<\/dt><dd><span class="dashboard-issue-count">4<\/span><\/dd>/);
   const issueData={...fixtures['/dashboard'],stats:{...fixtures['/dashboard'].stats,pendingLeave:17},retirement:{retirementAge:60,passed:0,nearing:0},pendingLeave:[{id:1,employeeName:'Example Employee',leaveType:'Annual leave',start:'2026-12-21',end:'2026-12-23',days:3}]};
   const populated=await render('pages/Dashboard.jsx','DashboardContent',{data:issueData},'/finance');
   const summary=populated.slice(populated.indexOf('<aside id="dashboard-essential-issues"'));
-  assert.match(summary,/<dt>Leave requests<\/dt><dd class="dashboard-number">17<\/dd>/,'Use the existing total, not the limited table row count');
-  assert.match(summary,/<dt>Retirement age reached<\/dt><dd class="dashboard-number">0<\/dd>/);
-  assert.match(summary,/<dt>Retirement within 3 months<\/dt><dd class="dashboard-number">0<\/dd>/);
-  assert.ok(summary.includes('Example Employee')&&summary.includes('Annual leave')&&summary.includes('href="/finance/leave"'),'Preserve existing request rows and workspace link');
+  assert.match(summary,/<dt>Leave requests<\/dt><dd><span class="dashboard-issue-count">17<\/span><\/dd>/,'Use the existing total, not the limited table row count');
+  assert.match(summary,/<dt>Retirement age reached<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span><\/dd>/);
+  assert.match(summary,/<dt>Retirement within 3 months<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span><\/dd>/);
+  assert.ok(summary.includes('Example Employee')&&summary.includes('Annual leave')&&summary.includes('2026-12-21')&&summary.includes('2026-12-23')&&summary.includes('href="/finance/leave"'),'Preserve existing request rows and workspace link');
   const unavailable=await render('pages/Dashboard.jsx','DashboardContent',{data:{...issueData,retirement:{retirementAge:null,passed:null,nearing:null}}});
   const unavailableIssues=unavailable.slice(unavailable.indexOf('<aside id="dashboard-essential-issues"'));
   assert.equal((unavailableIssues.match(/Retirement age not set/g)||[]).length,2);

@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {onMutation} from '../api/client.js';
 import {dashboardIssueDefinition} from '../../../shared/dashboardIssues.mjs';
 import {issueHref} from './dashboardIssueLinks.js';
-import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList} from 'lucide-react';
+import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList,ChevronRight} from 'lucide-react';
 import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
 import {Link as RouterLink} from 'react-router-dom';
@@ -12,6 +12,7 @@ import Table,{Badge} from '../components/Table.jsx';
 import {useResource,ResourceState} from './payrollResource.jsx';
 const labels={present:'Present',late:'Late',absent:'Absent',on_leave:'On leave',incomplete:'Incomplete'};
 const tone={present:'ok',late:'warn',absent:'danger',on_leave:'info',incomplete:'neutral'};
+const issueGroups=[['urgent','Urgent'],['pending','Pending'],['upcoming','Upcoming']];
 export default function Dashboard(){
  const r=useResource('/dashboard');
  const issues=useResource('/dashboard/issues');
@@ -36,13 +37,15 @@ function DashboardLoading({issuesOpen}){
   </div>
   <div className="stack dashboard-pane dashboard-issues" hidden={!issuesOpen} aria-hidden="true">
    <h2>Essential issues</h2>
-   <div className="dashboard-issue-summary">{['Urgent','Pending','Upcoming'].map(title=><div className="card dashboard-issue-group" key={title}><h3>{title}</h3><div className="row between"><SkeletonBlock width="55%"/><SkeletonBlock width="18%"/></div></div>)}</div>
-   <DashboardLoadingTable title="Pending leave requests" columns={4}/>
+   <div className="card dashboard-issue-summary">{issueGroups.map(([group,title])=><DashboardIssueGroup key={group} group={group} title={title}>
+    <dl><div className="dashboard-issue-row"><dt><SkeletonBlock width="70%"/></dt><dd><SkeletonBlock width="32px"/></dd></div></dl>
+   </DashboardIssueGroup>)}</div>
+   <DashboardLoadingTable title="Pending leave requests" columns={4} className="card dashboard-issue-leave-card"/>
   </div>
  </div>;
 }
-function DashboardLoadingTable({title,columns}){
- return <div className="dashboard-tables"><section className="stack"><h2>{title}</h2><div className="table-wrap"><table className="table"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;
+function DashboardLoadingTable({title,columns,className=''}){
+ return <div className="dashboard-tables"><section className={`stack${className?' '+className:''}`}><h2>{title}</h2><div className="table-wrap"><table className="table"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;
 }
 function DashboardContent({data:d,issuesOpen=true,issues}){
  const s=d.stats;
@@ -71,43 +74,55 @@ function DashboardContent({data:d,issuesOpen=true,issues}){
   <aside id="dashboard-essential-issues" className="stack dashboard-pane dashboard-issues" aria-labelledby="dashboard-issues-title" hidden={!issuesOpen} tabIndex={0}>
   <h2 id="dashboard-issues-title">Essential issues</h2>
   <DashboardIssueSummary data={d} resource={issues}/>
-  <div className="dashboard-tables"><section className="stack"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
+  <div className="dashboard-tables"><section className="stack card dashboard-issue-leave-card"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
   </aside>
  </div>;
 }
 
+function DashboardIssueGroup({group,title,children}){
+ return <section className={`dashboard-issue-group dashboard-issue-${group}`} aria-labelledby={`dashboard-${group}-title`}>
+  <h3 id={`dashboard-${group}-title`}>{title}</h3>
+  {children}
+ </section>;
+}
+
+function DashboardIssueRow({label,count,to}){
+ const linked=count!=null&&Boolean(to);
+ return <div className="dashboard-issue-row">
+  <dt>{linked?<WorkspaceLink className="dashboard-issue-link" aria-label={label+": "+count} to={to}>{label}</WorkspaceLink>:label}</dt>
+  <dd><span className={`dashboard-issue-count${count==null||count===0?' dashboard-issue-count-neutral':''}`}>{count==null?'Not set':count}</span>
+   {linked&&<ChevronRight className="dashboard-issue-chevron" size={14} aria-hidden="true" focusable="false"/>}
+  </dd>
+ </div>;
+}
+
 function DashboardIssueSummary({data:d,resource}){
- // Keep the existing summary visible while the new endpoint loads or is unavailable.
+ // Keep the existing summary visible while the issue endpoint loads or is unavailable.
  const s=d.stats;
  if(!Array.isArray(resource?.data?.issues))return <>
   {resource?.loading&&<p className="muted" role="status">Loading issue totals…</p>}
   {resource?.error&&<div className="row"><span className="form-error" role="alert">Additional issue totals unavailable.</span><Button size="sm" onClick={resource.reload}>Try again</Button></div>}
-  <div className="dashboard-issue-summary">
-   <section className="card dashboard-issue-group" aria-labelledby="dashboard-urgent-title">
-    <h3 id="dashboard-urgent-title">Urgent</h3>
-    {d.retirement?.retirementAge!=null?<dl><div><dt>Retirement age reached</dt><dd className="dashboard-number">{d.retirement.passed}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
-   </section>
-   <section className="card dashboard-issue-group" aria-labelledby="dashboard-pending-title">
-    <h3 id="dashboard-pending-title">Pending</h3>
-    <dl><div><dt>Leave requests</dt><dd className="dashboard-number">{s.pendingLeave}</dd></div></dl>
-   </section>
-   <section className="card dashboard-issue-group" aria-labelledby="dashboard-upcoming-title">
-    <h3 id="dashboard-upcoming-title">Upcoming</h3>
-    {d.retirement?.retirementAge!=null?<dl><div><dt>Retirement within 3 months</dt><dd className="dashboard-number">{d.retirement.nearing}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
-   </section>
+  <div className="card dashboard-issue-summary">
+   <DashboardIssueGroup group="urgent" title="Urgent">
+    {d.retirement?.retirementAge!=null?<dl><DashboardIssueRow label="Retirement age reached" count={d.retirement.passed}/></dl>:<span className="muted dashboard-issue-empty">Retirement age not set</span>}
+   </DashboardIssueGroup>
+   <DashboardIssueGroup group="pending" title="Pending">
+    <dl><DashboardIssueRow label="Leave requests" count={s.pendingLeave}/></dl>
+   </DashboardIssueGroup>
+   <DashboardIssueGroup group="upcoming" title="Upcoming">
+    {d.retirement?.retirementAge!=null?<dl><DashboardIssueRow label="Retirement within 3 months" count={d.retirement.nearing}/></dl>:<span className="muted dashboard-issue-empty">Retirement age not set</span>}
+   </DashboardIssueGroup>
   </div>
  </>;
- const groups=[['urgent','Urgent'],['pending','Pending'],['upcoming','Upcoming']];
  const visible=resource.data.issues.filter(row=>dashboardIssueDefinition(row.key));
- return <div className="dashboard-issue-summary">{groups.map(([group,title])=>{
+ return <div className="card dashboard-issue-summary">{issueGroups.map(([group,title])=>{
   const rows=visible.filter(row=>dashboardIssueDefinition(row.key).group===group);
-  return <section key={group} className="card dashboard-issue-group" aria-labelledby={`dashboard-${group}-title`}>
-   <h3 id={`dashboard-${group}-title`}>{title}</h3>
+  return <DashboardIssueGroup key={group} group={group} title={title}>
    {rows.length?<dl>{rows.map(row=>{
     const def=dashboardIssueDefinition(row.key);
-    return <div key={row.key}><dt>{row.count==null?def.label:<WorkspaceLink className="dashboard-issue-link" aria-label={def.label+": "+row.count} to={issueHref(row.key)}>{def.label}</WorkspaceLink>}</dt><dd className={row.count==null?'muted':'dashboard-number'}>{row.count==null?'Not set':row.count}</dd></div>;
-   })}</dl>:<span className="muted">No accessible issue categories</span>}
-  </section>;
+    return <DashboardIssueRow key={row.key} label={def.label} count={row.count} to={issueHref(row.key)}/>;
+   })}</dl>:<span className="muted dashboard-issue-empty">No accessible issue categories</span>}
+  </DashboardIssueGroup>;
  })}</div>;
 }
 
