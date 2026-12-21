@@ -30,7 +30,12 @@ const server=await createServer({root,configFile:root+'vite.config.js',server:{m
   if(!options?.ssr)return;
   const path=id.split('?')[0];
   if(path.endsWith('/api/auth.jsx'))return `export function useAuth(){return {user:globalThis.__compactReview.user,status:'ready',locked:false,logout(){},login(){},changePassword(){},setLocked(){}};} export const usePermission=p=>useAuth().user.permissions.includes(p); export const AuthProvider=({children})=>children;`;
-  if(path.endsWith('/pages/payrollResource.jsx'))return `import Skeleton from '../components/Skeleton.jsx';export function useResource(path,query){globalThis.__compactReview.calls?.push({path,query});return {data:path?(globalThis.__compactReview.fixtures[path]??{items:[],total:0}):null,loading:false,error:'',reload(){}};} export const ResourceState=({error,loading})=>error?<p role="alert">{error}</p>:loading?<Skeleton/>:null;`;
+  if(path.endsWith('/pages/payrollResource.jsx')){
+   // Mock only the request hook, keeping real loading/error presentation available for testing.
+   const start=code.indexOf('export function useResource('),end=code.indexOf('export function ResourceState(');
+   assert.ok(start>=0&&end>start,'Resource hook shape changed');
+   return code.slice(0,start)+`export function useResource(path,query){globalThis.__compactReview.calls?.push({path,query});const state=globalThis.__compactReview.resourceStates?.[path];return {data:path?(globalThis.__compactReview.fixtures[path]??{items:[],total:0}):null,loading:false,error:'',...state,reload(){}};}`+code.slice(end);
+  }
   // React's server renderer cannot render portals; keep real Modal markup inline for this check.
   if(path.endsWith('/components/Modal.jsx'))return code.replace("import { createPortal } from 'react-dom';",'const createPortal=node=>node;');
   if(path.includes('/pages/')){const names=extraExports[path.split('/').pop()];if(names)return code+'\nexport { '+names.join(',')+' };';}
@@ -137,6 +142,25 @@ try{
   assert.equal((metricMarkup.match(/<span hidden="" aria-hidden="true" class="day-metric-icon day-metric-/g)||[]).length,7,'All dashboard metric icons must be decorative and hidden by default');
   const fullDashboard=await render('pages/Dashboard.jsx');
   assert.match(fullDashboard, /aria-controls="dashboard-essential-issues" aria-expanded="true">Hide essential issues<\/button>/);
+  try{
+   globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:true,error:''}};
+   const loading=await render('pages/Dashboard.jsx');
+   assert.match(loading,/<div class="dashboard-panes" role="status" aria-busy="true">/);
+   assert.ok(loading.includes('Loading dashboard…')&&loading.includes('dashboard-workforce" aria-hidden="true"')&&loading.includes('dashboard-issues" aria-hidden="true"'),'Both loading panes should mirror the responsive loaded layout');
+   for(const label of ['Workforce overview','Gender share','Employees by department','Recent attendance','Essential issues','Urgent','Pending','Upcoming','Pending leave requests'])assert.ok(loading.includes(label),`Missing loading section: ${label}`);
+   assert.equal((loading.match(/class="card dashboard-stat(?: |")/g)||[]).length,3);
+   assert.equal((loading.match(/class="card dashboard-mini"/g)||[]).length,4);
+   assert.equal((loading.match(/class="card dashboard-chart"/g)||[]).length,2);
+   assert.equal((loading.match(/class="card dashboard-issue-group"/g)||[]).length,3);
+   assert.ok(!/class="dashboard-number"|<button|<a\s|<svg|tabindex=/i.test(loading),'Skeleton must not show fake values, interactive controls or actual charts');
+   globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:false,error:'Dashboard unavailable'}};
+   const failed=await render('pages/Dashboard.jsx');
+   assert.ok(failed.includes('role="alert"')&&failed.includes('Dashboard unavailable')&&failed.includes('Try again')&&!failed.includes('dashboard-panes'),'Preserve the existing error and retry state');
+   globalThis.__compactReview.resourceStates={'/dashboard':{loading:true}};
+   const refreshing=await render('pages/Dashboard.jsx');
+   assert.ok(refreshing.includes('dashboard-number')&&refreshing.includes('dashboard-essential-issues')&&!refreshing.includes('Loading dashboard…'),'Refreshing existing data should keep the loaded dashboard visible');
+  }finally{delete globalThis.__compactReview.resourceStates;}
+
   const issueIndex=metricMarkup.indexOf('<aside id="dashboard-essential-issues"');
   assert.ok(issueIndex>0,'Essential issues must be a separate pane');
   const workforce=metricMarkup.slice(0,issueIndex),issues=metricMarkup.slice(issueIndex);

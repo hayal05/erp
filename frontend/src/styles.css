@@ -405,6 +405,7 @@ ul.form-error { margin: 0; padding-left: 28px; }
 }
 
 .dashboard { min-width: 0; }
+.dashboard-heading { min-height: var(--control-sm); }
 .dashboard-heading h1, .dashboard h2 { margin: 0; }
 .dashboard-heading time { font-size: .85rem; }
 .dashboard-main-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-sm); }
@@ -446,6 +447,15 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .dashboard-issue-group dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
 .dashboard-issue-group dt, .dashboard-issue-group > .muted { min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
 .dashboard-issue-group dd { flex-shrink: 0; font-size: 1.25rem; }
+/* On stacked tablet layouts, let the three short issue summaries share a row when they fit. */
+@media screen and (max-width: 1199px) {
+  .dashboard-issues { container: dashboard-issues / inline-size; }
+  @container dashboard-issues (min-width: 660px) {
+    .dashboard-issue-summary { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  }
+}
+.skeleton-block.dashboard-loading-chart { height: 202px; }
+
 
 .dashboard-issues .dashboard-tables .table { min-width: 0; }
 .dashboard-issues .table :is(th,td) { overflow-wrap: anywhere; }
@@ -550,6 +560,10 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .skeleton-inline { width: 100%; }
 .skeleton-splash { max-width: 1200px; margin: 0 auto; padding: 24px; }
 @keyframes skeleton-shimmer { to { transform: translateX(100%); } }
+/* Restore the shared splash skeleton's original narrow-screen metric grid. */
+@media (max-width: 1100px) {
+  .skeleton-dashboard .dashboard-main-stats, .skeleton-dashboard .dashboard-small-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 @media (max-width: 600px) {
   .skeleton-fields, .skeleton-dashboard { grid-template-columns: 1fr; }
   .skeleton-splash { padding: 16px; }

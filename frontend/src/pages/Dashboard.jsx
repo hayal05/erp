@@ -4,6 +4,7 @@ import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
 import {Link as RouterLink} from 'react-router-dom';
 import Button from '../components/Button.jsx';
+import {SkeletonBlock,SkeletonRows} from '../components/Skeleton.jsx';
 import Table,{Badge} from '../components/Table.jsx';
 import {useResource,ResourceState} from './payrollResource.jsx';
 const labels={present:'Present',late:'Late',absent:'Absent',on_leave:'On leave',incomplete:'Incomplete'};
@@ -12,8 +13,31 @@ export default function Dashboard(){
  const r=useResource('/dashboard');
  const [issuesOpen,setIssuesOpen]=useState(true);
  return <section className="stack dashboard"><div className="row between dashboard-heading"><h1>Dashboard</h1>{r.data && <div className="row"><time className="muted" dateTime={r.data.date}>{r.data.date}</time><Button size="sm" aria-controls="dashboard-essential-issues" aria-expanded={issuesOpen} onClick={()=>setIssuesOpen(open=>!open)}>{issuesOpen?'Hide essential issues':'Show essential issues'}</Button></div>}</div>
- {!r.data?<ResourceState variant="dashboard" loading={r.loading} error={r.error} onRetry={r.reload}/>:<DashboardContent data={r.data} issuesOpen={issuesOpen}/>}
+ {r.data?<DashboardContent data={r.data} issuesOpen={issuesOpen}/>:r.loading?<DashboardLoading issuesOpen={issuesOpen}/>:<ResourceState variant="dashboard" loading={r.loading} error={r.error} onRetry={r.reload}/>}
  </section>;
+}
+// Use the same pane and grid layout during the initial load, without showing any placeholder data.
+function DashboardLoading({issuesOpen}){
+ return <div className={`dashboard-panes${issuesOpen?'':' dashboard-panes-collapsed'}`} role="status" aria-busy="true">
+  <span className="sr-only">Loading dashboard…</span>
+  <div className="stack dashboard-pane dashboard-workforce" aria-hidden="true">
+   <h2>Workforce overview</h2>
+   <div className="dashboard-main-stats">{Array.from({length:3},(_,i)=><div key={i} className={`card dashboard-stat${i===2?' dashboard-retirement':''}`}>
+    <SkeletonBlock width="55%"/><SkeletonBlock className="skeleton-heading" width="35%"/>{i===2&&<SkeletonBlock width="85%"/>}
+   </div>)}</div>
+   <div className="dashboard-small-stats">{Array.from({length:4},(_,i)=><div key={i} className="card dashboard-mini"><SkeletonBlock width="60%"/><SkeletonBlock width="20%"/></div>)}</div>
+   <div className="dashboard-charts">{['Gender share','Employees by department'].map(title=><div className="card dashboard-chart" key={title}><h2>{title}</h2><SkeletonBlock className="dashboard-loading-chart"/></div>)}</div>
+   <DashboardLoadingTable title="Recent attendance" columns={5}/>
+  </div>
+  <div className="stack dashboard-pane dashboard-issues" hidden={!issuesOpen} aria-hidden="true">
+   <h2>Essential issues</h2>
+   <div className="dashboard-issue-summary">{['Urgent','Pending','Upcoming'].map(title=><div className="card dashboard-issue-group" key={title}><h3>{title}</h3><div className="row between"><SkeletonBlock width="55%"/><SkeletonBlock width="18%"/></div></div>)}</div>
+   <DashboardLoadingTable title="Pending leave requests" columns={4}/>
+  </div>
+ </div>;
+}
+function DashboardLoadingTable({title,columns}){
+ return <div className="dashboard-tables"><section className="stack"><h2>{title}</h2><div className="table-wrap"><table className="table"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;
 }
 function DashboardContent({data:d,issuesOpen=true}){
  const s=d.stats;
