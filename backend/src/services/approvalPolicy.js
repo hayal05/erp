@@ -1,6 +1,7 @@
 // Only fixed administrative operations may enter the queue. Daily attendance, QR,
 // personal profiles/passwords and existing leave decisions do not use this wrapper.
 const rules=[
+ ['hr','staff_loans.adjust',/^\/api\/staff-loans\/\d+\/(?:pause|resume|reschedule)$/, ['staff_loans','staff_loan_installments','staff_loan_transactions','staff_loan_adjustments','employees']],
  ['hr','staff_loans.types.manage',/^\/api\/staff-loans\/types(?:\/\d+)?$/, ['staff_loan_types']],
  ['hr','training.calls.manage',/^\/api\/training\/calls(?:\/\d+)?$/,['training_calls','training_records','training_call_recipients','employees']],
  ['hr','training.records.manage',/^\/api\/training\/records(?:\/\d+)?$/,['training_calls','training_records','training_call_recipients','employees']],
@@ -34,6 +35,7 @@ export function approvalPolicy(method,path){
  const found=rules.find(r=>r[2].test(path));
  if(!found)return null;
  const policy={department:found[0],permission:found[1],tables:found[3],...(found[1]==='vacancies.review'?{recordScope:{table:'vacancy_applications',id:Number(path.split('/').at(-1))}}:{})};
+ if(found[1]==='staff_loans.adjust')policy.loanAdjustment={id:Number(path.split('/').at(-2))};
  if(found[1]==='training.calls.manage'||found[1]==='training.records.manage')policy.trainingOperation={kind:found[1],method,id:method==='POST'?null:Number(path.split('/').at(-1))};
  if(['payroll.prepare','payroll.approve','payroll.pay'].includes(policy.permission))policy.loanPayroll={permission:policy.permission,periodId:Number(path.split('/')[4])||null};
  return policy;

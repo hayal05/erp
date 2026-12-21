@@ -10,7 +10,7 @@ const extra=(entity,permission,domains,fields)=>({entity,fields,allowed:user=>ha
 const appraisalConfigure=user=>hasPermission(user,'appraisals.configure')&&hasPermission(user,'audit.hr')&&permissionScope(user,'appraisals.configure')===null&&permissionScope(user,'audit.hr')===null;
 const letterConfigure=user=>hasPermission(user,'letters.templates.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'letters.templates.manage')===null&&permissionScope(user,'audit.hr')===null;
 const staffLoanConfigure=user=>hasPermission(user,'staff_loans.types.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'staff_loans.types.manage')===null&&permissionScope(user,'audit.hr')===null;
-const staffLoanAuditPairs=[['staff_loans.manage','audit.hr'],['staff_loans.approve','audit.hr'],['staff_loans.disburse','audit.finance'],['payroll.pay','audit.finance']];
+const staffLoanAuditPairs=[['staff_loans.manage','audit.hr'],['staff_loans.approve','audit.hr'],['staff_loans.disburse','audit.finance'],['staff_loans.repay','audit.finance'],['staff_loans.adjust','audit.hr'],['payroll.pay','audit.finance']];
 const staffLoanAuditGrants=user=>staffLoanAuditPairs.filter(([p,a])=>hasPermission(user,p)&&hasPermission(user,a)&&hasPermission(user,'staff_loans.read'));
 const appraisalReview=user=>hasPermission(user,'audit.hr')&&['appraisals.review','appraisals.approve'].some(p=>hasPermission(user,p));
 // Mirror appraisal review/approval read visibility: assignments are private to the
@@ -34,7 +34,7 @@ function appraisalReviewScopeSql(user,args){
 const sources={
  custom_role:record('custom_access_role'),custom_grant:record('custom_access_grant'),retirement:record('retirement_settings'),vacancy:record('vacancy'),application:record('vacancy_application'),
  attachment:record('employee_attachment'),employee:record('employee'),salary:record('salary_profile'),department:record('department'),position:record('position'),
- staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
+ staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','schedulePrincipalMinor','scheduleRepaidMinor','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
  staff_loan_type:{entity:'staff_loan_type',fields:['name','description','active','version'],allowed:staffLoanConfigure},
  letter_document:extra('employee_letter','letters.read',['audit.hr'],['kind','status','reference','version']),
  letter_template:{entity:'letter_template',fields:['name','kind','active','version'],allowed:letterConfigure},
@@ -97,7 +97,7 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  }
  const summaryFilter=query.area==='approvals'?'true':"entity_type<>'change_request' AND action<>'vacancy.apply'";
  const {rows:[metadata]}=await db.query(`${cte}, latest_modified AS (
- SELECT * FROM events WHERE ${summaryFilter} AND action !~ '(^|\\.)(approve|pay)$' AND action NOT IN ('staff_loan.disburse','staff_loan.payroll_repayment') ORDER BY at DESC,id DESC LIMIT 1
+ SELECT * FROM events WHERE ${summaryFilter} AND action !~ '(^|\\.)(approve|pay)$' AND action NOT IN ('staff_loan.disburse','staff_loan.payroll_repayment','staff_loan.direct_repayment') ORDER BY at DESC,id DESC LIMIT 1
  ) SELECT (SELECT count(*)::int FROM events) AS total,
  (SELECT row_to_json(x) FROM (SELECT CASE WHEN was_admin THEN COALESCE(username,actor) ELSE actor END AS actor,at,entity_type AS type,entity_id AS id FROM latest_modified)x) AS modified,
  COALESCE((SELECT row_to_json(x) FROM (SELECT CASE WHEN e.was_admin THEN COALESCE(e.username,e.actor) ELSE e.actor END AS actor,e.at,e.entity_type AS type,e.entity_id AS id FROM events e JOIN latest_modified m

@@ -23,7 +23,7 @@ export async function loadPayrollLoanContext(db) {
 // already due by this payroll month enter the calculation.
 export async function loadPayrollLoanCandidates(db, employeeIds, month) {
   const {rows}=await db.query(`SELECT l.id,l.employee_id,l.loan_type_name,l.currency_code,
-    b.outstanding_minor,b.repaid_minor,COALESCE(r.reserved_minor,0) AS reserved_minor,
+    b.outstanding_minor,(b.repaid_minor-l.schedule_repaid_minor) AS repaid_minor,COALESCE(r.reserved_minor,0) AS reserved_minor,
     COALESCE((SELECT sum(i.amount_minor) FROM staff_loan_installments i
       WHERE i.loan_id=l.id AND i.schedule_version=l.schedule_version AND i.due_month<= $2::date),0) AS scheduled_minor
     FROM staff_loans l JOIN staff_loan_balances b ON b.loan_id=l.id

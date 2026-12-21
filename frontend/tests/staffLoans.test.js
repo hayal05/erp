@@ -52,3 +52,24 @@ test('workflow uses server-provided action capabilities and immutable versioned 
   const finance={role:'employee',permissions:['staff_loans.read','staff_loans.disburse','audit.finance','payroll.approve']};
   assert.deepEqual(auditScope('/finance/staff-loans',finance),{area:'staff_loans',label:'Staff Loans'});
 });
+
+test('servicing actions validate direct receipts and preview only remaining principal',()=>{
+  const loan={version:8,canPause:true,canRepay:true,canReschedule:true,companyToday:'2026-12-21',disbursement:{paidOn:'2026-12-10'},outstandingMinor:450001,reservedMinor:10000};
+  assert.deepEqual(loanActions(loan),['repay','pause','reschedule']);
+  const receipt={amount:'4,400.01',note:'',paidOn:'2026-12-21',paymentMethod:'cash',paymentReference:'Receipt 1'};
+  assert.equal(loanActionPayload(loan,'repay',receipt).body.amountMinor,440001);
+  assert.deepEqual(loanActionPayload(loan,'repay',receipt).fields,{});
+  assert.ok(loanActionPayload(loan,'repay',{...receipt,amount:'4,400.02'}).fields.amountMinor);
+  assert.ok(loanActionPayload(loan,'repay',{...receipt,paidOn:'2026-12-09'}).fields.paidOn);
+  assert.ok(loanActionPayload(loan,'pause',{note:''}).fields.note);
+  const revised=loanActionPayload({...loan,reservedMinor:0},'reschedule',{note:'Agreed revised term',repaymentMonths:'15',startMonth:'2027-01'});
+  assert.deepEqual(revised.fields,{});
+  assert.equal(revised.quote.principalMinor,450001);
+  assert.equal(revised.quote.monthlyMinor*14+revised.quote.finalMinor,450001);
+  assert.equal(revised.body.version,8);assert.equal(revised.body.repaymentStartMonth,'2027-01-01');
+  assert.ok(loanActionPayload(loan,'reschedule',{note:'Change',repaymentMonths:'15',startMonth:'2026-11'}).fields.repaymentStartMonth);
+  const adjuster={role:'employee',permissions:['staff_loans.read','staff_loans.adjust','audit.hr']};
+  const collector={role:'employee',permissions:['staff_loans.read','staff_loans.repay','audit.finance']};
+  assert.deepEqual(auditScope('/hr/staff-loans',adjuster),{area:'staff_loans',label:'Staff Loans'});
+  assert.deepEqual(auditScope('/finance/staff-loans',collector),{area:'staff_loans',label:'Staff Loans'});
+});

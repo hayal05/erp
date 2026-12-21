@@ -45,7 +45,7 @@ before(async()=>{
   await q("UPDATE payroll_periods SET status='paid',paid_on='2026-01-31',paid_by_user_id=$2 WHERE id=$1",[periodId,root]);
   const policies=[approvalPolicy('POST','/api/payroll/periods'),approvalPolicy('POST','/api/payroll/periods/1/pay')];
   const old=await Promise.all(policies.map(p=>fingerprint({query:q},p)));
-  for(const f of ['042_staff_loans.sql','043_staff_loan_workflow.sql','044_staff_loan_payroll.sql'])await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
+  for(const f of ['042_staff_loans.sql','043_staff_loan_workflow.sql','044_staff_loan_payroll.sql','045_staff_loan_servicing.sql'])await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
   assert.deepEqual(await Promise.all(policies.map(p=>fingerprint({query:q},p))),old);
   hr=await signIn(app,{username:hrEmployee.username,password});
   finance=await signIn(app,{username:financeEmployee.username,password});
@@ -104,7 +104,7 @@ test('database safeguards custom terms, immutable repayment history and exact ba
   await assert.rejects(q("INSERT INTO staff_loan_installments(loan_id,schedule_version,installment_no,due_month,amount_minor) VALUES($1,1,1,'2028-01-01',1)",[loanId]));
   const balance=async()=>Number((await q('SELECT outstanding_minor FROM staff_loan_balances WHERE loan_id=$1',[loanId])).rows[0].outstanding_minor);
   const transaction=(kind,amount,key,entry=null)=>q(`INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,request_key,transaction_date,recorded_by_user_id,payroll_entry_id,payment_method,payment_reference)
-    VALUES($1,$2,$3,$4,'2026-12-01',$5,$6,$7,$8) RETURNING id`,[loanId,kind,amount,key,root,entry,kind==='disbursement'?'cash':null,kind==='disbursement'?key:null]);
+    VALUES($1,$2,$3,$4,'2026-12-01',$5,$6,$7,$8) RETURNING id`,[loanId,kind,amount,key,root,entry,kind!=='payroll_repayment'?'cash':null,kind!=='payroll_repayment'?key:null]);
   assert.equal(await balance(),0);
   await assert.rejects(transaction('direct_repayment',1,'unfunded'));
   await assert.rejects(transaction('disbursement',180001,'unapproved'));
@@ -145,7 +145,8 @@ test('deactivating or renaming a loan type does not change existing loan history
   assert.ok((await reply(admin.get(url))).items.some(t=>t.id===type.id&&!t.active));
   assert.deepEqual((await q('SELECT loan_type_name,principal_minor FROM staff_loans WHERE loan_type_id=$1 ORDER BY id',[type.id])).rows,before);
   await assert.rejects(q('DELETE FROM staff_loan_types WHERE id=$1',[type.id]));
-  await reply(admin.post('/api/staff-loans/'+1+'/repay').send({}),404);
+  const closed=(await q("SELECT id,version FROM staff_loans WHERE status='repaid' LIMIT 1")).rows[0];
+  await reply(admin.post('/api/staff-loans/'+closed.id+'/repay').send({version:closed.version,amountMinor:1,paidOn:companyDate(),paymentMethod:'cash',paymentReference:'repaid-loan'}),409);
 });
 
 test('Phase 2: active employee search is scoped, and direct registration saves only a draft',async()=>{
@@ -180,7 +181,7 @@ test('Phase 2: active employee search is scoped, and direct registration saves o
   const filtered=await reply(scopedManager.get(base+'?search=SL-1&status=draft&loanTypeId='+education.id));
   assert.equal(filtered.total,1);
   assert.equal(filtered.items[0].id,loan.id);
-  assert.deepEqual(filtered.summary,{total:1,drafts:1,active:0,outstandingMinor:'0'});
+  assert.deepEqual(filtered.summary,{total:1,drafts:1,active:0,paused:0,overdue:0,reservedMinor:'0',outstandingMinor:'0'});
   assert.equal((await reply(scopedManager.get(base+'?search=Outside'))).total,0);
   const allFinance=await reply(finance.get(base+'?search='+outsideLoan.loanCode));
   assert.equal(allFinance.total,1);assert.equal(allFinance.items[0].id,outsideLoan.id);
@@ -344,7 +345,7 @@ test('Phase 4: draft loan deductions, reservation, stale draft, exact paid ledge
   assert.equal((await history()).reservedMinor,200000);
   assert.equal((await state()).outstandingMinor,300001);
   await assert.rejects(q("UPDATE staff_loans SET status='paused' WHERE id=$1",[id]),/reserved/);
-  await assert.rejects(q("INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,transaction_date,request_key,recorded_by_user_id) VALUES($1,'direct_repayment',100002,$2,'reserved-direct-test',$3)",[id,today,root]),/reserved principal/);
+  await assert.rejects(q("INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,transaction_date,request_key,recorded_by_user_id,payment_method,payment_reference) VALUES($1,'direct_repayment',100002,$2,'reserved-direct-test',$3,'cash','reserved-direct-test')",[id,today,root]),/reserved principal/);
   // A direct SQL payment without its matching ledger transaction must roll back.
   await assert.rejects(q("UPDATE payroll_periods SET status='paid',paid_on=$2,paid_by_user_id=$3 WHERE id=$1",[first.id,today,root]),/must be posted/);
   assert.equal((await reply(admin.get(payroll+'/'+first.id))).status,'approved');
@@ -379,4 +380,143 @@ test('Phase 4: draft loan deductions, reservation, stale draft, exact paid ledge
   assert.deepEqual((await q('SELECT to_jsonb(p) AS record FROM payroll_entries p WHERE id=$1',[payrollEntryId])).rows[0].record,before);
   const audit=await reply(finance.get('/api/audit-history?area=staff_loans'));
   assert.ok(audit.items.some(e=>e.action==='staff_loan.payroll_repayment'&&e.recordId===String(id)&&e.changes.some(c=>c.field==='repaymentMinor')));
+});
+
+test('Phase 5: direct repayment, scoped adjustment review, schedule versions, payroll and monitoring',async()=>{
+  const base='/api/staff-loans',payroll='/api/payroll/periods',today=companyDate(),start=today.slice(0,7)+'-01';
+  const monthAt=n=>{const d=new Date(start+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7);};
+  const borrower=financeEmployee,typeId=(await reply(admin.get(url))).items.find(t=>t.name==='Education').id;
+  const previousPaid=(await q("SELECT to_jsonb(p) AS record FROM payroll_periods p WHERE status='paid' ORDER BY id")).rows;
+  let loan=await reply(admin.post(base).send({employeeId:borrower.id,loanTypeId:typeId,purpose:'Servicing test',principalMinor:600003,repaymentMonths:6,repaymentStartMonth:start}),201);
+  const path=base+'/'+loan.id,id=loan.id;
+  const action=(client,name,extra={},version=loan.version)=>client.post(path+'/'+name).send({version,...extra});
+  const reload=async()=>loan=await reply(admin.get(path));
+  loan=await reply(action(admin,'submit'));
+  loan=await reply(action(hr,'approve'));
+  loan=await reply(action(admin,'disburse',{paidOn:today,paymentMethod:'cash',paymentReference:'SERVICING-DISB'}));
+  assert.equal(loan.dueMinor,100000);
+  assert.equal(loan.overdueMinor,0);assert.equal(loan.canPause,true);
+  // New custom role activities are separately grantable with department scope.
+  const {rows:[dept]}=await q('SELECT department_id FROM employees WHERE id=$1',[borrower.id]);
+  const {rows:[manager]}=await q("SELECT e.id FROM employees e JOIN users u ON u.id=e.user_id WHERE u.username='staffloan5'");
+  const {rows:[reviewer]}=await q("SELECT e.id FROM employees e JOIN users u ON u.id=e.user_id WHERE u.username='staffloan6'");
+  const grant=async(employeeId,name,activities)=>{
+    const role=await reply(admin.post('/api/custom-access/roles').send({name,activities}),201);
+    await reply(admin.post('/api/custom-access/employees/'+employeeId+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[Number(dept.department_id)],employeeIds:[]}),201);
+  };
+  await grant(manager.id,'Scoped loan servicing',['staff_loans.adjust','staff_loans.repay']);
+  await grant(reviewer.id,'Scoped loan adjustment reviewer',['staff_loans.adjust','changes.hr.approve']);
+  const byScoped=await reply(scopedManager.get(path));
+  assert.equal(byScoped.canRepay,true);assert.equal(byScoped.canPause,true);
+  const {rows:[outsideLoan]}=await q('SELECT id FROM staff_loans WHERE employee_id=$1 LIMIT 1',[outside.id]);
+  await reply(scopedManager.get(base+'/'+outsideLoan.id+'/adjustments'),404);
+  await reply(scopedManager.post(base+'/'+outsideLoan.id+'/pause').send({version:1,note:'Not in scope'}),404);
+
+  const pay={paidOn:today,paymentMethod:'cash',paymentReference:'SERVICING-1',amountMinor:100001,note:'Confirmed receipt'};
+  await reply(action(finance,'repay',pay),403); // borrower cannot record own repayment
+  await reply(action(hr,'repay',pay),403); // HR review cannot record receipts
+  await reply(action(admin,'repay',{...pay,paidOn:'2000-01-01'}),400);
+  await reply(action(admin,'repay',{...pay,amountMinor:600004}),400);
+  await reply(action(admin,'repay',{...pay,paymentReference:''}),400);
+  loan=await reply(action(scopedManager,'repay',pay));
+  assert.equal(loan.outstandingMinor,500002);assert.equal(loan.repaidMinor,100001);assert.equal(loan.dueMinor,0);
+  await reply(action(admin,'repay',{...pay,paymentReference:'servicing-1'}),409);
+  const history=()=>reply(admin.get(path+'/repayments'));
+  assert.equal((await history()).items[0].paymentReference,pay.paymentReference);
+  // An unrecorded direct SQL status update cannot bypass the decision history.
+  await assert.rejects(q("UPDATE staff_loans SET status='paused',version=version+1 WHERE id=$1",[id]),/decision history/);
+  await reply(action(finance,'pause',{note:'Not permitted'}),403);
+  const requestedPause=await reply(action(scopedManager,'pause',{note:'Approved temporary hardship'}),202);
+  assert.equal((await reload()).status,'active');
+  await reply(scopedManager.post('/api/change-requests/'+requestedPause.requestId+'/approve').send({}),403);
+  await reply(finance.get('/api/change-requests/'+requestedPause.requestId),404);
+  assert.equal((await reply(scopedReviewer.get('/api/change-requests/'+requestedPause.requestId))).canReview,true);
+  await reply(scopedReviewer.post('/api/change-requests/'+requestedPause.requestId+'/approve').send({}));
+  await reload();assert.equal(loan.status,'paused');assert.equal(loan.canResume,true);assert.equal(loan.dueMinor,0);
+  assert.ok((await reply(admin.get(base+'?status=paused'))).items.some(x=>x.id===id));
+  const draft=(await reply(admin.get(payroll+'?month='+monthAt(3)))).items[0];
+  const regenerate=()=>reply(admin.post(payroll+'/'+draft.id+'/regenerate').send({}));
+  const detail=async()=>{
+    const entry=(await reply(admin.get(payroll+'/'+draft.id+'/entries'))).items.find(e=>e.employeeId===borrower.id);
+    return reply(admin.get(payroll+'/'+draft.id+'/entries/'+entry.id));
+  };
+  const amount=async()=>(await detail()).items.filter(i=>i.kind==='staff_loan_repayment'&&i.sourceId===id).reduce((a,b)=>a+b.amountMinor,0);
+  await regenerate();assert.equal(await amount(),0);
+  // A receipt while paused reduces the amount to be rescheduled.
+  loan=await reply(action(admin,'repay',{...pay,amountMinor:50001,paymentReference:'SERVICING-2'}));
+  assert.equal(loan.status,'paused');assert.equal(loan.outstandingMinor,450001);
+  const terms={note:'Extend repayment of remaining principal',repaymentMonths:15,repaymentStartMonth:monthAt(3)+'-01'};
+  await reply(action(admin,'reschedule',{...terms,repaymentStartMonth:monthAt(-1)+'-01'}),400);
+  const queued=await reply(action(hr,'reschedule',terms),202);
+  // A later repayment invalidates the proposed terms; a stale queue request cannot apply them.
+  loan=await reply(action(admin,'repay',{...pay,amountMinor:10000,paymentReference:'SERVICING-3'}));
+  await reply(admin.post('/api/change-requests/'+queued.requestId+'/approve').send({}),409);
+  const revisedRequest=await reply(action(hr,'reschedule',terms),202);
+  await reply(admin.post('/api/change-requests/'+revisedRequest.requestId+'/approve').send({}));
+  await reload();
+  assert.equal(loan.status,'paused');assert.equal(loan.principalMinor,600003);
+  assert.equal(loan.scheduleVersion,2);assert.equal(loan.scheduleRepaidMinor,160002);
+  assert.equal(loan.schedulePrincipalMinor,440001);assert.equal(loan.outstandingMinor,440001);
+  assert.equal(loan.quote.monthlyMinor,29333);assert.equal(loan.quote.finalMinor,29339);
+  const current=await reply(admin.get(path+'/installments'));
+  assert.equal(current.total,15);assert.equal(current.currentScheduleVersion,2);
+  assert.equal(current.items.reduce((sum,i)=>sum+i.amountMinor,0),440001);
+  const original=await reply(admin.get(path+'/installments?scheduleVersion=1'));
+  assert.equal(original.total,6);assert.equal(original.items.reduce((sum,i)=>sum+i.amountMinor,0),600003);
+  await reply(admin.get(path+'/installments?scheduleVersion=99'),404);
+  await assert.rejects(q('UPDATE staff_loan_installments SET amount_minor=1 WHERE loan_id=$1 AND schedule_version=1',[id]));
+  await assert.rejects(q("UPDATE staff_loans SET repayment_months=1,version=version+1 WHERE id=$1",[id]),/next schedule version/);
+  const changes=await reply(admin.get(path+'/adjustments'));
+  assert.equal(changes.total,2);assert.equal(changes.items[0].newTerms.schedulePrincipalMinor,440001);
+  assert.equal(changes.items[0].previousTerms.scheduleVersion,1);assert.ok(changes.items[0].approvedBy);
+  await assert.rejects(q('DELETE FROM staff_loan_adjustments WHERE loan_id=$1',[id]));
+  loan=await reply(action(admin,'resume',{note:'Resume revised schedule'}));
+  assert.equal(loan.status,'active');
+  await regenerate();assert.equal(await amount(),29333); // previously paid 160002 must not offset the NEW 440001 plan
+  await reply(admin.post(payroll+'/'+draft.id+'/approve').send({}));
+  await reload();assert.equal(loan.reservedMinor,29333);assert.equal(loan.canPause,false);assert.equal(loan.canReschedule,false);
+  assert.ok((await reply(admin.get(base+'?monitor=reserved'))).items.some(x=>x.id===id));
+  await reply(action(admin,'reschedule',terms),409);
+  await reply(action(admin,'pause',{note:'Must settle outstanding payroll'}),409);
+  await reply(action(admin,'repay',{...pay,amountMinor:loan.outstandingMinor,paymentReference:'TOO-LARGE'}),400);
+  // Direct settlement of all unreserved principal leaves the approved installment intact.
+  loan=await reply(action(admin,'repay',{...pay,amountMinor:loan.outstandingMinor-loan.reservedMinor,paymentReference:'SERVICING-FINAL'}));
+  assert.equal(loan.outstandingMinor,29333);assert.equal(loan.status,'active');assert.equal(loan.canRepay,false);
+  await reply(admin.post(payroll+'/'+draft.id+'/pay').send({paidOn:today}));
+  await reload();assert.equal(loan.status,'repaid');assert.equal(loan.outstandingMinor,0);assert.equal(loan.repaidMinor,600003);
+  assert.equal((await history()).total,5);
+  const old=(await q("SELECT to_jsonb(p) AS record FROM payroll_periods p WHERE status='paid' AND id<>$1 ORDER BY id",[draft.id])).rows;
+  assert.deepEqual(old,previousPaid);
+  const audit=await reply(finance.get('/api/audit-history?area=staff_loans'));
+  assert.ok(audit.items.some(e=>e.action==='staff_loan.direct_repayment'&&e.recordId===String(id)));
+  assert.ok(!JSON.stringify(audit).includes('SERVICING-FINAL'));
+  assert.ok((await reply(hr.get('/api/audit-history?area=staff_loans'))).items.some(e=>e.action==='staff_loan.reschedule'&&e.recordId===String(id)));
+});
+
+test('Phase 5 monitoring separates overdue prior months from current installments and paused loans',async()=>{
+  const base='/api/staff-loans',today=companyDate();
+  const earlier=new Date(today.slice(0,7)+'-01T00:00:00Z');earlier.setUTCMonth(earlier.getUTCMonth()-1);
+  const start=earlier.toISOString().slice(0,10);
+  const education=(await reply(admin.get(url))).items.find(t=>t.name==='Education');
+  // Simulate an outstanding loan funded last month. The public registration
+  // workflow correctly rejects submitting a new application for a past month.
+  const {rows:[r]}=await q(`INSERT INTO staff_loans(employee_id,loan_type_id,loan_type_name,purpose,principal_minor,repayment_months,repayment_start_month,created_by_user_id)
+    VALUES($1,$2,$3,'Historical funding fixture',300001,3,$4,$5) RETURNING id`,[employee.id,education.id,education.name,start,root]);
+  for(const i of staffLoanInstallments({principalMinor:300001,repaymentMonths:3,repaymentStartMonth:start}))
+    await q('INSERT INTO staff_loan_installments(loan_id,schedule_version,installment_no,due_month,amount_minor) VALUES($1,1,$2,$3,$4)',[r.id,i.installmentNo,i.dueMonth,i.amountMinor]);
+  await q("UPDATE staff_loans SET status='pending',submitted_by_user_id=$2,submitted_at=$3::date WHERE id=$1",[r.id,root,start]);
+  await q("UPDATE staff_loans SET status='approved',approved_by_user_id=$2,approved_at=$3::date WHERE id=$1",[r.id,hrEmployee.userId,start]);
+  await q("INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,transaction_date,request_key,recorded_by_user_id,payment_method,payment_reference) VALUES($1,'disbursement',300001,$2,'monitoring-fixture',$3,'cash','monitoring-fixture')",[r.id,start,root]);
+  await q("UPDATE staff_loans SET status='active' WHERE id=$1",[r.id]);
+  const path=base+'/'+r.id;
+  let loan=await reply(admin.get(path));
+  assert.equal(loan.overdueMinor,100000);assert.equal(loan.dueMinor,200000);
+  const overdue=()=>reply(admin.get(base+'?monitor=overdue&search='+loan.loanCode));
+  assert.equal((await overdue()).summary.overdue,1);
+  loan=await reply(admin.post(path+'/pause').send({version:loan.version,note:'Temporary pause'}));
+  assert.equal(loan.status,'paused');assert.equal((await overdue()).total,0);
+  loan=await reply(admin.post(path+'/resume').send({version:loan.version,note:'Resume'}));
+  assert.equal(loan.overdueMinor,100000);assert.equal((await overdue()).total,1);
+  loan=await reply(finance.post(path+'/repay').send({version:loan.version,amountMinor:100000,paidOn:today,paymentMethod:'bank_transfer',paymentReference:'OVERDUE-RECEIPT'}));
+  assert.equal(loan.overdueMinor,0);assert.equal(loan.dueMinor,100000);assert.equal((await overdue()).total,0);
 });

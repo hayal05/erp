@@ -23,15 +23,17 @@ const scheduleColumns=[
 function LoanSummary({summary,loading}){
   const s=summary??{};
   return <div className="loan-summary" aria-label="Summary for filtered loans" aria-busy={loading||undefined}>
-    {[['Registered loans',s.total],['Drafts',s.drafts],['Active loans',s.active],['Outstanding (ETB)',s.outstandingMinor==null?null:formatLoanTotal(s.outstandingMinor)]].map(([label,value])=>
-      <div className="card loan-metric" key={label}><small className="muted">{label}</small><strong>{loading?'—':value??'—'}</strong></div>)}
+    {[['Registered loans',s.total,s.drafts==null?null:s.drafts+' drafts'],['Active loans',s.active,s.paused==null?null:s.paused+' paused'],
+      ['Overdue loans',s.overdue,'Unpaid prior-month installments'],['Outstanding (ETB)',s.outstandingMinor==null?null:formatLoanTotal(s.outstandingMinor),
+      s.reservedMinor==null?null:'ETB '+formatLoanTotal(s.reservedMinor)+' reserved']].map(([label,value,detail])=>
+      <div className="card loan-metric" key={label}><small className="muted">{label}</small><strong>{loading?'—':value??'—'}</strong>{!loading&&detail&&<small className="muted">{detail}</small>}</div>)}
   </div>;
 }
 export default function StaffLoans(){
   const manage=usePermission('staff_loans.manage');
-  const [tab,setTab]=useState('loans'),[page,setPage]=useState(1),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[typeId,setTypeId]=useState(''),[dialog,setDialog]=useState(null);
+  const [tab,setTab]=useState('loans'),[page,setPage]=useState(1),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[typeId,setTypeId]=useState(''),[monitor,setMonitor]=useState(''),[dialog,setDialog]=useState(null);
   const types=useResource(PATH+'/types');
-  const list=useResource(tab==='loans'?PATH:null,{page,pageSize:PAGE,search,status,loanTypeId:typeId});
+  const list=useResource(tab==='loans'?PATH:null,{page,pageSize:PAGE,search,status,loanTypeId:typeId,monitor});
   const items=types.data?.items??[];
   const typeOptions=items.map(t=>({value:t.id,label:t.name+(t.active?'':' (inactive)')}));
   // Historical type choices remain available across all pages of scoped loans.
@@ -42,8 +44,8 @@ export default function StaffLoans(){
     {key:'loanTypeName',header:'Loan type'},
     {key:'principalMinor',header:'Principal (ETB)',align:'num',render:r=>r.currencyCode==='ETB'?formatMoney(r.principalMinor):money(r.principalMinor,r.currencyCode)},
     {key:'repaymentMonths',header:'Repayment',render:r=><>{r.repaymentMonths} months<small className="muted block">From {r.repaymentStartMonth.slice(0,7)}</small></>},
-    {key:'outstandingMinor',header:'Outstanding (ETB)',align:'num',render:r=>r.currencyCode==='ETB'?formatMoney(r.outstandingMinor):money(r.outstandingMinor,r.currencyCode)},
-    {key:'status',header:'Status',render:r=><Status value={r.status}/>},
+    {key:'outstandingMinor',header:'Outstanding (ETB)',align:'num',render:r=><>{r.currencyCode==='ETB'?formatMoney(r.outstandingMinor):money(r.outstandingMinor,r.currencyCode)}{r.reservedMinor>0&&<small className="muted block">{money(r.reservedMinor,r.currencyCode)} reserved</small>}</>},
+    {key:'status',header:'Status',render:r=><><Status value={r.status}/>{r.overdueMinor>0&&<small className="muted block">{money(r.overdueMinor,r.currencyCode)} overdue</small>}</>},
     {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canApprove?'Review':r.canDisburse?'View / disburse':r.canEdit?'View / edit':'View'}</Button>}
   ];
   const typeColumns=[
@@ -59,10 +61,11 @@ export default function StaffLoans(){
     </div></div>
     {tab==='loans'?<>
       <LoanSummary summary={list.data?.summary} loading={list.loading}/>
-      <div className={'toolbar '+(manage?'staff-loans-toolbar':'')}>
+      <div className={'toolbar staff-loans-toolbar'+(manage?' has-create':'')}>
         <Field label="Search staff loans" type="search" placeholder="Loan ID, employee ID or name" value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
         <Field as="select" hideLabel label="Loan type" placeholder="All loan types" options={typeOptions} value={typeId} onChange={e=>{setTypeId(e.target.value);setPage(1);}}/>
         <Field as="select" hideLabel label="Loan status" placeholder="All statuses" options={loanStatusOptions} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>
+        <Field as="select" hideLabel label="Repayment monitoring" placeholder="All repayment states" options={[{value:'overdue',label:'Overdue installments'},{value:'reserved',label:'Approved unpaid payroll'}]} value={monitor} onChange={e=>{setMonitor(e.target.value);setPage(1);}}/>
         {manage&&<Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16}/> New loan</Button>}
       </div>
       <Table caption="Staff loans" columns={columns} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No staff loans found."/>
@@ -95,19 +98,19 @@ function EmployeePicker({employee,onChoose,disabled,error}){
     </>}
   </div>;
 }
-function QuotePreview({quote}){
+function QuotePreview({quote,currency="ETB",description="Principal-only schedule. Saving a draft does not disburse funds or deduct payroll."}){
   if(!quote)return null;
   const rows=previewRows(quote);
   return <div className="stack">
     <h3>Repayment preview</h3>
     <div className="loan-summary loan-preview-metrics">
-      <div className="card loan-metric"><small className="muted">Regular installment</small><strong>{money(quote.monthlyMinor)}</strong></div>
-      <div className="card loan-metric"><small className="muted">Final installment</small><strong>{money(quote.finalMinor)}</strong></div>
+      <div className="card loan-metric"><small className="muted">Regular installment</small><strong>{money(quote.monthlyMinor,currency)}</strong></div>
+      <div className="card loan-metric"><small className="muted">Final installment</small><strong>{money(quote.finalMinor,currency)}</strong></div>
       <div className="card loan-metric"><small className="muted">Final repayment month</small><strong>{quote.repaymentEndMonth.slice(0,7)}</strong></div>
     </div>
-    <Table caption="Proposed repayment schedule" columns={scheduleColumns} rows={rows} rowKey="installmentNo"/>
+    <Table caption="Proposed repayment schedule" columns={scheduleColumns.map(c=>c.key==='amountMinor'?{...c,header:'Scheduled amount ('+currency+')'}:c)} rows={rows} rowKey="installmentNo"/>
     {quote.repaymentMonths>7&&<small className="muted">First six and final installments shown. The full schedule will be available after saving.</small>}
-    <small className="muted">Principal-only schedule. Saving a draft does not disburse funds or deduct payroll.</small>
+    <small className="muted">{description}</small>
   </div>;
 }
 function LoanEditor({loan,types,onClose,onSaved}){
@@ -148,14 +151,17 @@ function LoanEditor({loan,types,onClose,onSaved}){
 }
 function LoanDetail({id,onClose,onEdit,onChanged}){
   const loan=useResource(PATH+'/'+id),[page,setPage]=useState(1);
-  const schedule=useResource(PATH+'/'+id+'/installments',{page,pageSize:PAGE});
+  const [version,setVersion]=useState('');
+  const schedule=useResource(PATH+'/'+id+'/installments',{page,pageSize:PAGE,scheduleVersion:version});
   const [repaymentPage,setRepaymentPage]=useState(1);
   const repayments=useResource(PATH+'/'+id+'/repayments',{page:repaymentPage,pageSize:PAGE});
+  const [adjustPage,setAdjustPage]=useState(1);
+  const adjustments=useResource(PATH+'/'+id+'/adjustments',{page:adjustPage,pageSize:PAGE});
   const [action,setAction]=useState(null);
   const r=loan.data;
   const available=!loan.loading&&!loan.error?loanActions(r):[];
   if(action)return <LoanActionDialog key={action.kind} loan={action.loan} action={action.kind} onClose={()=>setAction(null)}
-    onSaved={()=>{setAction(null);loan.reload();schedule.reload();repayments.reload();onChanged();}} onReload={()=>{setAction(null);loan.reload();schedule.reload();repayments.reload();onChanged();}}/>;
+    onSaved={()=>{setAction(null);loan.reload();setVersion('');setPage(1);schedule.reload();repayments.reload();adjustments.reload();onChanged();}} onReload={()=>{setAction(null);loan.reload();setVersion('');setPage(1);schedule.reload();repayments.reload();adjustments.reload();onChanged();}}/>;
   return <Modal wide open title={r?.loanCode??'Staff loan details'} onClose={onClose} footer={<>
     <Button onClick={onClose}>Close</Button>
     {r?.canEdit&&!loan.loading&&!loan.error&&<Button onClick={()=>onEdit(r)}>Edit draft</Button>}
@@ -169,8 +175,10 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
           {[['Principal',r.principalMinor],['Disbursed',r.disbursedMinor],['Repaid',r.repaidMinor],['Outstanding',r.outstandingMinor]].map(([label,n])=><div className="card loan-metric" key={label}><small className="muted">{label}</small><strong>{money(n,r.currencyCode)}</strong></div>)}
         </div>
         <dl className="loan-detail-grid">
-          <div><dt>Loan type</dt><dd>{r.loanTypeName}</dd></div><div><dt>Repayment period</dt><dd>{r.repaymentMonths} months</dd></div>
-          <div><dt>First repayment month</dt><dd>{r.repaymentStartMonth.slice(0,7)}</dd></div><div><dt>Regular installment</dt><dd>{money(r.quote.monthlyMinor,r.currencyCode)}</dd></div>
+          <div><dt>Loan type</dt><dd>{r.loanTypeName}</dd></div><div><dt>Current repayment period</dt><dd>{r.repaymentMonths} months</dd></div>
+          <div><dt>Current schedule start</dt><dd>{r.repaymentStartMonth.slice(0,7)}</dd></div><div><dt>Regular installment</dt><dd>{money(r.quote.monthlyMinor,r.currencyCode)}</dd></div>
+          {r.status==='active'&&<><div><dt>Overdue through prior month</dt><dd>{money(r.overdueMinor,r.currencyCode)}</dd></div><div><dt>Unreserved installments due</dt><dd>{money(r.dueMinor,r.currencyCode)}</dd></div></>}
+          {r.scheduleRepaidMinor>0&&<div><dt>Current schedule principal</dt><dd>{money(r.schedulePrincipalMinor,r.currencyCode)}</dd></div>}
           <div className="full"><dt>Purpose</dt><dd>{r.purpose}</dd></div>{r.remarks&&<div className="full"><dt>Remarks</dt><dd>{r.remarks}</dd></div>}
         </dl>
         {r.disbursement&&<><h3>Disbursement</h3><dl className="loan-detail-grid">
@@ -182,17 +190,31 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
         {!!r.history?.length&&<><h3>Loan workflow history</h3><Table caption="Loan workflow history" rows={r.history}
           columns={[{key:'action',header:'Action',render:e=>loanWorkflowLabels[e.action]??e.action},{key:'actorName',header:'By'},
             {key:'occurredAt',header:'Recorded at',render:e=>new Date(e.occurredAt).toLocaleString()},{key:'note',header:'Note / reason',render:e=>e.note||'—'}]}/></>}
+        {r.reservedMinor>0&&<p className="muted">Loan adjustments are unavailable while approved unpaid payroll reserves {money(r.reservedMinor,r.currencyCode)}.</p>}
         <h3>Repayment history</h3>
         {!repayments.loading&&!repayments.error&&repayments.data&&<p className="muted">Approved unpaid payroll: <strong>{money(repayments.data.reservedMinor,r.currencyCode)}</strong> reserved, not yet repaid.</p>}
         <Table caption="Actual repayments" rows={repayments.data?.items??[]} loading={repayments.loading} error={repayments.error} onRetry={repayments.reload} empty="No repayments recorded." columns={[
           {key:'paidOn',header:'Payment date'},{key:'payrollMonth',header:'Payroll month',render:e=>e.payrollMonth??'—'},
-          {key:'kind',header:'Method',render:e=>e.kind==='payroll_repayment'?'Payroll':'Direct'},
+          {key:'kind',header:'Method / reference',render:e=>e.kind==='payroll_repayment'?'Payroll':<>{loanPaymentMethods.find(m=>m.value===e.paymentMethod)?.label??'Direct'}{e.paymentReference&&<small className="muted block">{e.paymentReference}</small>}</>},
           {key:'amountMinor',header:'Amount ('+r.currencyCode+')',align:'num',render:e=>formatMoney(e.amountMinor)},{key:'recordedBy',header:'Recorded by'}
         ]}/>
         <Pager page={repaymentPage} pageSize={PAGE} total={repayments.data?.total??0} onPage={setRepaymentPage} disabled={repayments.loading}/>
-        <h3>Repayment schedule</h3>
-        {!schedule.loading&&schedule.data&&schedule.data.scheduleVersion!==r.scheduleVersion?
-          <div className="row wrap" role="alert">This schedule has changed. <Button size="sm" onClick={()=>{loan.reload();schedule.reload();setPage(1);}}>Reload loan</Button></div>:<>
+        {(adjustments.loading||adjustments.error||adjustments.data?.total>0)&&<>
+          <h3>Repayment adjustments</h3>
+          <Table caption="Repayment adjustments" rows={adjustments.data?.items??[]} loading={adjustments.loading} error={adjustments.error} onRetry={adjustments.reload} columns={[
+            {key:'kind',header:'Adjustment',render:e=>loanWorkflowLabels[e.kind]??e.kind},
+            {key:'terms',header:'Change',render:e=>e.kind==='reschedule'?e.previousTerms.repaymentMonths+' → '+e.newTerms.repaymentMonths+' months · '+e.newTerms.repaymentStartMonth.slice(0,7)+' · '+money(e.newTerms.schedulePrincipalMinor,r.currencyCode):loanStatusLabel(e.previousTerms.status)+' → '+loanStatusLabel(e.newTerms.status)},
+            {key:'reason',header:'Reason'},{key:'recordedBy',header:'Recorded by',render:e=><>{e.recordedBy}{e.approvedBy&&<small className="muted block">Approved by {e.approvedBy}</small>}</>},
+            {key:'recordedAt',header:'Date',render:e=>new Date(e.recordedAt).toLocaleDateString()}
+          ]}/>
+          <Pager page={adjustPage} pageSize={PAGE} total={adjustments.data?.total??0} onPage={setAdjustPage} disabled={adjustments.loading}/>
+        </>}
+        <div className="row between wrap"><h3>Repayment schedule</h3>
+          {schedule.data?.versions?.length>1&&<Field as="select" hideLabel label="Schedule version" value={version||String(r.scheduleVersion)} options={schedule.data.versions.map(v=>({value:v.version,label:'Version '+v.version+(v.version===r.scheduleVersion?' (current)':' (historical)')}))} onChange={e=>{setVersion(e.target.value);setPage(1);}}/>}
+        </div>
+        {schedule.data?.scheduleVersion!==schedule.data?.currentScheduleVersion&&!schedule.loading&&<small className="muted">Historical schedule preserved for reference. Payroll uses only the current version.</small>}
+        {!schedule.loading&&schedule.data&&schedule.data.currentScheduleVersion!==r.scheduleVersion?
+          <div className="row wrap" role="alert">This schedule has changed. <Button size="sm" onClick={()=>{loan.reload();schedule.reload();setVersion('');setPage(1);}}>Reload loan</Button></div>:<>
           <Table caption="Repayment schedule" columns={scheduleColumns.map(c=>c.key==='amountMinor'?{...c,header:'Scheduled amount ('+r.currencyCode+')'}:c)} rows={schedule.data?.items??[]} rowKey="installmentNo" loading={schedule.loading} error={schedule.error} onRetry={schedule.reload} empty="No installments recorded."/>
           <Pager page={page} pageSize={PAGE} total={schedule.data?.total??0} onPage={setPage} disabled={schedule.loading}/>
         </>}
@@ -202,26 +224,31 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
 }
 function LoanActionDialog({loan,action,onClose,onSaved,onReload}){
   const toast=useToast();
-  const [form,setForm]=useState({note:'',paidOn:loan.companyToday??'',paymentMethod:'',paymentReference:''});
+  const [form,setForm]=useState({note:'',paidOn:loan.companyToday??'',paymentMethod:'',paymentReference:'',amount:'',repaymentMonths:String(loan.repaymentMonths),startMonth:loan.companyToday.slice(0,7)});
   const [fields,setFields]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[stale,setStale]=useState(false);
   const set=(key,value)=>{setForm(f=>({...f,[key]:value}));setFields(f=>({...f,[key]:undefined}));};
-  const isPayment=action==='disburse',requiresReason=action==='reject'||action==='cancel';
+  const isPayment=action==='disburse'||action==='repay',isReschedule=action==='reschedule',requiresReason=['reject','cancel','pause','resume','reschedule'].includes(action);
+  const parsed=loanActionPayload(loan,action,form);
   const messages={
     submit:'Submit these terms for independent review. The loan will remain unfunded.',
     approve:'Approve these terms for a separate authorized disbursement recorder. Approval does not release funds.',
     reject:'Reject this application. The draft and decision history will be preserved.',
     cancel:'Cancel this undisbursed loan. Its history will be retained.',
-    disburse:'Record a payment that has already been made to the employee. This does not initiate a bank transfer or payroll deduction.'
+    disburse:'Record a payment that has already been made to the employee. This does not initiate a bank transfer or payroll deduction.',
+    repay:'Record money already received outside payroll. The outstanding balance will decrease immediately; approved unpaid payroll deductions remain reserved.',
+    pause:'Stop new automatic payroll deductions. The existing schedule and outstanding principal will remain unchanged. HR adjustments may require independent review.',
+    resume:'Resume the existing schedule, including any unpaid installments accrued during the pause. Reschedule first if a new installment plan is needed.',
+    reschedule:'Create a new principal-only schedule for the remaining balance. Previously approved terms and repayments remain in history. The loan keeps its current active or paused status.'
   };
   async function submit(e){
     e.preventDefault();if(busy||stale)return;
-    const parsed=loanActionPayload(loan,action,form);setFields(parsed.fields);setError('');
+    setFields(parsed.fields);setError('');
     if(Object.keys(parsed.fields).length)return;
     setBusy(true);
     try{await post(PATH+'/'+loan.id+'/'+action,parsed.body);toast.success(loanWorkflowLabels[action]+' successfully');onSaved();}
-    catch(e){setError(errorText(e));setFields(e.fields??{});setStale(e.status===409);setBusy(false);}
+    catch(e){if(e.code==='approval_pending'){toast.success(e.message);onSaved();return;}setError(errorText(e));setFields(e.fields??{});setStale(e.status===409);setBusy(false);}
   }
-  return <Modal open title={loanActionLabels[action]} onClose={onClose} dismissible={!busy} footer={<>
+  return <Modal wide={isReschedule} open title={loanActionLabels[action]} onClose={onClose} dismissible={!busy} footer={<>
     <Button disabled={busy} onClick={onClose}>Back</Button>
     {stale?<Button variant="primary" onClick={onReload}>Reload loan</Button>:
       <Button variant="primary" type="submit" form="staff-loan-action" busy={busy}>{loanActionLabels[action]}</Button>}
@@ -229,14 +256,19 @@ function LoanActionDialog({loan,action,onClose,onSaved,onReload}){
     <form id="staff-loan-action" className="stack" noValidate onSubmit={submit}>
       <div className="card stack"><strong>{loan.loanCode} · {loan.employeeName}</strong>
         <div className="row between wrap"><span>Loan principal</span><strong>{money(loan.principalMinor,loan.currencyCode)}</strong></div>
-        <small className="muted">{loan.repaymentMonths} months · From {loan.repaymentStartMonth.slice(0,7)}</small></div>
+        <small className="muted">{loan.repaymentMonths} months · From {loan.repaymentStartMonth.slice(0,7)}</small>{['repay','reschedule'].includes(action)&&<div className="row between wrap"><span>Available unpaid balance</span><strong>{money(loan.outstandingMinor-loan.reservedMinor,loan.currencyCode)}</strong></div>}</div>
       <p>{messages[action]}</p>
       {error&&<p className="form-error" role="alert">{error}</p>}
       {isPayment&&<div className="form-grid">
-        <Field label="Payment date" type="date" min={loan.approvalDate??undefined} max={loan.companyToday} value={form.paidOn} required disabled={busy} error={fields.paidOn} onChange={e=>set('paidOn',e.target.value)}/>
+        {action==='repay'&&<Field label={'Repayment amount ('+loan.currencyCode+')'} inputMode="decimal" className="full" required value={form.amount} disabled={busy} error={fields.amountMinor} onChange={e=>set('amount',e.target.value)}/>}
+        <Field label="Payment date" type="date" min={(action==='repay'?loan.disbursement?.paidOn:loan.approvalDate)??undefined} max={loan.companyToday} value={form.paidOn} required disabled={busy} error={fields.paidOn} onChange={e=>set('paidOn',e.target.value)}/>
         <Field as="select" label="Payment method" options={loanPaymentMethods} placeholder="Choose method" value={form.paymentMethod} required disabled={busy} error={fields.paymentMethod} onChange={e=>set('paymentMethod',e.target.value)}/>
         <Field label="Payment / voucher reference" className="full" required maxLength={200} value={form.paymentReference} disabled={busy} error={fields.paymentReference} onChange={e=>set('paymentReference',e.target.value)}/>
       </div>}
+      {isReschedule&&<><div className="form-grid">
+        <Field type="number" min={1} step={1} label="New repayment period (months)" required value={form.repaymentMonths} error={fields.repaymentMonths} disabled={busy} onChange={e=>set('repaymentMonths',e.target.value)}/>
+        <Field type="month" min={loan.companyToday.slice(0,7)} label="New first repayment month" required value={form.startMonth} error={fields.repaymentStartMonth} disabled={busy} onChange={e=>set('startMonth',e.target.value)}/>
+      </div><QuotePreview quote={parsed.quote} currency={loan.currencyCode} description="Revised installments cover only the unpaid balance. The original loan principal will not change."/></>}
       <Field label={requiresReason?'Reason':'Note (optional)'} as="textarea" rows={3} required={requiresReason} maxLength={1000} value={form.note} disabled={busy} error={fields.note} onChange={e=>set('note',e.target.value)}/>
     </form>
   </Modal>;

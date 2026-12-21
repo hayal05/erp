@@ -4,8 +4,9 @@ import { requirePermission } from '../middleware/auth.js';
 import { noStore } from '../middleware/noStore.js';
 import { validate } from '../middleware/validate.js';
 import { wrap as handle,HttpError } from '../middleware/error.js';
+import { v } from '../middleware/validate.js';
 import { pageSchema } from '../services/sql.js';
-import { loanCreate,loanUpdate,loanTransition,loanReason,loanDisbursement,transitionStaffLoan,loanListQuery,loanEmployeeQuery,listStaffLoans,listStaffLoanEmployees,readStaffLoan,listStaffLoanInstallments,listStaffLoanRepayments,createStaffLoan,updateStaffLoan } from '../services/staffLoans.js';
+import { loanCreate,loanUpdate,loanTransition,loanReason,loanDisbursement,transitionStaffLoan,loanListQuery,loanEmployeeQuery,listStaffLoans,listStaffLoanEmployees,readStaffLoan,listStaffLoanInstallments,listStaffLoanRepayments,createStaffLoan,updateStaffLoan,loanRepayment,loanReschedule,repayStaffLoan,prepareLoanAdjustment,adjustStaffLoan,listStaffLoanAdjustments } from '../services/staffLoans.js';
 import { approvalWrap as wrap } from '../middleware/approval.js';
 import { idParams } from '../services/hrSchemas.js';
 import {
@@ -31,7 +32,14 @@ router.patch('/types/:id',configure,validate(idParams,'params'),validate(staffLo
 const manage=requirePermission('staff_loans.manage');
 router.get('/employees',manage,requirePermission('employees.read'),validate(loanEmployeeQuery,'query'),handle(async(req,res)=>res.json(await listStaffLoanEmployees({query},req.user,req.query))));
 router.get('/',validate(loanListQuery,'query'),handle(async(req,res)=>res.json(await listStaffLoans({query},req.user,req.query))));
-router.get('/:id/installments',validate(idParams,'params'),validate(pageSchema,'query'),handle(async(req,res)=>res.json(await withTransaction(db=>listStaffLoanInstallments(db,req.user,req.params.id,req.query)))));
+router.get('/:id/installments',validate(idParams,'params'),validate({...pageSchema,scheduleVersion:v.int({min:1,max:2147483647})},'query'),handle(async(req,res)=>res.json(await withTransaction(async db=>{
+  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return listStaffLoanInstallments(db,req.user,req.params.id,req.query);
+}))));
+router.get('/:id/adjustments',validate(idParams,'params'),validate(pageSchema,'query'),handle(async(req,res)=>res.json(await withTransaction(async db=>{
+  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return listStaffLoanAdjustments(db,req.user,req.params.id,req.query);
+}))));
 router.get('/:id/repayments',validate(idParams,'params'),validate(pageSchema,'query'),handle(async(req,res)=>res.json(await withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   return listStaffLoanRepayments(db,req.user,req.params.id,req.query);
@@ -44,6 +52,27 @@ for(const [action,schema] of [['submit',loanTransition],['approve',loanTransitio
     try{res.json(await withTransaction(db=>transitionStaffLoan(db,req.user,req.params.id,action,req.body)));}
     catch(err){
       if(['23514','23505','40001','40P01'].includes(err.code))throw new HttpError(409,'Loan conditions changed or no longer permit this action. Reload and review the loan.','conflict');
+      throw err;
+    }
+  }));
+}
+// Confirmed receipts follow the independent recorder rule, like disbursement.
+router.post('/:id/repay',requirePermission('staff_loans.repay'),validate(idParams,'params'),validate(loanRepayment),handle(async(req,res)=>{
+  try{res.json(await withTransaction(db=>repayStaffLoan(db,req.user,req.params.id,req.body)));}
+  catch(err){
+    if(['23514','23505','40001','40P01'].includes(err.code))throw new HttpError(409,'Repayment conflicts with the loan balance, reserved payroll or an existing receipt. Reload and review.','conflict');
+    throw err;
+  }
+}));
+// Non-admin changes to repayment terms use the established independent HR
+// approval queue. Validate before nomination and again in the application transaction.
+for(const [action,schema] of [['pause',loanReason],['resume',loanReason],['reschedule',loanReschedule]]){
+  router.post('/:id/'+action,requirePermission('staff_loans.adjust'),validate(idParams,'params'),validate(schema),async(req,res,next)=>{
+    try{await prepareLoanAdjustment({query},req.user,req.params.id,action,req.body);next();}catch(err){next(err);}
+  },wrap(async(req,res)=>{
+    try{res.json(await withTransaction(db=>adjustStaffLoan(db,req.user,req.params.id,action,req.body)));}
+    catch(err){
+      if(['23514','23505','40001','40P01'].includes(err.code))throw new HttpError(409,'Loan adjustment conditions changed. Reload and review the loan.','conflict');
       throw err;
     }
   }));

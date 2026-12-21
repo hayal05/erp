@@ -49,21 +49,39 @@ export function previewRows(quote,limit=6){
 }
 
 export const loanPaymentMethods=[{value:'bank_transfer',label:'Bank transfer'},{value:'cash',label:'Cash'},{value:'other',label:'Other'}];
-export const loanActionLabels={submit:'Submit for approval',approve:'Approve loan',reject:'Reject loan',cancel:'Cancel loan',disburse:'Record disbursement'};
-export const loanWorkflowLabels={submit:'Submitted',approve:'Approved',reject:'Rejected',cancel:'Cancelled',disburse:'Disbursed'};
+export const loanActionLabels={submit:'Submit for approval',approve:'Approve loan',reject:'Reject loan',cancel:'Cancel loan',disburse:'Record disbursement',repay:'Record repayment',pause:'Pause repayment',resume:'Resume repayment',reschedule:'Reschedule loan'};
+export const loanWorkflowLabels={submit:'Submitted',approve:'Approved',reject:'Rejected',cancel:'Cancelled',disburse:'Disbursed',repay:'Repayment recorded',pause:'Paused',resume:'Resumed',reschedule:'Rescheduled'};
 export function loanActions(loan){
-  return ['submit','approve','reject','cancel','disburse'].filter(action=>loan?.['can'+action[0].toUpperCase()+action.slice(1)]);
+  return ['submit','approve','reject','cancel','disburse','repay','pause','resume','reschedule'].filter(action=>loan?.['can'+action[0].toUpperCase()+action.slice(1)]);
 }
 export function loanActionPayload(loan,action,form){
-  const fields={},body={version:loan.version,note:form.note.trim()};
-  if((action==='reject'||action==='cancel')&&!body.note)fields.note='Enter a reason';
+  const fields={},body={version:loan.version,note:form.note.trim()};let quote=null;
+  if(['reject','cancel','pause','resume','reschedule'].includes(action)&&!body.note)fields.note='Enter a reason';
   if(body.note.length>1000)fields.note='Must be at most 1000 characters';
-  if(action==='disburse'){
+  if(action==='disburse'||action==='repay'){
     Object.assign(body,{paidOn:form.paidOn,paymentMethod:form.paymentMethod,paymentReference:form.paymentReference.trim()});
-    if(!body.paidOn||body.paidOn<loan.approvalDate||body.paidOn>loan.companyToday)fields.paidOn='Choose a payment date from approval through today';
-    else if(body.paidOn.slice(0,7)+'-01'>loan.repaymentStartMonth)fields.paidOn='Payment is after the approved first repayment month';
+    const earliest=action==='repay'?loan.disbursement?.paidOn:loan.approvalDate;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(body.paidOn)||body.paidOn<earliest||body.paidOn>loan.companyToday)fields.paidOn=action==='repay'?'Choose a payment date from disbursement through today':'Choose a payment date from approval through today';
+    else if(action==='disburse'&&body.paidOn.slice(0,7)+'-01'>loan.repaymentStartMonth)fields.paidOn='Payment is after the approved first repayment month';
     if(!loanPaymentMethods.some(m=>m.value===body.paymentMethod))fields.paymentMethod='Select payment method';
     if(!body.paymentReference||body.paymentReference.length>200)fields.paymentReference='Enter the payment reference (up to 200 characters)';
+    if(action==='repay'){
+      try{
+        body.amountMinor=parseMoney(form.amount);
+        if(body.amountMinor<=0)throw new Error('Enter a positive repayment amount');
+        if(body.amountMinor>loan.outstandingMinor-loan.reservedMinor)throw new Error('Amount exceeds the unreserved outstanding balance');
+      }catch(e){fields.amountMinor=e.message;}
+    }
   }
-  return {fields,body};
+  if(action==='reschedule'){
+    body.repaymentMonths=Number(form.repaymentMonths);
+    body.repaymentStartMonth=form.startMonth+'-01';
+    if(!/^\d+$/.test(form.repaymentMonths)||!Number.isSafeInteger(body.repaymentMonths)||body.repaymentMonths<1)fields.repaymentMonths='Enter a positive whole number of months';
+    if(!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(form.startMonth)||form.startMonth<loan.companyToday.slice(0,7))fields.repaymentStartMonth='Choose the current or a future month';
+    if(!fields.repaymentMonths&&!fields.repaymentStartMonth){
+      try{quote=staffLoanQuote({...body,principalMinor:loan.outstandingMinor});}
+      catch(e){fields.repaymentMonths=e.message;}
+    }
+  }
+  return {fields,body,quote};
 }

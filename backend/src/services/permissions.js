@@ -6,7 +6,7 @@ export const PERMISSIONS = Object.freeze([
   'vacancies.read','vacancies.admin_read','vacancies.manage','vacancies.review',
   'training.admin_read','training.calls.manage','training.records.manage',
   'letters.read','letters.manage','letters.approve','letters.templates.manage',
-  'staff_loans.read','staff_loans.manage','staff_loans.approve','staff_loans.disburse','staff_loans.types.manage',
+  'staff_loans.read','staff_loans.manage','staff_loans.approve','staff_loans.disburse','staff_loans.repay','staff_loans.adjust','staff_loans.types.manage',
   'dashboard.read','organization.read','attendance.qr.read','announcements.admin_read','settlements.read','access.read',
   'self.profile', 'self.attendance', 'self.leave', 'self.payslips',
   'employees.read', 'employees.manage', 'employees.status.manage', 'employees.progress.read', 'employees.progress.manage', 'organization.manage', 'salary_profiles.manage',
@@ -22,7 +22,7 @@ const sharedManagementReads=['vacancies.read','vacancies.admin_read','dashboard.
 const hrPermissions = Object.freeze([
   'attendance.qr.lock','changes.hr.approve',...sharedManagementReads, 'vacancies.manage', 'vacancies.review', 'training.admin_read','training.calls.manage','training.records.manage',
   'letters.read','letters.manage','letters.approve','letters.templates.manage',
-  'staff_loans.read','staff_loans.manage','staff_loans.approve','staff_loans.types.manage',
+  'staff_loans.read','staff_loans.manage','staff_loans.approve','staff_loans.adjust','staff_loans.types.manage',
   'employees.read', 'employees.manage', 'employees.status.manage', 'employees.progress.read', 'employees.progress.manage', 'organization.manage', 'salary_profiles.manage',
   'attendance.read', 'attendance.manage', 'attendance.qr', 'leave.read', 'leave.manage', 'leave.types.manage',
   'announcements.read', 'announcements.manage', 'payroll.read', 'payroll.prepare',
@@ -30,7 +30,7 @@ const hrPermissions = Object.freeze([
   'appraisals.configure', 'appraisals.review', 'appraisals.approve',
 ]);
 const financePermissions = Object.freeze([
-  'changes.finance.approve',...sharedManagementReads,'staff_loans.read','staff_loans.disburse',
+  'changes.finance.approve',...sharedManagementReads,'staff_loans.read','staff_loans.disburse','staff_loans.repay',
   'employees.read', 'attendance.read', 'leave.read', 'announcements.read', 'payroll.read',
   'payroll.approve', 'payroll.pay', 'payroll_settings.read', 'payroll_settings.manage',
   'deductions.read', 'deductions.manage', 'company_costs.read', 'settlements.manage', 'audit.finance', 'approvals.read',
