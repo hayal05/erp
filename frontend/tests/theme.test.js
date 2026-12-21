@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss'; // Included by Vite; parse the actual screen-only stylesheet.
 import { normalizeTheme, otherTheme, readTheme, saveTheme, applyTheme } from '../src/components/theme.js';
-import { pageInfo } from '../src/components/pagination.js';
+import { pageInfo, pageNumbers } from '../src/components/pagination.js';
 import { toastsReducer, MAX_TOASTS } from '../src/components/toasts.js';
 
 test('theme: dark is the default; only "light" selects light; toggle flips', () => {
@@ -127,4 +127,18 @@ test('day mode: every rule is scoped to screen and explicit light mode; loaded a
   assert.match(main, /import '\.\/styles\.css';\s*import '\.\/day-theme\.css';/);
   assert.match(dayCss, /@media screen and \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)/);
   assert.match(dayCss, /@media screen and \(max-width: 480px\)\s*\{\s*:root\[data-theme="light"\] \.dashboard-mini \.day-metric-icon \{ display: none; \}/);
+});
+
+test('numbered directory pagination keeps page windows bounded and includes the current page',()=>{
+  assert.deepEqual(pageNumbers(pageInfo({page:1,total:1000,pageSize:20})),[1,2,3,null,50]);
+  assert.deepEqual(pageNumbers(pageInfo({page:25,total:1000,pageSize:20})),[1,null,24,25,26,null,50]);
+  assert.deepEqual(pageNumbers(pageInfo({page:50,total:1000,pageSize:20})),[1,null,48,49,50]);
+  assert.deepEqual(pageNumbers(pageInfo({page:2,total:80,pageSize:20})),[1,2,3,4]);
+  assert.deepEqual(pageNumbers(pageInfo({page:4,total:1000,pageSize:20})),[1,2,3,4,5,null,50]);
+  for(let page=1;page<=50;page++){
+    const nums=pageNumbers(pageInfo({page,total:1000,pageSize:20})).filter(n=>n!==null);
+    assert.ok(nums.includes(page)&&nums[0]===1&&nums.at(-1)===50);
+    assert.deepEqual(nums,[...new Set(nums)].sort((a,b)=>a-b));
+    assert.ok(nums.length<=7);
+  }
 });

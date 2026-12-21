@@ -1,5 +1,5 @@
 import { SkeletonRows } from './Skeleton.jsx';
-import { pageInfo } from './pagination.js';
+import { pageInfo, pageNumbers } from './pagination.js';
 import Button from './Button.jsx';
 
 // Compact data table with loading / error / empty states.
@@ -39,13 +39,17 @@ export default function Table({ columns, rows = [], rowKey = 'id', caption, load
 export const Badge = ({ tone = 'neutral', children }) => <span className={`badge ${tone}`}>{children}</span>;
 
 // "21-40 of 45" with Previous / Next. `onPage(n)` receives the new page number.
-export function Pager({ page, pageSize, total, onPage, disabled = false }) {
+export function Pager({ page, pageSize, total, onPage, disabled = false, numbered = false, itemLabel = '' }) {
   const p = pageInfo({ page, pageSize, total });
   return (
     <nav className="pager" aria-label="Pagination">
-      <span aria-live="polite">{p.total === 0 ? 'No results' : `${p.from}–${p.to} of ${p.total}`}</span>
+      <span aria-live="polite">{p.total === 0 ? 'No results' : itemLabel ? `Showing ${p.from}–${p.to} of ${p.total.toLocaleString()} ${itemLabel}` : `${p.from}–${p.to} of ${p.total}`}</span>
       <span className="row">
         <Button size="sm" disabled={disabled || !p.hasPrev} onClick={() => onPage(p.page - 1)}>Previous</Button>
+        {numbered&&p.total>0&&pageNumbers(p).map((n,i)=>n===null
+          ?<span key={`gap-${i}`} className="pager-gap" aria-hidden="true">…</span>
+          :<Button key={n} size="sm" className="pager-page" variant={n===p.page?'primary':'default'} disabled={disabled}
+            aria-label={`Page ${n}`} aria-current={n===p.page?'page':undefined} onClick={()=>{if(n!==p.page)onPage(n);}}>{n}</Button>)}
         <Button size="sm" disabled={disabled || !p.hasNext} onClick={() => onPage(p.page + 1)}>Next</Button>
       </span>
     </nav>

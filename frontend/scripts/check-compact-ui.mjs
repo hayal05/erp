@@ -293,13 +293,44 @@ try{
  const rangePreview=await render('pages/Reports.jsx','Preview',{report:rangedReport,today:fixtures['/reports'].today});
  for(const label of ['Weekly','Monthly','Custom range','From date','To date']) assert.ok(rangePreview.includes(label));
 
- const actionTrigger=await render('pages/EmployeeStatusMenu.jsx','default',{employee:person,onSelect(){}});
- assert.ok(actionTrigger.includes('Employment actions for Example Employee')&&actionTrigger.includes('aria-haspopup="menu"')&&actionTrigger.includes('aria-expanded="false"'));
- const actionItems=await render('pages/EmployeeStatusMenu.jsx','EmployeeStatusMenuItems',{employee:person,onSelect(){}});
+ const actionTrigger=await render('pages/EmployeeActionsMenu.jsx','default',{employee:person,onSelect(){}});
+ assert.ok(actionTrigger.includes('Actions for Example Employee')&&actionTrigger.includes('aria-haspopup="menu"')&&actionTrigger.includes('aria-expanded="false"'));
+ const actionItems=await render('pages/EmployeeActionsMenu.jsx','EmployeeStatusMenuItems',{employee:person,onSelect(){}});
  for(const label of ['Suspend','Terminate','Resign'])assert.ok(actionItems.includes(`>${label}</button>`));
- assert.ok(!actionItems.includes('Deactivate'),'Legacy deactivation button remains in the menu');
- const suspendedItems=await render('pages/EmployeeStatusMenu.jsx','EmployeeStatusMenuItems',{employee:{...person,status:'inactive',inactiveKind:'suspended'},onSelect(){}});
+ assert.ok(!actionItems.includes('Deactivate')&&!actionItems.includes('Activate'),'Active employee should not offer activation');
+ const suspendedItems=await render('pages/EmployeeActionsMenu.jsx','EmployeeStatusMenuItems',{employee:{...person,status:'inactive',inactiveKind:'suspended'},onSelect(){}});
  assert.ok(/disabled=""[^>]*>Suspend<\/button>/.test(suspendedItems),'Current status is not disabled');
+ assert.ok(suspendedItems.includes('>Activate</button>'),'Inactive employee must retain activation');
+ const menuCallbacks={onClose(){},onEdit(){},onSalary(){},onSelect(){}};
+ for(const [canManage,canReadSalary,canManageStatus] of [[true,true,true],[false,true,false],[true,false,false],[false,false,true],[false,false,false]]){
+  const menuProps={canManage,canReadSalary,canManageStatus,...menuCallbacks};
+  for(const scoped of [false,true]){
+   const employee=scoped?{...person,canManage:false,canReadSalary:false,canManageStatus:false}:person;
+   const menu=await render('pages/EmployeeActionsMenu.jsx','EmployeeActionsMenuItems',{employee,...menuProps});
+   assert.ok(menu.includes('View profile'),'Profile must remain available to employee directory readers');
+   assert.equal(menu.includes('>Edit employee</button>'),canManage&&!scoped,'Edit permission lost or leaked');
+   assert.equal(menu.includes('>Salary</button>'),canReadSalary&&!scoped,'Salary permission lost or leaked');
+   assert.equal(menu.includes('>Suspend</button>'),canManageStatus&&!scoped,'Status permission lost or leaked');
+   assert.equal(menu.includes('role="separator"'),canManageStatus&&!scoped);
+  }
+ }
+ const directory=await render('pages/Employees.jsx','EmployeeDirectoryTable',{
+  rows:[{...person,departmentName:'Operations',jobTitle:'Officer',shiftName:'Hidden day shift'},
+   {...person,id:2,employeeCode:'E-2',fullName:'Inactive Employee',status:'inactive',inactiveKind:'suspended'}],
+  canManage:true,canReadSalary:true,canManageStatus:true,...menuCallbacks,
+ });
+ const headings=[...directory.matchAll(/<th[^>]* scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map(m=>m[1].replace(/<[^>]*>/g,''));
+ assert.deepEqual(headings,['Employee ID','Name','Department','Position','Employment type','Status','Actions'],'Directory columns/order changed');
+ assert.ok(!directory.includes('Hidden day shift')&&!directory.includes('>Shift</th>'),'Shift should be hidden only from directory');
+ assert.equal((directory.match(/aria-haspopup="menu"/g)||[]).length,2,'Exactly one action trigger per employee');
+ assert.equal((directory.match(/<button/g)||[]).length,2,'Legacy standalone row action buttons remain');
+ assert.ok(directory.includes('>Suspended</span>')&&directory.includes('>Active</span>'),'Status display lost');
+ const directoryPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:1000,numbered:true,itemLabel:'employees',onPage(){}});
+ assert.ok(directoryPager.includes('Showing 1–20 of 1,000 employees')&&directoryPager.includes('aria-current="page"')&&directoryPager.includes('aria-label="Page 50"'),'Numbered employee pagination lost');
+ const standardPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:1000,onPage(){}});
+ assert.ok(!standardPager.includes('aria-label="Page 50"')&&standardPager.includes('1–20 of 1000'),'Other pagers must remain unchanged');
+ const directoryPage=await render('pages/Employees.jsx','default');
+ assert.match(directoryPage,/<div class="toolbar employees-toolbar employees-toolbar-with-action">[\s\S]*?type="search"[\s\S]*?All departments[\s\S]*?All statuses[\s\S]*?Add employee<\/button><\/div>/,'Add employee must share the filter toolbar');
  const department={id:1,name:'Operations'},shift={id:1,name:'Day',startTime:'08:00',endTime:'17:00',workDays:[1,2,3,4,5],graceMinutes:10};
  const privateFacts={maritalStatus:'married',spouseName:'Example Spouse',childrenNames:['First Child','Second Child'],emergencyContactName:'Example Contact',emergencyContactRelationship:'Sibling',emergencyContactPhone:'+251900000000',emergencyContactAddress:'Emergency address',addressRegion:'Example region',addressCity:'Addis Ababa',addressSubCity:'Example sub-city',addressWoreda:'03',addressKebele:'04',addressHouseNumber:'005',addressDetails:'Additional address note',pensionNumber:'0000123',tinNumber:'0012345678'};
  for(const props of [{employee:null},{employee:{...person,...privateFacts}}]){
@@ -419,7 +450,7 @@ try{
  const historyPage=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,positionHistory:{...adminProfile.positionHistory,total:12}},page:2,loading:true});
  assert.ok(historyPage.includes('Previous')&&historyPage.includes('aria-busy="true"'),'Profile history pagination/loading lost');
  for(const prefix of ['/hr','/finance']){
-  const profileLink=await render('pages/Employees.jsx','EmployeeProfileLink',{employee:person},prefix+'/employees');
+  const profileLink=await render('pages/EmployeeActionsMenu.jsx','EmployeeActionsMenuItems',{employee:person,...menuCallbacks},prefix+'/employees');
   assert.ok(profileLink.includes(`href="${prefix}/employees/1/profile"`)&&profileLink.includes('Profile for Example Employee'),'Employee profile link lost workspace or accessible name');
  }
  const fileItems=[{id:7,fileName:'Employment letter.pdf',byteSize:2048,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'}];
