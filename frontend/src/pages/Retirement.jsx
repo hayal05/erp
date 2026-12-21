@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router-dom';
 import {useEffect,useState} from 'react';
 import {usePermission} from '../api/auth.jsx';
 import {put} from '../api/client.js';
@@ -40,7 +41,8 @@ export function RetirementAgeForm({settings,onSaved,disabled=false}){
 }
 export default function Retirement(){
  const canManage=usePermission('employees.manage');
- const [search,setSearch]=useState(''),[debounced,setDebounced]=useState(''),[status,setStatus]=useState(''),[employmentStatus,setEmploymentStatus]=useState('active'),[page,setPage]=useState(1);
+ const query=new URLSearchParams(useLocation().search),initialSearch=(query.get('search')??'').slice(0,100);
+ const [search,setSearch]=useState(initialSearch),[debounced,setDebounced]=useState(initialSearch),[status,setStatus]=useState(()=>statusOptions.some(o=>o.value===query.get('status'))?query.get('status'):''),[employmentStatus,setEmploymentStatus]=useState('active'),[page,setPage]=useState(1);
  useEffect(()=>{const timer=setTimeout(()=>{setDebounced(search);setPage(1);},300);return()=>clearTimeout(timer);},[search]);
  const r=useResource('/retirement',{search:debounced,status,employmentStatus,page,pageSize:25});
  const d=r.data;

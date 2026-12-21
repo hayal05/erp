@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {useAuth,usePermission} from '../api/auth.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -51,7 +53,8 @@ function Requests({ lookups }) {
   const pageRefresh = usePageRefresh();
   const canManage=usePermission('leave.manage');
   const toast = useToast();
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const query=new URLSearchParams(useLocation().search);
+  const [filters, setFilters] = useState(()=>({...NO_FILTERS,employeeId:positiveId(query.get('employeeId'))??'',status:NO_FILTERS.status}));
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0 });
   const [state, setState] = useState({ loading: true, error: '' });

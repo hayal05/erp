@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import { useState } from 'react';
 import AppraisalReview from './AppraisalReview.jsx';
 import { post, put } from '../api/client.js';
@@ -17,7 +19,8 @@ const template = row => row.templateName ? `${row.templateName} · v${row.templa
 export default function AppraisalCycles() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
-  const [assigning, setAssigning] = useState(null);
+  const cycleId=positiveId(new URLSearchParams(useLocation().search).get('cycleId'));
+  const [assigning, setAssigning] = useState(()=>cycleId?{id:cycleId}:null);
   const cycles = useResource(base, { page, pageSize: PAGE_SIZE });
   return <div className="stack">
     <div className="row between"><h2>Appraisal cycles</h2>

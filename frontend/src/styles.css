@@ -405,6 +405,7 @@ ul.form-error { margin: 0; padding-left: 28px; }
 }
 
 .dashboard { min-width: 0; }
+.dashboard-heading { min-height: var(--control-sm); }
 .dashboard-heading h1, .dashboard h2 { margin: 0; }
 .dashboard-heading time { font-size: .85rem; }
 .dashboard-main-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-sm); }
@@ -431,9 +432,63 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .workspace-grid > a { display: flex; align-items: center; min-height: var(--tap); text-decoration: none; font-weight: 600; }
 .workspace-grid > a:hover { background: var(--surface-2); }
 @media (min-width: 1400px) { .dashboard-tables { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 1100px) { .dashboard-main-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .dashboard-small-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 700px) {
+
+/* Dashboard only: keep existing cards and charts in the workforce pane. */
+.dashboard-panes { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-md); min-width: 0; }
+.dashboard-pane { min-width: 0; align-content: start; }
+.dashboard-pane > h2 { font-size: 1.05rem; }
+.dashboard-pane .dashboard-tables { grid-template-columns: minmax(0,1fr); }
+.dashboard-issues[hidden] { display: none; }
+/* Compact summary groups reuse the existing dashboard counts and card styling. */
+.dashboard-issue-summary { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-sm); }
+.dashboard-issue-group { display: grid; gap: var(--space-xs); }
+.dashboard-issue-group h3, .dashboard-issue-group dl, .dashboard-issue-group dd { margin: 0; }
+.dashboard-issue-group h3 { font-size: .9rem; }
+.dashboard-issue-group dl { display: grid; gap: var(--space-xs); }
+.dashboard-issue-group dl > div { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
+.dashboard-issue-group dt, .dashboard-issue-group > .muted { min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.dashboard-issue-group dd { flex-shrink: 0; font-size: 1.25rem; }
+.dashboard-issue-link::after { content: ""; position: absolute; inset: 0; }
+/* On stacked tablet layouts, let the three short issue summaries share a row when they fit. */
+@media screen and (max-width: 1199px) {
+  .dashboard-issues { container: dashboard-issues / inline-size; }
+  @container dashboard-issues (min-width: 660px) {
+    .dashboard-issue-summary { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  }
+}
+.skeleton-block.dashboard-loading-chart { height: 202px; }
+
+
+.dashboard-issues .dashboard-tables .table { min-width: 0; }
+.dashboard-issues .table :is(th,td) { overflow-wrap: anywhere; }
+.dashboard-issues .table .nowrap { white-space: normal; }
+@media screen and (min-width: 1200px) {
+  .hr-shell:has(> .content > .dashboard) { --sidebar-width: 18%; }
+  .hr-shell > .content:has(> .dashboard > .dashboard-panes) { display: flex; flex-direction: column; overflow: hidden; }
+  .hr-shell > .content:has(> .dashboard > .dashboard-panes) > :not(.dashboard) { flex-shrink: 0; }
+  .dashboard:has(> .dashboard-panes) { flex: 1; min-height: 0; grid-template-rows: auto minmax(0,1fr); }
+  .dashboard-panes { grid-template-columns: minmax(0,54fr) minmax(0,28fr); min-height: 0; }
+  .dashboard-panes-collapsed { grid-template-columns: minmax(0,1fr); }
+  .dashboard-pane { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .dashboard-issues { border-left: 1px solid var(--border); padding-left: var(--space-md); }
+}
+/* Workforce layout follows the actual pane width, including when Essential issues is hidden. */
+.dashboard-workforce { container: dashboard-workforce / inline-size; }
+.dashboard-workforce .dashboard-mini { flex-wrap: wrap; }
+.dashboard-workforce .dashboard-mini .dashboard-number { margin-inline-start: auto; }
+@container dashboard-workforce (max-width: 760px) {
+  .dashboard-small-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container dashboard-workforce (max-width: 540px) {
   .dashboard-main-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  /* Avoid an empty half-row and give both existing retirement counts enough room. */
+  .dashboard-retirement { grid-column: 1 / -1; }
+}
+@container dashboard-workforce (max-width: 340px) {
+  .dashboard-main-stats, .dashboard-small-stats { grid-template-columns: minmax(0,1fr); }
+}
+@media print {
+  .dashboard-heading .btn { display: none; }
 }
 
 /* Employee form: salary of a position, alone (new employee) or beside the current salary (position change) — task 6.10 */
@@ -507,6 +562,10 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .skeleton-inline { width: 100%; }
 .skeleton-splash { max-width: 1200px; margin: 0 auto; padding: 24px; }
 @keyframes skeleton-shimmer { to { transform: translateX(100%); } }
+/* Restore the shared splash skeleton's original narrow-screen metric grid. */
+@media (max-width: 1100px) {
+  .skeleton-dashboard .dashboard-main-stats, .skeleton-dashboard .dashboard-small-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 @media (max-width: 600px) {
   .skeleton-fields, .skeleton-dashboard { grid-template-columns: 1fr; }
   .skeleton-splash { padding: 16px; }
@@ -976,7 +1035,13 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .dashboard-bar-total { fill: var(--text); font-size: 11px; font-weight: 600; }
 .dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .75rem; }
 .dashboard-bars g:focus { outline: 1px solid var(--accent); }
-@media (max-width: 800px) { .dashboard-charts { grid-template-columns: minmax(0,1fr); } }
+/* Preserve the original 40:60 chart pair; stack only when the workforce pane is too narrow. */
+.dashboard-workforce .dashboard-donut-body { justify-content: center; }
+.dashboard-workforce .dashboard-donut-body .dashboard-gender { flex: 1 1 120px; min-width: 0; }
+.dashboard-workforce .dashboard-donut { max-width: 100%; }
+@container dashboard-workforce (max-width: 560px) {
+  .dashboard-charts { grid-template-columns: minmax(0,1fr); }
+}
 
 /* Allowances use the same compact table layout in templates, salary profiles and details. */
 .allowance-editor { min-width:0; display:grid; gap:var(--space-sm); }

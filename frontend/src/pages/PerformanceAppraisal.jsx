@@ -1,5 +1,7 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import { useEffect, useState } from 'react';
-import { usePermission } from '../api/auth.jsx';
+import { useAuth, usePermission } from '../api/auth.jsx';
 import AppraisalApprovals from './AppraisalApprovals.jsx';
 import AppraisalCycles, { MyAppraisalAssignments } from './AppraisalCycles.jsx';
 import AppraisalTemplates, { templateScopeLabels } from './AppraisalTemplates.jsx';
@@ -14,7 +16,9 @@ export default function PerformanceAppraisal() {
   const canConfigure = usePermission('appraisals.configure');
   const canReview = usePermission('appraisals.review');
   const canApprove = usePermission('appraisals.approve');
-  const [tab, setTab] = useState('employees');
+  const params=new URLSearchParams(useLocation().search),{user}=useAuth();
+  const allConfig=(user?.accessRoles??[]).some(role=>role==='admin'||role==='hr')||(user?.customGrants??[]).some(grant=>grant.scopeType==='all'&&grant.permissions?.includes('appraisals.configure'));
+  const [tab, setTab] = useState(()=>canConfigure&&allConfig&&positiveId(params.get('cycleId'))?'cycles':'employees');
   return <section className="stack">
     <div className="row between">
       <h1>Performance Appraisal</h1>
@@ -39,8 +43,9 @@ export default function PerformanceAppraisal() {
 function EmployeeRoster() {
   const canReview = usePermission('appraisals.review');
   const canApprove = usePermission('appraisals.approve');
-  const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
+  const initialSearch=(new URLSearchParams(useLocation().search).get('search')??'').slice(0,120);
+  const [search, setSearch] = useState(initialSearch);
+  const [query, setQuery] = useState(initialSearch);
   const [page, setPage] = useState(1);
   useEffect(() => {
     const timer = setTimeout(() => {

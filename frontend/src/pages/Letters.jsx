@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {useState} from 'react';
 import {Plus,Download} from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -34,8 +36,9 @@ function Preview({letter}){
 }
 export default function Letters(){
  const read=usePermission('letters.read'),manage=usePermission('letters.manage'),configure=usePermission('letters.templates.manage');
- const [tab,setTab]=useState(read?'letters':'templates'),[page,setPage]=useState(1),[search,setSearch]=useState(''),[kind,setKind]=useState(''),[status,setStatus]=useState('');
- const [dialog,setDialog]=useState(null);
+ const query=new URLSearchParams(useLocation().search),letterId=positiveId(query.get('letterId'));
+ const [tab,setTab]=useState(read?'letters':'templates'),[page,setPage]=useState(1),[search,setSearch]=useState(''),[kind,setKind]=useState(''),[status,setStatus]=useState(()=>query.get('status')==='pending'?'pending':'');
+ const [dialog,setDialog]=useState(()=>read&&letterId?{type:'detail',id:letterId}:null);
  const list=useResource(read&&tab==='letters'?'/letters':null,{page,pageSize:PAGE,search,kind,status});
  const templates=useResource((manage||configure)&&(tab==='templates'||dialog?.type==='new')?'/letters/templates':null);
  const settings=useResource(configure&&tab==='settings'?'/letters/settings':null);

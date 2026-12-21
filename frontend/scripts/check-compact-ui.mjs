@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 import {permissionsFor} from '../../backend/src/services/permissions.js';
+import {dashboardIssueDefinitions} from '../../shared/dashboardIssues.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)),require=createRequire(import.meta.url);
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{StaticRouter}=require('react-router-dom/server');
 const person={id:1,employeeCode:'E-1',fullName:'Example Employee',username:'example',departmentId:1,positionId:1,department:'Operations',position:'Officer',startDate:'2025-01-01',today:'2026-10-30',employmentType:'full_time',status:'active',active:true,shiftId:1,shift:'Day',accessRoles:[],email:null,phone:null,positionHistory:[]};
@@ -15,6 +16,9 @@ const fixtures={'/retirement':{settings:{retirementAge:60,version:1},today:'2026
 const report={id:'monthly-attendance',title:'Monthly attendance summary',group:'Attendance',description:'Uses saved records.',
  filters:[{key:'month',label:'Attendance month',type:'month',required:true}],formats:['xlsx','pdf','docx'],columns:[]};
 fixtures['/reports']={today:'2026-10-30',items:[report,{...report,id:'payroll-register',title:'Payroll register',group:'Payroll'}]};
+fixtures['/dashboard/issues']={date:'2026-12-21',issues:dashboardIssueDefinitions.map((issue,i)=>({...issue,count:i}))};
+fixtures['/dashboard/issues/pending_leave']={date:'2026-12-21',issue:dashboardIssueDefinitions.find(issue=>issue.key==='pending_leave'),total:1,page:1,pageSize:25,items:[{id:'1',recordId:1,name:person.fullName,employeeCode:person.employeeCode,employeeId:1,detail:'Annual leave',date:'2026-12-22'}]};
+
 globalThis.__compactReview={user:null,fixtures};
 globalThis.document={body:{},documentElement:{dataset:{theme:'dark'}}};
 const extraExports={
@@ -30,7 +34,12 @@ const server=await createServer({root,configFile:root+'vite.config.js',server:{m
   if(!options?.ssr)return;
   const path=id.split('?')[0];
   if(path.endsWith('/api/auth.jsx'))return `export function useAuth(){return {user:globalThis.__compactReview.user,status:'ready',locked:false,logout(){},login(){},changePassword(){},setLocked(){}};} export const usePermission=p=>useAuth().user.permissions.includes(p); export const AuthProvider=({children})=>children;`;
-  if(path.endsWith('/pages/payrollResource.jsx'))return `import Skeleton from '../components/Skeleton.jsx';export function useResource(path,query){globalThis.__compactReview.calls?.push({path,query});return {data:path?(globalThis.__compactReview.fixtures[path]??{items:[],total:0}):null,loading:false,error:'',reload(){}};} export const ResourceState=({error,loading})=>error?<p role="alert">{error}</p>:loading?<Skeleton/>:null;`;
+  if(path.endsWith('/pages/payrollResource.jsx')){
+   // Mock only the request hook, keeping real loading/error presentation available for testing.
+   const start=code.indexOf('export function useResource('),end=code.indexOf('export function ResourceState(');
+   assert.ok(start>=0&&end>start,'Resource hook shape changed');
+   return code.slice(0,start)+`export function useResource(path,query){globalThis.__compactReview.calls?.push({path,query});const state=globalThis.__compactReview.resourceStates?.[path];return {data:path?(globalThis.__compactReview.fixtures[path]??{items:[],total:0}):null,loading:false,error:'',...state,reload(){}};}`+code.slice(end);
+  }
   // React's server renderer cannot render portals; keep real Modal markup inline for this check.
   if(path.endsWith('/components/Modal.jsx'))return code.replace("import { createPortal } from 'react-dom';",'const createPortal=node=>node;');
   if(path.includes('/pages/')){const names=extraExports[path.split('/').pop()];if(names)return code+'\nexport { '+names.join(',')+' };';}
@@ -135,7 +144,103 @@ try{
   }
   const metricMarkup=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard']});
   assert.equal((metricMarkup.match(/<span hidden="" aria-hidden="true" class="day-metric-icon day-metric-/g)||[]).length,7,'All dashboard metric icons must be decorative and hidden by default');
+  const fullDashboard=await render('pages/Dashboard.jsx');
+  assert.match(fullDashboard, /aria-controls="dashboard-essential-issues" aria-expanded="true">Hide essential issues<\/button>/);
+  for(const issue of dashboardIssueDefinitions){
+   assert.ok(fullDashboard.includes(issue.label)&&fullDashboard.includes('/hr/'+issue.module+'?dashboardIssue='+issue.key),'Missing issue shortcut: '+issue.key);
+  }
+  const issueRecords=await render('App.jsx','default',{},'/finance/leave?dashboardIssue=pending_leave');
+  assert.ok(issueRecords.includes('1 matching record')&&issueRecords.includes('Annual leave')&&issueRecords.includes('/finance/leave?employeeId=1&amp;status=pending'),'Issue records must stay in their module and workspace');
+  assert.ok(!issueRecords.includes('dashboard-panes'),'Issue record list must not mount the dashboard');
+
+  try{
+   globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:true,error:''}};
+   const loading=await render('pages/Dashboard.jsx');
+   assert.match(loading,/<div class="dashboard-panes" role="status" aria-busy="true">/);
+   assert.ok(loading.includes('Loading dashboard…')&&loading.includes('dashboard-workforce" aria-hidden="true"')&&loading.includes('dashboard-issues" aria-hidden="true"'),'Both loading panes should mirror the responsive loaded layout');
+   for(const label of ['Workforce overview','Gender share','Employees by department','Recent attendance','Essential issues','Urgent','Pending','Upcoming','Pending leave requests'])assert.ok(loading.includes(label),`Missing loading section: ${label}`);
+   assert.equal((loading.match(/class="card dashboard-stat(?: |")/g)||[]).length,3);
+   assert.equal((loading.match(/class="card dashboard-mini"/g)||[]).length,4);
+   assert.equal((loading.match(/class="card dashboard-chart"/g)||[]).length,2);
+   assert.equal((loading.match(/class="card dashboard-issue-group"/g)||[]).length,3);
+   assert.ok(!/class="dashboard-number"|<button|<a\s|<svg|tabindex=/i.test(loading),'Skeleton must not show fake values, interactive controls or actual charts');
+   globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:false,error:'Dashboard unavailable'}};
+   const failed=await render('pages/Dashboard.jsx');
+   assert.ok(failed.includes('role="alert"')&&failed.includes('Dashboard unavailable')&&failed.includes('Try again')&&!failed.includes('dashboard-panes'),'Preserve the existing error and retry state');
+   globalThis.__compactReview.resourceStates={'/dashboard':{loading:true}};
+   const refreshing=await render('pages/Dashboard.jsx');
+   assert.ok(refreshing.includes('dashboard-number')&&refreshing.includes('dashboard-essential-issues')&&!refreshing.includes('Loading dashboard…'),'Refreshing existing data should keep the loaded dashboard visible');
+  }finally{delete globalThis.__compactReview.resourceStates;}
+
+  const issueIndex=metricMarkup.indexOf('<aside id="dashboard-essential-issues"');
+  assert.ok(issueIndex>0,'Essential issues must be a separate pane');
+  const workforce=metricMarkup.slice(0,issueIndex),issues=metricMarkup.slice(issueIndex);
+  for(const label of ['Workforce overview','Gender share','Employees by department','Recent attendance'])assert.ok(workforce.includes(label),`Missing workforce content: ${label}`);
+  assert.ok(workforce.includes('class="dashboard-charts"')&&!workforce.includes('Pending leave requests'));
+  const workforceSections=['class="dashboard-main-stats"','class="dashboard-small-stats"','class="dashboard-charts"','Recent attendance'];
+  const sectionStarts=workforceSections.map(value=>workforce.indexOf(value));
+  assert.ok(sectionStarts.every((start,i)=>start>=0&&(i===0||start>sectionStarts[i-1])),'Workforce should show primary KPIs, secondary KPIs, the chart pair, then attendance');
+  assert.equal((workforce.match(/class="card dashboard-stat(?: |")/g)||[]).length,3,'Keep the three existing primary KPI cards');
+  assert.equal((workforce.match(/class="card dashboard-mini"/g)||[]).length,4,'Keep all four existing secondary KPI cards');
+  assert.match(workforce,/<div class="dashboard-charts"><section class="card dashboard-chart">[\s\S]*?Gender share[\s\S]*?<section class="card dashboard-chart">[\s\S]*?Employees by department/);
+  assert.equal((workforce.match(/class="card dashboard-chart"/g)||[]).length,2,'Do not add or remove charts');
+
+  assert.ok(issues.includes('Essential issues')&&issues.includes('Pending leave requests')&&!issues.includes('Recent attendance'));
+  const prioritySections=['dashboard-urgent-title','dashboard-pending-title','dashboard-upcoming-title','Pending leave requests'];
+  const priorityStarts=prioritySections.map(id=>issues.indexOf(id));
+  assert.ok(priorityStarts.every((start,i)=>start>=0&&(i===0||start>priorityStarts[i-1])),'Essential issues should show urgent, pending and upcoming summaries before existing leave records');
+  assert.match(issues,/<dt>Retirement age reached<\/dt><dd class="dashboard-number">2<\/dd>/);
+  assert.match(issues,/<dt>Leave requests<\/dt><dd class="dashboard-number">0<\/dd>/);
+  assert.match(issues,/<dt>Retirement within 3 months<\/dt><dd class="dashboard-number">4<\/dd>/);
+  const issueData={...fixtures['/dashboard'],stats:{...fixtures['/dashboard'].stats,pendingLeave:17},retirement:{retirementAge:60,passed:0,nearing:0},pendingLeave:[{id:1,employeeName:'Example Employee',leaveType:'Annual leave',start:'2026-12-21',end:'2026-12-23',days:3}]};
+  const populated=await render('pages/Dashboard.jsx','DashboardContent',{data:issueData},'/finance');
+  const summary=populated.slice(populated.indexOf('<aside id="dashboard-essential-issues"'));
+  assert.match(summary,/<dt>Leave requests<\/dt><dd class="dashboard-number">17<\/dd>/,'Use the existing total, not the limited table row count');
+  assert.match(summary,/<dt>Retirement age reached<\/dt><dd class="dashboard-number">0<\/dd>/);
+  assert.match(summary,/<dt>Retirement within 3 months<\/dt><dd class="dashboard-number">0<\/dd>/);
+  assert.ok(summary.includes('Example Employee')&&summary.includes('Annual leave')&&summary.includes('href="/finance/leave"'),'Preserve existing request rows and workspace link');
+  const unavailable=await render('pages/Dashboard.jsx','DashboardContent',{data:{...issueData,retirement:{retirementAge:null,passed:null,nearing:null}}});
+  const unavailableIssues=unavailable.slice(unavailable.indexOf('<aside id="dashboard-essential-issues"'));
+  assert.equal((unavailableIssues.match(/Retirement age not set/g)||[]).length,2);
+  assert.ok(!unavailableIssues.includes('Retirement age reached')&&!unavailableIssues.includes('Retirement within 3 months'),'Do not imply known retirement counts when no retirement age is configured');
+
+  const collapsed=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issuesOpen:false});
+  assert.ok(collapsed.includes('dashboard-panes-collapsed')&&/<aside id="dashboard-essential-issues"[^>]* hidden=""/.test(collapsed),'Collapsing must hide only the essential issues pane');
+  assert.ok(collapsed.includes('class="dashboard-charts"')&&collapsed.includes('Recent attendance'));
+
  }
+ // Render the real workspace routes to ensure the dashboard presentation uses the existing permission gate.
+ const routeCases=[
+  {roles:['admin'],path:'/hr',showDashboard:true},
+  {roles:['hr'],path:'/hr',showDashboard:true},
+  {roles:['finance'],path:'/finance',showDashboard:true},
+  {roles:[],path:'/hr',customGrants:[{name:'Scoped dashboard',scopeType:'departments',departmentIds:[1],permissions:['dashboard.read','employees.read']}],showDashboard:true},
+  {roles:[],path:'/hr',customGrants:[{name:'Employee viewer',scopeType:'departments',departmentIds:[1],permissions:['employees.read']}],showDashboard:false},
+  {roles:['admin'],path:'/hr/employees',showDashboard:false},
+  {roles:[],path:'/portal',showDashboard:false},
+ ];
+ const savedRouteUser=globalThis.__compactReview.user,savedRouteCalls=globalThis.__compactReview.calls;
+ try{
+  for(const routeCase of routeCases){
+   const routeUser={...person,role:'employee',accessRoles:routeCase.roles,customGrants:routeCase.customGrants??[]};
+   routeUser.permissions=permissionsFor(routeUser);
+   globalThis.__compactReview.user=routeUser;globalThis.__compactReview.calls=[];
+   const routeMarkup=await render('App.jsx','default',{},routeCase.path);
+   const dashboardCalls=globalThis.__compactReview.calls.filter(call=>call.path?.startsWith('/dashboard'));
+   const description=routeCase.path+' '+(routeCase.customGrants?.[0]?.name??routeCase.roles.join(','));
+   assert.equal(routeMarkup.includes('class="dashboard-panes"'),routeCase.showDashboard,description+' dashboard visibility');
+   assert.equal(routeMarkup.includes('id="dashboard-essential-issues"'),routeCase.showDashboard,description+' issues visibility');
+   assert.equal(dashboardCalls.length,routeCase.showDashboard?2:0,description+' must request only the dashboard and issue summary');
+   if(routeCase.showDashboard){
+    assert.deepEqual(dashboardCalls,[{path:'/dashboard',query:undefined},{path:'/dashboard/issues',query:undefined}]);
+    assert.match(routeMarkup,/<main[^>]*class="content"[^>]*><section class="stack dashboard">/,'Dashboard-scoped layout must target the real direct child of management content');
+    const workspace=routeCase.path;
+    assert.ok(routeMarkup.includes(`href="${workspace}/leave"`)&&routeMarkup.includes(`href="${workspace}/retirement"`),description+' links must remain inside the existing workspace');
+   }else{
+    assert.ok(!routeMarkup.includes('dashboard-issues-title')&&!routeMarkup.includes('dashboard-workforce-title'),description+' must not expose dashboard-only panes');
+   }
+  }
+ }finally{globalThis.__compactReview.user=savedRouteUser;globalThis.__compactReview.calls=savedRouteCalls;}
  assert.match(await render('pages/AppraisalTemplates.jsx'), />New template</);
  assert.match(await render('pages/AppraisalCycles.jsx'), />New cycle</);
  assert.match(await render('pages/AppraisalApprovals.jsx'), /Awaiting approval/);
