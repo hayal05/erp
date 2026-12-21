@@ -431,10 +431,6 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .workspace-grid > a { display: flex; align-items: center; min-height: var(--tap); text-decoration: none; font-weight: 600; }
 .workspace-grid > a:hover { background: var(--surface-2); }
 @media (min-width: 1400px) { .dashboard-tables { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 1100px) { .dashboard-main-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .dashboard-small-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 700px) {
-  .dashboard-main-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
-}
 
 /* Dashboard only: keep existing cards and charts in the workforce pane. */
 .dashboard-panes { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-md); min-width: 0; }
@@ -455,13 +451,20 @@ ul.form-error { margin: 0; padding-left: 28px; }
   .dashboard-pane { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .dashboard-issues { border-left: 1px solid var(--border); padding-left: var(--space-md); }
 }
-/* Fit the existing metric cards to the actual workforce pane width. */
-.dashboard-workforce { container-type: inline-size; }
-@container (max-width: 660px) {
+/* Workforce layout follows the actual pane width, including when Essential issues is hidden. */
+.dashboard-workforce { container: dashboard-workforce / inline-size; }
+.dashboard-workforce .dashboard-mini { flex-wrap: wrap; }
+.dashboard-workforce .dashboard-mini .dashboard-number { margin-inline-start: auto; }
+@container dashboard-workforce (max-width: 760px) {
   .dashboard-small-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
-@container (max-width: 460px) {
+@container dashboard-workforce (max-width: 540px) {
   .dashboard-main-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  /* Avoid an empty half-row and give both existing retirement counts enough room. */
+  .dashboard-retirement { grid-column: 1 / -1; }
+}
+@container dashboard-workforce (max-width: 340px) {
+  .dashboard-main-stats, .dashboard-small-stats { grid-template-columns: minmax(0,1fr); }
 }
 @media print {
   .dashboard-heading .btn { display: none; }
@@ -1007,7 +1010,13 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .dashboard-bar-total { fill: var(--text); font-size: 11px; font-weight: 600; }
 .dashboard-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .75rem; }
 .dashboard-bars g:focus { outline: 1px solid var(--accent); }
-@media (max-width: 800px) { .dashboard-charts { grid-template-columns: minmax(0,1fr); } }
+/* Preserve the original 40:60 chart pair; stack only when the workforce pane is too narrow. */
+.dashboard-workforce .dashboard-donut-body { justify-content: center; }
+.dashboard-workforce .dashboard-donut-body .dashboard-gender { flex: 1 1 120px; min-width: 0; }
+.dashboard-workforce .dashboard-donut { max-width: 100%; }
+@container dashboard-workforce (max-width: 560px) {
+  .dashboard-charts { grid-template-columns: minmax(0,1fr); }
+}
 
 /* Allowances use the same compact table layout in templates, salary profiles and details. */
 .allowance-editor { min-width:0; display:grid; gap:var(--space-sm); }

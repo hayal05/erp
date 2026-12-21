@@ -142,6 +142,14 @@ try{
   const workforce=metricMarkup.slice(0,issueIndex),issues=metricMarkup.slice(issueIndex);
   for(const label of ['Workforce overview','Gender share','Employees by department','Recent attendance'])assert.ok(workforce.includes(label),`Missing workforce content: ${label}`);
   assert.ok(workforce.includes('class="dashboard-charts"')&&!workforce.includes('Pending leave requests'));
+  const workforceSections=['class="dashboard-main-stats"','class="dashboard-small-stats"','class="dashboard-charts"','Recent attendance'];
+  const sectionStarts=workforceSections.map(value=>workforce.indexOf(value));
+  assert.ok(sectionStarts.every((start,i)=>start>=0&&(i===0||start>sectionStarts[i-1])),'Workforce should show primary KPIs, secondary KPIs, the chart pair, then attendance');
+  assert.equal((workforce.match(/class="card dashboard-stat(?: |")/g)||[]).length,3,'Keep the three existing primary KPI cards');
+  assert.equal((workforce.match(/class="card dashboard-mini"/g)||[]).length,4,'Keep all four existing secondary KPI cards');
+  assert.match(workforce,/<div class="dashboard-charts"><section class="card dashboard-chart">[\s\S]*?Gender share[\s\S]*?<section class="card dashboard-chart">[\s\S]*?Employees by department/);
+  assert.equal((workforce.match(/class="card dashboard-chart"/g)||[]).length,2,'Do not add or remove charts');
+
   assert.ok(issues.includes('Essential issues')&&issues.includes('Pending leave requests')&&!issues.includes('Recent attendance'));
   const collapsed=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issuesOpen:false});
   assert.ok(collapsed.includes('dashboard-panes-collapsed')&&/<aside id="dashboard-essential-issues"[^>]* hidden=""/.test(collapsed),'Collapsing must hide only the essential issues pane');
