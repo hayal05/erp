@@ -105,6 +105,11 @@ test('department grants are effective in existing sessions and scope lists, coun
  const department=await leader.get(monthly+'/preview'+monthFilters+'&groupBy=department');
  assert.equal(department.status,200,JSON.stringify(department.body));
  assert.equal(department.body.items.length,1);
+ const monthlyPage=await leader.get(monthly+'/preview'+monthFilters+'&pageSize=1&page=2');
+ assert.equal(monthlyPage.status,200,JSON.stringify(monthlyPage.body));
+ assert.deepEqual(monthlyPage.body.summaryMetrics,byEmployee.body.summaryMetrics);
+ assert.deepEqual(department.body.summaryMetrics,byEmployee.body.summaryMetrics);
+ assert.equal(byEmployee.body.summaryMetrics.find(m=>m.label==='Saved attendance records').value,String(preview.body.total));
  for(const key of ['present','late','absent','onLeave','incomplete','total']){
   assert.equal(department.body.items[0][key],byEmployee.body.items.reduce((sum,row)=>sum+row[key],0));
  }
@@ -138,6 +143,10 @@ test('department grants are effective in existing sessions and scope lists, coun
  const headcount=await leader.get('/api/reports/department-headcount/preview?departmentId='+depA);
  assert.equal(headcount.status,200,JSON.stringify(headcount.body));
  assert.equal(headcount.body.items[0].total,directory.body.total);
+ assert.equal(headcount.body.summaryMetrics.find(m=>m.label==='Total employees').value,String(directory.body.total));
+ const headcountPage=await leader.get('/api/reports/department-headcount/preview?pageSize=1&page=2&departmentId='+depA);
+ assert.equal(headcountPage.body.items.length,0);
+ assert.deepEqual(headcountPage.body.summaryMetrics,headcount.body.summaryMetrics);
  const reportLookups=await leader.get('/api/reports/employee-lookups');
  assert.ok(reportLookups.body.employees.every(row=>Number(row.departmentId)===depA));
  const profilePath='/api/reports/employee-profile';
@@ -381,6 +390,15 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  const reported=registerResponse.body.items.find(row=>row.id===entryA);
  assert.equal(reported.net,stored.netMinor/100);
  assert.equal(reported.status,'paid');
+ const registerPage=await leader.get(register+'/preview'+monthQuery+'&pageSize=1&page=2');scopeStatus(registerPage);
+ assert.deepEqual(registerPage.body.summaryMetrics,registerResponse.body.summaryMetrics);
+ const fmt=n=>(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ assert.deepEqual(registerResponse.body.summaryMetrics,[
+  {label:'Employees',value:String(visible.length)},
+  {label:'Gross pay (ETB)',value:fmt(visible.reduce((s,r)=>s+r.grossMinor,0))},
+  {label:'Total deductions (ETB)',value:fmt(visible.reduce((s,r)=>s+r.grossMinor-r.netMinor,0))},
+  {label:'Net pay (ETB)',value:fmt(visible.reduce((s,r)=>s+r.netMinor,0))}
+ ]);
  const amounts=await leader.get(deductions+'/preview'+ownQuery);
  scopeStatus(amounts);
  assert.equal(amounts.body.items.reduce((sum,row)=>sum+Math.round(row.amount*100),0),stored.grossMinor-stored.netMinor);
@@ -407,6 +425,9 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  const costDetails=await leader.get('/api/reports/employer-cost-detail/preview'+monthQuery);
  scopeStatus(costDetails);assert.equal(costDetails.body.total,visible.length);
  assert.ok(costDetails.body.items.every(row=>row.departmentName==='A'));
+ const costPage=await leader.get('/api/reports/employer-cost-detail/preview'+monthQuery+'&pageSize=1&page=2');scopeStatus(costPage);
+ assert.deepEqual(costPage.body.summaryMetrics,costDetails.body.summaryMetrics);
+ assert.equal(costDetails.body.summaryMetrics.find(m=>m.label==='Employer cost (ETB)').value,fmt(cost.employerCostMinor));
  const excludedCost=await leader.get('/api/reports/employer-cost-detail/preview'+outsideQuery);
  scopeStatus(excludedCost);assert.equal(excludedCost.body.total,0);
  scopeStatus(await leader.get('/api/reports/settlement-balances/preview'+monthQuery),403);

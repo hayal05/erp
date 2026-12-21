@@ -3,6 +3,7 @@ import { HttpError } from '../middleware/error.js';
 import { scopeSql } from './accessScope.js';
 import { loadPayrollDetail } from './payrollDetails.js';
 import { pageOffset, pageResult } from './sql.js';
+import { formatMoneyMinor } from './reportExportOverview.js';
 
 const currency = `COALESCE(p.config_snapshot->'settings'->>'currencyCode',
   CASE WHEN p.status='draft' THEN (SELECT currency_code FROM payroll_settings) END, 'ETB')`;
@@ -21,17 +22,29 @@ function payrollSelection(user, filters, permission = 'payroll.read') {
   };
 }
 
-async function readPage(sql, args, filters) {
+// The metric expressions below are internal constants, never request values.
+async function readPage(sql, args, filters, metrics = []) {
+  const aggregates = metrics.map(({ key, expression }) => `round(sum(${expression})*100)::text AS "${key}"`).join(',');
+  const summarySql = metrics.length ? `, totals AS (
+      SELECT currency,${aggregates} FROM report_rows GROUP BY currency
+    )` : '';
+  const summarySelect = metrics.length ? `, COALESCE((SELECT json_agg(totals ORDER BY currency) FROM totals),'[]'::json) AS totals` : '';
   const order = '"fullName", "employeeCode", id';
   const { rows: [result] } = await query(`
     WITH report_rows AS (${sql}), selected AS (
       SELECT * FROM report_rows ORDER BY ${order}
       LIMIT $${args.length + 1} OFFSET $${args.length + 2}
-    )
+    )${summarySql}
     SELECT (SELECT count(*)::int FROM report_rows) AS total,
-      COALESCE((SELECT json_agg(selected ORDER BY ${order}) FROM selected), '[]'::json) AS items
+      COALESCE((SELECT json_agg(selected ORDER BY ${order}) FROM selected), '[]'::json) AS items${summarySelect}
   `, [...args, filters.pageSize, pageOffset(filters)]);
-  return pageResult(result.items, filters, result.total);
+  const page = pageResult(result.items, filters, result.total);
+  if (!metrics.length) return page;
+  const summaryMetrics = [{ label: 'Employees', value: result.total.toLocaleString('en-US') }];
+  for (const currency of result.totals) for (const metric of metrics) summaryMetrics.push({
+    label: `${metric.label} (${currency.currency})`, value: formatMoneyMinor(BigInt(currency[metric.key])),
+  });
+  return { ...page, summaryMetrics };
 }
 
 export function readPayrollRegister(user, filters) {
@@ -44,7 +57,11 @@ export function readPayrollRegister(user, filters) {
       pe.other_tax_minor / 100.0 AS "otherTax", pe.employee_pension_minor / 100.0 AS pension,
       pe.other_deductions_minor / 100.0 AS "otherDeductions", pe.net_minor / 100.0 AS net
     ${from} WHERE ${where}
-  `, args, filters);
+  `, args, filters, [
+    { key: 'gross', label: 'Gross pay', expression: 'gross' },
+    { key: 'deductions', label: 'Total deductions', expression: 'gross-net' },
+    { key: 'net', label: 'Net pay', expression: 'net' },
+  ]);
 }
 
 export function readPayrollDeductions(user, filters) {
@@ -103,5 +120,10 @@ export function readEmployerCostDetails(user, filters) {
       pe.net_minor / 100.0 AS "salaryPaid", pe.employer_pension_minor / 100.0 AS "companyPension",
       pe.employer_cost_minor / 100.0 AS "employerCost"
     ${from} WHERE ${where} AND p.status='paid'
-  `, args, filters);
+  `, args, filters, [
+    { key: 'gross', label: 'Gross pay', expression: 'gross' },
+    { key: 'salaryPaid', label: 'Net pay disbursed', expression: '"salaryPaid"' },
+    { key: 'companyPension', label: 'Employer pension', expression: '"companyPension"' },
+    { key: 'employerCost', label: 'Employer cost', expression: '"employerCost"' },
+  ]);
 }

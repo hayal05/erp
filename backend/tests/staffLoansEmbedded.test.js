@@ -596,3 +596,77 @@ test('Staff loan fund settlement discovers paid deductions without changing loan
   assert.equal(audit.rows.filter(r=>r.details.kind===kind).length,2);
   assert.deepEqual(await snapshot(),before);
 });
+
+test('report center: funded staff loans use scoped lookups, exact all-page totals and authorized exports',async()=>{
+  const base='/api/reports/staff-loan-balances',lookups='/api/reports/staff-loan-lookups';
+  const today=companyDate(),education=(await reply(admin.get(url))).items.find(t=>t.name==='Education');
+  // Give the existing outside department a funded loan to verify both report
+  // rows and aggregates respect scope, even when it has actual payable money.
+  await reply(admin.post('/api/employees/'+outside.id+'/activate').send({}));
+  const outsideLoan=await reply(hr.post('/api/staff-loans').send({employeeId:outside.id,loanTypeId:education.id,purpose:'Private purpose',principalMinor:555555,repaymentMonths:6,repaymentStartMonth:today.slice(0,7)+'-01'}),201);
+  const submitted=await reply(hr.post('/api/staff-loans/'+outsideLoan.id+'/submit').send({version:outsideLoan.version}));
+  const approved=await reply(admin.post('/api/staff-loans/'+outsideLoan.id+'/approve').send({version:submitted.version}));
+  await reply(finance.post('/api/staff-loans/'+outsideLoan.id+'/disburse').send({version:approved.version,paidOn:today,paymentMethod:'cash',paymentReference:'REPORT-OUTSIDE-PRIVATE'}));
+  assert.ok((await reply(finance.get('/api/reports'))).items.some(r=>r.id==='staff-loan-balances'&&r.group==='Staff loans'));
+  assert.ok(!(await reply(employeeClient.get('/api/reports'))).items.some(r=>r.id==='staff-loan-balances'));
+  await reply(employeeClient.get(base+'/preview'),403);
+  await reply(employeeClient.get(lookups),403);
+  const scopedOptions=await reply(scoped.get(lookups));
+  assert.ok(scopedOptions.loanTypes.some(t=>t.id===education.id));
+  assert.ok(scopedOptions.departments.every(d=>d.id!==outside.departmentId));
+  assert.ok((await reply(admin.get(lookups))).departments.some(d=>d.id===outside.departmentId));
+  const full=await reply(admin.get(base+'/preview?status=active&pageSize=100'));
+  const scopedAll=await reply(scoped.get(base+'/preview?status=active&pageSize=100'));
+  assert.equal(full.total,scopedAll.total+1);
+  assert.ok(full.items.some(r=>r.id===outsideLoan.id));
+  assert.ok(scopedAll.items.every(r=>r.id!==outsideLoan.id));
+  assert.ok(!JSON.stringify(full).includes('Private purpose'));
+  assert.ok(!JSON.stringify(full).includes('REPORT-OUTSIDE-PRIVATE'));
+  const total=(key)=>scopedAll.items.reduce((sum,r)=>sum+Math.round(r[key]*100),0);
+  const amount=minor=> (minor/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  assert.deepEqual(scopedAll.summaryMetrics,[
+    {label:'Active loans',value:String(scopedAll.total)},
+    {label:'Principal (ETB)',value:amount(total('principal'))},
+    {label:'Repaid (ETB)',value:amount(total('repaid'))},
+    {label:'Outstanding (ETB)',value:amount(total('outstanding'))}
+  ]);
+  for(const page of [1,2,999]){
+    const result=await reply(scoped.get(base+'/preview?status=active&pageSize=1&page='+page));
+    assert.equal(result.total,scopedAll.total);assert.deepEqual(result.summaryMetrics,scopedAll.summaryMetrics);
+    assert.equal(result.items.length,page>result.total?0:1);
+  }
+  assert.equal((await reply(scoped.get(base+'/preview?departmentId='+outside.departmentId))).total,0);
+  assert.equal((await reply(scoped.get(base+'/preview?search='+outside.employeeCode))).total,0);
+  const exact=await reply(admin.get(base+'/preview?search='+outside.employeeCode+'&loanTypeId='+education.id));
+  assert.equal(exact.total,1);assert.equal(exact.items[0].outstanding,5555.55);
+  assert.equal((await reply(admin.get(base+'/preview?search='+encodeURIComponent('%')))).total,0);
+  assert.ok((await reply(admin.get(base+'/preview?status=repaid'))).items.every(r=>r.status==='repaid'));
+  await reply(admin.get(base+'/preview?status=draft'),400);
+  // Export ignores pagination but still applies the same filters/scope.
+  const binary=async(client,path)=>{
+    const res=await client.get(path).buffer(true).parse((stream,done)=>{
+      const chunks=[];stream.on('data',c=>chunks.push(c));stream.on('end',()=>done(null,Buffer.concat(chunks)));stream.on('error',done);
+    });
+    assert.equal(res.status,200);return res.body;
+  };
+  const ExcelJS=(await import('exceljs')).default;
+  const workbook=new ExcelJS.Workbook();
+  await workbook.xlsx.load(await binary(scoped,base+'/export.xlsx?status=active&page=2&pageSize=1'));
+  const sheet=workbook.getWorksheet('Staff loans');
+  assert.equal(sheet.getCell('D3').value,scopedAll.total);
+  assert.deepEqual(sheet.getRows(5,scopedAll.total).map(r=>r.getCell(1).value),scopedAll.items.map(r=>r.employeeCode));
+  assert.ok(!JSON.stringify(sheet.getSheetValues()).includes(outside.employeeCode));
+  const summary=JSON.stringify(workbook.getWorksheet('Overview').getSheetValues());
+  assert.ok(summary.includes('Outstanding')&&summary.includes(amount(total('outstanding'))));
+  assert.ok((await binary(scoped,base+'/export.pdf?status=active')).subarray(0,5).equals(Buffer.from('%PDF-')));
+  await reply(employeeClient.get(base+'/export.xlsx'),403);
+  assert.ok((await q("SELECT details FROM audit_logs WHERE action='report.export' AND entity_type='report'")).rows.some(r=>r.details.report==='staff-loan-balances'));
+  // The prior settlement report must now include loan-fund totals in its
+  // full-filter preview and exported overview.
+  const month=today.slice(0,7);
+  const settlement=await reply(admin.get('/api/reports/settlement-balances/preview?month='+month));
+  assert.ok(settlement.summaryMetrics.some(m=>m.label==='Loan fund outstanding'));
+  const settlementFile=new ExcelJS.Workbook();
+  await settlementFile.xlsx.load(await binary(admin,'/api/reports/settlement-balances/export.xlsx?month='+month));
+  assert.ok(JSON.stringify(settlementFile.getWorksheet('Overview').getSheetValues()).includes('Loan fund outstanding'));
+});
