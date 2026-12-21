@@ -757,7 +757,8 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .settlement-totals dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .settlement-period-totals { grid-template-columns: repeat(3,minmax(0,1fr)); padding-block: var(--space-sm); border-block: 1px solid var(--border); }
 .settlement-meta { font-size: .85rem; }
-.settlements-page .table { min-width: 1100px; }
+.settlements-page .table { min-width: 1380px; }
+.settlement-currency .settlement-totals { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .settlement-details .table { min-width: 700px; }
 .settlement-details .table th, .settlement-details .table td { white-space: nowrap; }
 .settlement-note { min-width: 100px; max-width: 280px; }

@@ -19,7 +19,7 @@ const costColumns = [
   money('gross', 'Gross pay'), money('salaryPaid', 'Net pay disbursed'),
   money('companyPension', 'Employer pension'), money('employerCost', 'Employer cost'),
 ];
-const kinds = [{ value: 'income_tax', label: 'Income tax' }, { value: 'pension', label: 'Pension' }];
+const kinds = [{ value: 'income_tax', label: 'Income tax' }, { value: 'pension', label: 'Pension' }, { value: 'staff_loan_repayment', label: 'Staff loan fund' }];
 
 function majorUnits(result, columns) {
   const amounts = columns.filter(column => column.type === 'money');
@@ -57,6 +57,7 @@ const balances = [
   money('incomeTaxBalance', 'Tax outstanding'), money('employeePension', 'Employee pension'),
   money('companyPension', 'Employer pension'), money('pension', 'Pension due'),
   money('pensionSettled', 'Pension settled'), money('pensionBalance', 'Pension outstanding'),
+  money('staffLoanRepayment', 'Loan fund due'), money('staffLoanSettled', 'Loan fund settled'), money('staffLoanBalance', 'Loan fund outstanding'),
 ];
 const payments = [
   { key: 'paymentDate', header: 'Payment date', width: 16 },
@@ -82,7 +83,7 @@ export const financeReports = [
     preview: readEmployerCostDetails,
   }],
   ['settlement-balances', {
-    ...settlement, title: 'Tax and pension settlement balances', columns: balances,
+    ...settlement, title: 'Payroll settlement balances', columns: balances,
     preview: async (user, filters) => majorUnits(await readSettlementBalances(user, filters), balances),
   }],
   ['settlement-payments', {
