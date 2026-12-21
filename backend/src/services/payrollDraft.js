@@ -1,3 +1,4 @@
+import { addStaffLoanDeductions, loadPayrollLoanCandidates } from './staffLoanPayroll.js';
 import { normalizeAllowances, benefitValues } from '../../../shared/allowances.mjs';
 import { loadAttendanceDeductions } from './payrollAttendance.js';
 import { HttpError } from '../middleware/error.js';
@@ -17,7 +18,7 @@ export function parsePeriodMonth(value) {
 }
 
 // Caller supplies one transaction and a consistent configuration. Inserts, item consumption and audit commit together.
-export async function generateDraft(db, { month, actorId, settings, brackets, otherTaxes, existingPeriod = null }) {
+export async function generateDraft(db, { month, actorId, settings, brackets, otherTaxes, existingPeriod = null, loanIntegration = false, loanCurrency }) {
   const problems = validateBrackets(brackets);
   if (problems.length) throw new HttpError(422, problems.join('; '), 'invalid_brackets');
   const { rows: employees } = await db.query(`SELECT e.id AS employee_id, e.employee_code, u.full_name, sp.id AS profile_id,
@@ -36,6 +37,7 @@ export async function generateDraft(db, { month, actorId, settings, brackets, ot
     await db.query('DELETE FROM payroll_entries WHERE period_id=$1', [period.id]);
   }
   const periodId = Number(period.id);
+  const loanCandidates = loanIntegration ? await loadPayrollLoanCandidates(db,employees.map(e=>Number(e.employee_id)),month) : new Map();
   for (const employee of employees) {
     const employeeId = Number(employee.employee_id);
     const deductions = await loadDeductions(db, employeeId, { lock: true });
@@ -46,6 +48,7 @@ export async function generateDraft(db, { month, actorId, settings, brackets, ot
       if (err instanceof PayrollError) throw new HttpError(422, err.message, err.code, { employeeId });
       throw err;
     }
+    if (loanIntegration) computed = addStaffLoanDeductions(computed,loanCandidates.get(employeeId),loanCurrency);
     const cols = ['period_id', 'employee_id', 'employee_code', 'employee_name', ...ENTRY_FIELDS.map(snake), 'allowances', 'benefits', 'benefit_minor'];
     const values = [periodId, employeeId, employee.employee_code, employee.full_name, ...ENTRY_FIELDS.map((key) => computed[key]), computed.allowances == null ? null : JSON.stringify(computed.allowances), computed.benefits == null ? null : JSON.stringify(computed.benefits), computed.benefitMinor ?? null];
     const { rows: [entry] } = await db.query(`INSERT INTO payroll_entries (${cols.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, values);

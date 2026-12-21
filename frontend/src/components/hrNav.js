@@ -13,6 +13,7 @@ export const HR_NAV = [
   { key: 'qr', label: 'QR Attendance', to: '/hr/qr' },
   { key: 'leave', label: 'Leave', to: '/hr/leave' },
   { key: 'payroll', label: 'Payroll', to: '/hr/payroll' },
+  { key: 'staff-loans', label: 'Staff Loans', to: '/hr/staff-loans' },
   { key: 'settlements', label: 'Settlements', to: '/hr/settlements' },
   { key: 'vacancies', label: 'Internal vacancies', to: '/hr/vacancies' },
   { key: 'announcements', label: 'Announcements', to: '/hr/announcements' },

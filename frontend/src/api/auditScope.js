@@ -8,6 +8,11 @@ export function auditScope(pathname,user){
  // Reports and workflow-only screens do not have an editable-record footer.
  if(path==='/payroll/company-costs'||path.startsWith('/payroll/company-costs/'))return null;
  // Recent sections have independent activity and audit permissions.
+ if(path==='/staff-loans'||path.startsWith('/staff-loans/')){
+  const hr=allowed(user,'audit.hr')&&(allowed(user,'staff_loans.manage')||allowed(user,'staff_loans.approve')||allowed(user,'staff_loans.adjust')||(allowed(user,'staff_loans.types.manage')&&companyHrAudit(user)));
+  const finance=(allowed(user,'staff_loans.disburse')||allowed(user,'staff_loans.repay')||allowed(user,'payroll.pay'))&&allowed(user,'audit.finance');
+  return allowed(user,'staff_loans.read')&&(hr||finance)?{area:'staff_loans',label:'Staff Loans'}:null;
+ }
  const recent=[
   ['/letters','letters','Letters',['letters.manage','letters.approve','letters.templates.manage']],
   ['/employees-progress','employees_progress','Employees Progress',['employees.progress.manage']],

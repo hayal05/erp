@@ -1,8 +1,18 @@
-import {EMPLOYEE_OPERATIONS,assertEmployeeActivityScope} from './employeeActivityScope.js';
+import {EMPLOYEE_OPERATIONS,assertEmployeeActivityScope,assertRecordEmployeeScope} from './employeeActivityScope.js';
 import {hasPermission,PERMISSIONS} from './permissions.js';
 import {permissionScope,scopeSql,assertAttendanceScope,assertEmployeeChangeScope,EMPLOYEE_CHANGE_PERMISSIONS} from './accessScope.js';
 import {HttpError} from '../middleware/error.js';
 export async function assertReviewScope(db,user,row){
+ if(row.permission==='staff_loans.adjust'){
+  const match=row.path.match(/^\/api\/staff-loans\/(\d+)\/(?:pause|resume|reschedule)$/);
+  if(!match)throw new HttpError(403,'Invalid loan adjustment','forbidden');
+  const id=Number(match[1]);
+  const employeeId=await assertRecordEmployeeScope(db,user,'staff_loans.read','staff_loans',id);
+  await assertRecordEmployeeScope(db,user,row.permission,'staff_loans',id);
+  const {rows:[e]}=await db.query('SELECT user_id FROM employees WHERE id=$1',[employeeId]);
+  if(Number(e?.user_id)===Number(user.id))throw new HttpError(403,'Borrowers cannot review their own loan adjustments','forbidden');
+  return;
+ }
  if(permissionScope(user,row.permission)===null)return;
  if(EMPLOYEE_OPERATIONS.some(o=>o.permission===row.permission))return assertEmployeeActivityScope(db,user,row.permission,row.path,row.payload_preview);
  if(EMPLOYEE_CHANGE_PERMISSIONS.includes(row.permission))return assertEmployeeChangeScope(db,user,row.path,row.payload_preview,row.permission);
@@ -13,9 +23,10 @@ export function requestVisibilitySql(user,params,alias='c'){
  // Ordinary cross-department proposal visibility must not reveal targeted
  // training calls or participant records to managers without training access.
  const privileged=(user.accessRoles??[]).some(r=>['admin','hr','finance'].includes(r));
- if(privileged&&hasPermission(user,'training.admin_read')&&permissionScope(user,'training.admin_read')===null)return 'TRUE';
- if(privileged&&!hasPermission(user,'training.admin_read')){params.push(user.id);return `(${alias}.permission NOT IN ('training.calls.manage','training.records.manage') OR ${alias}.requester_id=$${params.length})`;}
- const shared=privileged?[`${alias}.permission NOT IN ('training.calls.manage','training.records.manage')`]:[];
+ // Loan adjustments contain financial terms; even company-wide HR/Finance
+ // viewers see only their own requests or proposals they may review.
+ const allTraining=hasPermission(user,'training.admin_read')&&permissionScope(user,'training.admin_read')===null;
+ const shared=privileged?[allTraining?`${alias}.permission<>'staff_loans.adjust'`:`${alias}.permission NOT IN ('training.calls.manage','training.records.manage','staff_loans.adjust')`]:[];
  params.push(user.id);const own=`${alias}.requester_id=$${params.length}`;
  const areas=['hr','finance'].filter(area=>hasPermission(user,`changes.${area}.approve`));
  if(!areas.length)return `(${[...shared,own].join(' OR ')})`;

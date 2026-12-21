@@ -1,3 +1,4 @@
+import { staffLoanPayrollFingerprint } from './staffLoanPayroll.js';
 import crypto from 'node:crypto';
 import { employeeFingerprintRow, isPersonalDataField } from './employeePersonalData.js';
 import {config} from '../config.js';
@@ -36,6 +37,13 @@ async function trainingFingerprint(db,operation,body){
 }
 export async function fingerprint(db,policy,body={}){
  if(policy.trainingOperation)return trainingFingerprint(db,policy.trainingOperation,body);
+ if(policy.loanAdjustment){
+  const {rows}=await db.query(`SELECT jsonb_build_array(l.id,l.version,l.status,l.schedule_version,l.schedule_repaid_minor,
+    e.user_id,e.department_id,e.status,b.outstanding_minor,COALESCE(r.reserved_minor,0))::text AS state
+    FROM staff_loans l JOIN employees e ON e.id=l.employee_id JOIN staff_loan_balances b ON b.loan_id=l.id
+    LEFT JOIN staff_loan_payroll_reservations r ON r.loan_id=l.id WHERE l.id=$1`,[policy.loanAdjustment.id]);
+  return crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+ }
  const parts=[];
  for(const table of policy.tables){
   // Exclude login/session bookkeeping from the user identity fingerprint.
@@ -50,6 +58,7 @@ export async function fingerprint(db,policy,body={}){
   const {rows:[r]}=await db.query(`SELECT md5(COALESCE(string_agg(md5((${row})::text),'' ORDER BY md5((${row})::text)),'')) AS digest FROM ${table} t${scope?' WHERE id=$1':''}`,scope?[scope.id]:[]);
   parts.push(r.digest);
  }
+ if(policy.loanPayroll){const loanDigest=await staffLoanPayrollFingerprint(db,policy.loanPayroll);if(loanDigest)parts.push('staff-loan-payroll-v1',loanDigest);}
  return crypto.createHash('sha256').update(parts.join(':')).digest('hex');
 }
 export async function currentUser(db,id){
