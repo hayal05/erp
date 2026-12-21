@@ -1,4 +1,7 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
+import {onMutation} from '../api/client.js';
+import {dashboardIssueDefinition} from '../../../shared/dashboardIssues.mjs';
+import {issueHref} from './dashboardIssueLinks.js';
 import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList} from 'lucide-react';
 import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
@@ -11,9 +14,11 @@ const labels={present:'Present',late:'Late',absent:'Absent',on_leave:'On leave',
 const tone={present:'ok',late:'warn',absent:'danger',on_leave:'info',incomplete:'neutral'};
 export default function Dashboard(){
  const r=useResource('/dashboard');
+ const issues=useResource('/dashboard/issues');
+ useEffect(()=>onMutation(()=>{r.reload();issues.reload();}),[r.reload,issues.reload]);
  const [issuesOpen,setIssuesOpen]=useState(true);
  return <section className="stack dashboard"><div className="row between dashboard-heading"><h1>Dashboard</h1>{r.data && <div className="row"><time className="muted" dateTime={r.data.date}>{r.data.date}</time><Button size="sm" aria-controls="dashboard-essential-issues" aria-expanded={issuesOpen} onClick={()=>setIssuesOpen(open=>!open)}>{issuesOpen?'Hide essential issues':'Show essential issues'}</Button></div>}</div>
- {r.data?<DashboardContent data={r.data} issuesOpen={issuesOpen}/>:r.loading?<DashboardLoading issuesOpen={issuesOpen}/>:<ResourceState variant="dashboard" loading={r.loading} error={r.error} onRetry={r.reload}/>}
+ {r.data?<DashboardContent data={r.data} issuesOpen={issuesOpen} issues={issues}/>:r.loading?<DashboardLoading issuesOpen={issuesOpen}/>:<ResourceState variant="dashboard" loading={r.loading} error={r.error} onRetry={r.reload}/>}
  </section>;
 }
 // Use the same pane and grid layout during the initial load, without showing any placeholder data.
@@ -39,7 +44,7 @@ function DashboardLoading({issuesOpen}){
 function DashboardLoadingTable({title,columns}){
  return <div className="dashboard-tables"><section className="stack"><h2>{title}</h2><div className="table-wrap"><table className="table"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;
 }
-function DashboardContent({data:d,issuesOpen=true}){
+function DashboardContent({data:d,issuesOpen=true,issues}){
  const s=d.stats;
  const attendance=[{key:'employeeName',header:'Employee',render:r=><span className="dashboard-employee"><strong>{r.employeeName}</strong><small className="muted">{r.employeeCode}</small></span>},
   {key:'date',header:'Date',className:'nowrap'},{key:'status',header:'Status',render:r=><Badge tone={tone[r.status]??'neutral'}>{labels[r.status]??r.status}</Badge>},
@@ -65,6 +70,18 @@ function DashboardContent({data:d,issuesOpen=true}){
   </section>
   <aside id="dashboard-essential-issues" className="stack dashboard-pane dashboard-issues" aria-labelledby="dashboard-issues-title" hidden={!issuesOpen} tabIndex={0}>
   <h2 id="dashboard-issues-title">Essential issues</h2>
+  <DashboardIssueSummary data={d} resource={issues}/>
+  <div className="dashboard-tables"><section className="stack"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
+  </aside>
+ </div>;
+}
+
+function DashboardIssueSummary({data:d,resource}){
+ // Keep the existing summary visible while the new endpoint loads or is unavailable.
+ const s=d.stats;
+ if(!Array.isArray(resource?.data?.issues))return <>
+  {resource?.loading&&<p className="muted" role="status">Loading issue totals…</p>}
+  {resource?.error&&<div className="row"><span className="form-error" role="alert">Additional issue totals unavailable.</span><Button size="sm" onClick={resource.reload}>Try again</Button></div>}
   <div className="dashboard-issue-summary">
    <section className="card dashboard-issue-group" aria-labelledby="dashboard-urgent-title">
     <h3 id="dashboard-urgent-title">Urgent</h3>
@@ -79,9 +96,19 @@ function DashboardContent({data:d,issuesOpen=true}){
     {d.retirement?.retirementAge!=null?<dl><div><dt>Retirement within 3 months</dt><dd className="dashboard-number">{d.retirement.nearing}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
    </section>
   </div>
-  <div className="dashboard-tables"><section className="stack"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
-  </aside>
- </div>;
+ </>;
+ const groups=[['urgent','Urgent'],['pending','Pending'],['upcoming','Upcoming']];
+ const visible=resource.data.issues.filter(row=>dashboardIssueDefinition(row.key));
+ return <div className="dashboard-issue-summary">{groups.map(([group,title])=>{
+  const rows=visible.filter(row=>dashboardIssueDefinition(row.key).group===group);
+  return <section key={group} className="card dashboard-issue-group" aria-labelledby={`dashboard-${group}-title`}>
+   <h3 id={`dashboard-${group}-title`}>{title}</h3>
+   {rows.length?<dl>{rows.map(row=>{
+    const def=dashboardIssueDefinition(row.key);
+    return <div key={row.key}><dt>{row.count==null?def.label:<WorkspaceLink className="dashboard-issue-link" aria-label={def.label+": "+row.count} to={issueHref(row.key)}>{def.label}</WorkspaceLink>}</dt><dd className={row.count==null?'muted':'dashboard-number'}>{row.count==null?'Not set':row.count}</dd></div>;
+   })}</dl>:<span className="muted">No accessible issue categories</span>}
+  </section>;
+ })}</div>;
 }
 
 // Decorative icons are hidden by default; only the screen light-theme stylesheet displays them.

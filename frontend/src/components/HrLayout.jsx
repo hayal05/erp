@@ -5,6 +5,7 @@ import { GraduationCap, TrendingUp, ClipboardCheck, FileText, Hourglass, Chevron
 import AuditBottomBar from './AuditBottomBar.jsx';
 import {auditScope} from '../api/auditScope.js';
 import ApprovalNotice from './ApprovalNotice.jsx';
+import DashboardIssueRoute from '../pages/DashboardIssueRoute.jsx';
 import WorkspaceSwitcher from './WorkspaceSwitcher.jsx';
 import {canOpenPath,workspacePath,workspaceArea,isAdmin,allowed} from '../api/workspaces.js';
 import { useAuth } from '../api/auth.jsx';
@@ -113,7 +114,7 @@ export default function HrLayout() {
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
 
-      <main ref={mainRef} id="main" className="content" tabIndex={-1}><ApprovalNotice /><Outlet /></main>
+      <main ref={mainRef} id="main" className="content" tabIndex={-1}><ApprovalNotice /><DashboardIssueRoute><Outlet /></DashboardIssueRoute></main>
       {audit && <AuditBottomBar key={pathname} scope={audit} />}
     </div></PageRefreshProvider>
   );

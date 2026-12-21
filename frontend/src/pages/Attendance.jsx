@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import {usePermission} from '../api/auth.jsx';
@@ -57,8 +59,10 @@ export default function Attendance() {
   const pageRefresh = usePageRefresh();
   const canManage=usePermission('attendance.manage');
   const toast = useToast();
-  const [view, setView] = useState('today');
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const query=new URLSearchParams(useLocation().search);
+  const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value:'';
+  const [view, setView] = useState(()=>query.get('view')==='archive'?'archive':'today');
+  const [filters, setFilters] = useState(()=>({...NO_FILTERS,from:query.get('view')==='archive'?validDate(query.get('from')):'',to:query.get('view')==='archive'?validDate(query.get('to')):'',employeeId:positiveId(query.get('employeeId'))??'',status:query.get('status')==='incomplete'?'incomplete':''}));
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, today: '' });
   const [state, setState] = useState({ loading: true, error: '' });

@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {useState} from 'react';
 import {Plus} from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -22,7 +24,8 @@ export default function TrainingDevelopment({employee=false}){
 }
 function ManagementTraining(){
  const canCalls=usePermission('training.calls.manage'),canRecords=usePermission('training.records.manage');
- const [tab,setTab]=useState('calls'),[callFilter,setCallFilter]=useState(null);
+ const query=new URLSearchParams(useLocation().search),callId=positiveId(query.get('callId'));
+ const [tab,setTab]=useState(()=>callId?'records':'calls'),[callFilter,setCallFilter]=useState(()=>callId?{id:callId,title:(query.get('title')??'Training call').slice(0,200)}:null);
  const [callEdit,setCallEdit]=useState(null),[recordEdit,setRecordEdit]=useState(null),[picker,setPicker]=useState(null),[detail,setDetail]=useState(null);
  const [callPage,setCallPage]=useState(1),[callSearch,setCallSearch]=useState(''),[callStatus,setCallStatus]=useState(''),[callType,setCallType]=useState('');
  const [recordPage,setRecordPage]=useState(1),[recordSearch,setRecordSearch]=useState(''),[recordStatus,setRecordStatus]=useState('');

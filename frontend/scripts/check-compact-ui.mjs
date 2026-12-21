@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 import {permissionsFor} from '../../backend/src/services/permissions.js';
+import {dashboardIssueDefinitions} from '../../shared/dashboardIssues.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)),require=createRequire(import.meta.url);
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{StaticRouter}=require('react-router-dom/server');
 const person={id:1,employeeCode:'E-1',fullName:'Example Employee',username:'example',departmentId:1,positionId:1,department:'Operations',position:'Officer',startDate:'2025-01-01',today:'2026-10-30',employmentType:'full_time',status:'active',active:true,shiftId:1,shift:'Day',accessRoles:[],email:null,phone:null,positionHistory:[]};
@@ -15,6 +16,9 @@ const fixtures={'/retirement':{settings:{retirementAge:60,version:1},today:'2026
 const report={id:'monthly-attendance',title:'Monthly attendance summary',group:'Attendance',description:'Uses saved records.',
  filters:[{key:'month',label:'Attendance month',type:'month',required:true}],formats:['xlsx','pdf','docx'],columns:[]};
 fixtures['/reports']={today:'2026-10-30',items:[report,{...report,id:'payroll-register',title:'Payroll register',group:'Payroll'}]};
+fixtures['/dashboard/issues']={date:'2026-12-21',issues:dashboardIssueDefinitions.map((issue,i)=>({...issue,count:i}))};
+fixtures['/dashboard/issues/pending_leave']={date:'2026-12-21',issue:dashboardIssueDefinitions.find(issue=>issue.key==='pending_leave'),total:1,page:1,pageSize:25,items:[{id:'1',recordId:1,name:person.fullName,employeeCode:person.employeeCode,employeeId:1,detail:'Annual leave',date:'2026-12-22'}]};
+
 globalThis.__compactReview={user:null,fixtures};
 globalThis.document={body:{},documentElement:{dataset:{theme:'dark'}}};
 const extraExports={
@@ -142,6 +146,13 @@ try{
   assert.equal((metricMarkup.match(/<span hidden="" aria-hidden="true" class="day-metric-icon day-metric-/g)||[]).length,7,'All dashboard metric icons must be decorative and hidden by default');
   const fullDashboard=await render('pages/Dashboard.jsx');
   assert.match(fullDashboard, /aria-controls="dashboard-essential-issues" aria-expanded="true">Hide essential issues<\/button>/);
+  for(const issue of dashboardIssueDefinitions){
+   assert.ok(fullDashboard.includes(issue.label)&&fullDashboard.includes('/hr/'+issue.module+'?dashboardIssue='+issue.key),'Missing issue shortcut: '+issue.key);
+  }
+  const issueRecords=await render('App.jsx','default',{},'/finance/leave?dashboardIssue=pending_leave');
+  assert.ok(issueRecords.includes('1 matching record')&&issueRecords.includes('Annual leave')&&issueRecords.includes('/finance/leave?employeeId=1&amp;status=pending'),'Issue records must stay in their module and workspace');
+  assert.ok(!issueRecords.includes('dashboard-panes'),'Issue record list must not mount the dashboard');
+
   try{
    globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:true,error:''}};
    const loading=await render('pages/Dashboard.jsx');
@@ -219,9 +230,9 @@ try{
    const description=routeCase.path+' '+(routeCase.customGrants?.[0]?.name??routeCase.roles.join(','));
    assert.equal(routeMarkup.includes('class="dashboard-panes"'),routeCase.showDashboard,description+' dashboard visibility');
    assert.equal(routeMarkup.includes('id="dashboard-essential-issues"'),routeCase.showDashboard,description+' issues visibility');
-   assert.equal(dashboardCalls.length,routeCase.showDashboard?1:0,description+' must not request extra dashboard API endpoints');
+   assert.equal(dashboardCalls.length,routeCase.showDashboard?2:0,description+' must request only the dashboard and issue summary');
    if(routeCase.showDashboard){
-    assert.deepEqual(dashboardCalls,[{path:'/dashboard',query:undefined}]);
+    assert.deepEqual(dashboardCalls,[{path:'/dashboard',query:undefined},{path:'/dashboard/issues',query:undefined}]);
     assert.match(routeMarkup,/<main[^>]*class="content"[^>]*><section class="stack dashboard">/,'Dashboard-scoped layout must target the real direct child of management content');
     const workspace=routeCase.path;
     assert.ok(routeMarkup.includes(`href="${workspace}/leave"`)&&routeMarkup.includes(`href="${workspace}/retirement"`),description+' links must remain inside the existing workspace');

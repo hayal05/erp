@@ -28,7 +28,8 @@ export default function Employees() {
   const pageRefresh = usePageRefresh();
   const canManage=usePermission('employees.manage'),canManageStatus=usePermission('employees.status.manage'),canReadSalary=usePermission('payroll.read');
   const toast = useToast();
-  const [filters, setFilters] = useState({ search: '', status: '', departmentId: '' });
+  const query=new URLSearchParams(useLocation().search);
+  const [filters, setFilters] = useState(()=>({search:(query.get('search')??'').slice(0,100),status:query.get('status')==='active'?'active':'',departmentId:''}));
   const [page, setPage] = useState(1);
   const search = useDebounced(filters.search);
   const [data, setData] = useState({ items: [], total: 0 });

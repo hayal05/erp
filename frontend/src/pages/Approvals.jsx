@@ -1,3 +1,5 @@
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import AttachmentDownload from '../components/AttachmentDownload.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {useEffect,useState} from 'react';
@@ -20,6 +22,7 @@ const when=value=>value?new Date(value).toLocaleString():'—';
 const statusTone=status=>status==='pending'?'warn':status==='approved'?'ok':status==='rejected'?'danger':'neutral';
 export default function Approvals(){
  const pageRefresh=usePageRefresh(),{user}=useAuth();
+ const requestId=positiveId(new URLSearchParams(useLocation().search).get('requestId'));
  const [loading,setLoading]=useState(true);
  const [view,setView]=useState('pending'),[page,setPage]=useState(1),[data,setData]=useState(null),[selected,setSelected]=useState(null),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,setVersion]=useState(0),[notice,setNotice]=useState('');
  useEffect(()=>{
@@ -27,6 +30,12 @@ export default function Approvals(){
   get('/change-requests',{view,page},{signal:ctrl.signal}).then(r=>{if(!ctrl.signal.aborted)setData(r);}).catch(e=>{if(!ctrl.signal.aborted){setData(null);setError(e.message);}}).finally(()=>{if(!ctrl.signal.aborted)setLoading(false);});
   return ()=>ctrl.abort();
  },[view,page,version,pageRefresh]);
+ useEffect(()=>{
+  if(!requestId)return undefined;
+  const ctrl=new AbortController();setBusy(true);
+  get('/change-requests/'+requestId,undefined,{signal:ctrl.signal}).then(row=>{if(!ctrl.signal.aborted)setSelected(row);}).catch(e=>{if(!ctrl.signal.aborted)setError(e.message);}).finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
+  return ()=>ctrl.abort();
+ },[requestId]);
  // The list stays redacted. Only load the protected proposal when its detail is opened.
  const openDetail=async row=>{
   setBusy(true);setReason('');setError('');
