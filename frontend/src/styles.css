@@ -448,6 +448,7 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .dashboard-issue-group dl > div { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
 .dashboard-issue-group dt, .dashboard-issue-group > .muted { min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
 .dashboard-issue-group dd { flex-shrink: 0; font-size: 1.25rem; }
+.dashboard-issue-link { text-decoration: none; }
 .dashboard-issue-link::after { content: ""; position: absolute; inset: 0; }
 /* On stacked tablet layouts, let the three short issue summaries share a row when they fit. */
 @media screen and (max-width: 1199px) {
