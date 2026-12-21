@@ -53,7 +53,7 @@ test('toasts: add keeps newest, caps the stack, remove by id', () => {
 
 // ---- WCAG contrast of the colour tokens, in both themes ----
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-const dayCss = readFileSync(new URL('../src/day-theme.css', import.meta.url), 'utf8');
+const screenCss = readFileSync(new URL('../src/screen-theme.css', import.meta.url), 'utf8');
 const block = (selector, source = css) => {
   const m = source.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
   assert.ok(m, `block ${selector} not found`);
@@ -66,7 +66,12 @@ const lum = (hex) => {
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-const themes = { dark: block(':root, :root[data-theme="dark"]'), light: block(':root[data-theme="light"]'), dayScreen: { ...block(':root[data-theme="light"]'), ...block(':root[data-theme="light"]', dayCss) } };
+const themes = {
+  dark: block(':root, :root[data-theme="dark"]'),
+  light: block(':root[data-theme="light"]'),
+  dayScreen: { ...block(':root[data-theme="light"]'), ...block(':root[data-theme="light"]', screenCss) },
+  nightScreen: { ...block(':root, :root[data-theme="dark"]'), ...block(':root:not([data-theme]), :root[data-theme="dark"]', screenCss) },
+};
 // [foreground, background, minimum ratio]: 4.5 for text, 3 for control borders (WCAG 1.4.11)
 const PAIRS = [
   ['text', 'bg', 4.5], ['text', 'surface', 4.5], ['text', 'surface-2', 4.5],
@@ -88,19 +93,19 @@ for (const [name, tokens] of Object.entries(themes)) {
   });
 }
 
-test('day mode: navy navigation, table surfaces, focus and status fills meet contrast targets', () => {
-  const tokens = themes.dayScreen;
+for(const [name,tokens] of Object.entries({day:themes.dayScreen,night:themes.nightScreen})){
+test(`${name} mode: navigation, table surfaces, focus and status fills meet contrast targets`, () => {
   const pairs = [
-    ['day-nav-text', 'day-nav-bg', 4.5], ['day-nav-active-text', 'day-nav-hover', 4.5],
-    ['day-nav-active-text', 'day-nav-active', 4.5], ['day-nav-indicator', 'day-nav-bg', 3],
-    ['day-nav-indicator', 'day-nav-active', 3], ['day-nav-indicator', 'day-nav-hover', 3],
-    ['on-accent', 'day-accent-hover', 4.5], ['ok', 'day-ok-bg', 4.5],
-    ['warn', 'day-warn-bg', 4.5], ['danger', 'day-danger-bg', 4.5],
-    ['day-accent-hover', 'day-info-bg', 4.5], ['muted', 'day-neutral-bg', 4.5],
-    ['accent', 'surface-2', 4.5], ['accent', 'day-info-bg', 3],
-    ...['day-table-head', 'day-table-stripe', 'day-row-hover'].flatMap(bg =>
-      ['text', 'muted', 'day-accent-hover'].map(fg => [fg, bg, 4.5])),
-    ['input-border', 'day-table-stripe', 3], ['text', 'day-info-bg', 4.5],
+    ['ui-nav-text', 'ui-nav-bg', 4.5], ['ui-nav-active-text', 'ui-nav-hover', 4.5],
+    ['ui-nav-active-text', 'ui-nav-active', 4.5], ['ui-nav-indicator', 'ui-nav-bg', 3],
+    ['ui-nav-indicator', 'ui-nav-active', 3], ['ui-nav-indicator', 'ui-nav-hover', 3],
+    ['on-accent', 'ui-accent-hover', 4.5], ['ok', 'ui-ok-bg', 4.5],
+    ['warn', 'ui-warn-bg', 4.5], ['danger', 'ui-danger-bg', 4.5],
+    ['ui-accent-hover', 'ui-info-bg', 4.5], ['muted', 'ui-neutral-bg', 4.5],
+    ['accent', 'surface-2', 4.5], ['accent', 'ui-info-bg', 3],
+    ...['ui-table-head', 'ui-table-stripe', 'ui-row-hover'].flatMap(bg =>
+      ['text', 'muted', 'ui-accent-hover'].map(fg => [fg, bg, 4.5])),
+    ['input-border', 'ui-table-stripe', 3], ['text', 'ui-info-bg', 4.5],
   ];
   for (const [fg, bg, min] of pairs) {
     assert.ok(tokens[fg] && tokens[bg], `missing token ${fg}/${bg}`);
@@ -108,25 +113,56 @@ test('day mode: navy navigation, table surfaces, focus and status fills meet con
     assert.ok(r >= min, `${fg} on ${bg}: ${r.toFixed(2)} < ${min}`);
   }
 });
+}
 
-test('day mode: every rule is scoped to screen and explicit light mode; loaded after shared CSS', () => {
-  const stylesheet = postcss.parse(dayCss);
-  let rules = 0;
-  stylesheet.walkRules(rule => {
-    rules++;
-    for (const selector of rule.selectors) {
-      assert.match(selector, /^:root\[data-theme="light"\](?:$|\s)/, selector);
+test('screen theme: one shared component design, with palette-only overrides and no print changes',()=>{
+  const stylesheet=postcss.parse(screenCss);
+  const shared=':root:is([data-theme="light"], [data-theme="dark"], :not([data-theme]))';
+  const palettes=new Map();
+  let sharedRules=0;
+  stylesheet.walkRules(rule=>{
+    assert.equal(rule.parent.type,'atrule');
+    assert.equal(rule.parent.name,'media');
+    assert.match(rule.parent.params,/^screen(?:$| and )/);
+    if(rule.selector===shared||rule.selectors.every(selector=>selector.startsWith(shared+' '))){
+      sharedRules++;
+    }else{
+      assert.ok(rule.selector===':root[data-theme="light"]'||rule.selector===':root:not([data-theme]), :root[data-theme="dark"]',rule.selector);
+      assert.equal(rule.parent.params,'screen');
+      const tokens=new Set();
+      rule.walkDecls(d=>{
+        assert.ok(d.prop.startsWith('--')||d.prop==='color-scheme',`theme-specific component geometry: ${d.prop}`);
+        if(d.prop.startsWith('--ui-'))tokens.add(d.prop);
+        if(d.prop==='color-scheme')assert.equal(d.value,'light');
+      });
+      palettes.set(rule.selector,tokens);
     }
-    assert.equal(rule.parent.type, 'atrule');
-    assert.equal(rule.parent.name, 'media');
-    assert.match(rule.parent.params, /^screen(?:$| and )/);
   });
-  assert.ok(rules >= 30, 'light-theme overrides must be present');
-  stylesheet.walkAtRules(at => assert.equal(at.name, 'media', 'no unscoped imports or other at-rules'));
-  const main = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
-  assert.match(main, /import '\.\/styles\.css';\s*import '\.\/day-theme\.css';/);
-  assert.match(dayCss, /@media screen and \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)/);
-  assert.match(dayCss, /@media screen and \(max-width: 480px\)\s*\{\s*:root\[data-theme="light"\] \.dashboard-mini \.day-metric-icon \{ display: none; \}/);
+  assert.ok(sharedRules>=30,'shared component rules must be present');
+  assert.equal(palettes.size,2,'both palettes must be defined');
+  const [light,night]=palettes.values();
+  assert.deepEqual([...light].sort(),[...night].sort(),'both modes must define the same companion tokens');
+  // All shared palette token references must be supplied by both modes.
+  const references=[...screenCss.matchAll(/var\((--ui-[\w-]+)\)/g)].map(m=>m[1]);
+  for(const token of references)assert.ok(light.has(token)&&night.has(token),token);
+  stylesheet.walkAtRules(at=>assert.equal(at.name,'media','no unscoped imports or other at-rules'));
+  const main=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
+  assert.match(main,/import '\.\/styles\.css';\s*import '\.\/screen-theme\.css';/);
+  assert.match(screenCss,/@media screen and \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)/);
+  const findRule=(suffix,media='screen')=>{
+    let found;
+    stylesheet.walkRules(rule=>{if(rule.selectors.includes(shared+' '+suffix)&&rule.parent.params===media)found=rule;});
+    assert.ok(found,`missing common rule ${suffix}`);
+    return Object.fromEntries(found.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  };
+  for(const suffix of ['.btn','.icon-btn','.user-chip','.sidebar .nav-item']){
+    assert.equal(findRule(suffix)['border-radius'],'var(--radius-sm)',suffix);
+  }
+  assert.equal(findRule('.dashboard-mini .day-metric-icon','screen and (max-width: 480px)').display,'none');
+  assert.equal(findRule('.day-metric-icon').display,'inline-flex');
+  assert.equal(findRule('.table thead th')['font-weight'],'600');
+  assert.equal(findRule('.modal-head')['border-bottom'],'1px solid var(--border)');
+  assert.equal(findRule('.portal-tabs .tab','screen and (min-width: 769px) and (hover: hover) and (pointer: fine)')['border-radius'],'var(--radius-sm)');
 });
 
 test('numbered directory pagination keeps page windows bounded and includes the current page',()=>{

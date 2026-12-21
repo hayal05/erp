@@ -1,0 +1,161 @@
+/* Shared screen design, based on the approved day-mode UI.
+   Only palette tokens vary with the theme. Print keeps the original base stylesheet.
+   Explicit theme roots (and the dark default) share identical component rules and breakpoints. */
+@media screen {
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f6fc;         --bg-sidebar: #ffffff;
+    --surface: #ffffff;    --surface-2: #edf2fa;
+    --border: #dfe6ee;     --input-bg: #ffffff;       --input-border: #7a8ba1;
+    --text: #172b4d;       --muted: #52647a;
+    --accent: #2563eb;     --on-accent: #ffffff;
+    --danger: #b91c1c;     --warn: #92400e;           --ok: #166534;
+    --overlay: rgba(23, 43, 77, .45);
+    --shadow: 0 12px 32px rgba(23, 43, 77, .16);
+    --ui-nav-bg: #172b4d; --ui-nav-text: #dce6f5;
+    --ui-nav-hover: #233d60; --ui-nav-active: #2b4a75;
+    --ui-nav-active-text: #ffffff; --ui-nav-indicator: #93c5fd;
+    --ui-accent-hover: #1d4ed8; --ui-table-head: #e8eff8;
+    --ui-table-stripe: #f8fafd; --ui-row-hover: #eaf2ff;
+    --ui-ok-bg: #dcfce7; --ui-warn-bg: #fef3c7;
+    --ui-danger-bg: #fee2e2; --ui-info-bg: #dbeafe;
+    --ui-neutral-bg: #e2e8f0;
+    --ui-card-shadow: 0 2px 8px rgba(23, 43, 77, .06);
+    --ui-portal-shadow: 0 -2px 8px rgba(23, 43, 77, .06);
+    --ui-focus-ring: rgba(37, 99, 235, .14);
+  }
+
+  /* Reuse the existing night palette, with contrasting dark companion surfaces. */
+  :root:not([data-theme]), :root[data-theme="dark"] {
+    --accent: #48b6ff; /* Slightly brighter for contrast on the shared filled controls. */
+    --ui-nav-bg: #1a2128; --ui-nav-text: #a9b5c1;
+    --ui-nav-hover: #2a343e; --ui-nav-active: #34404c;
+    --ui-nav-active-text: #eef2f6; --ui-nav-indicator: #3db0ff;
+    --ui-accent-hover: #6fc4ff; --ui-table-head: #34404c;
+    --ui-table-stripe: #2e3944; --ui-row-hover: #34404c;
+    --ui-ok-bg: #173c32; --ui-warn-bg: #42351e;
+    --ui-danger-bg: #462d34; --ui-info-bg: #223f55;
+    --ui-neutral-bg: #34404c;
+    --ui-card-shadow: 0 2px 8px rgba(0, 0, 0, .20);
+    --ui-portal-shadow: 0 -2px 8px rgba(0, 0, 0, .20);
+    --ui-focus-ring: rgba(61, 176, 255, .22);
+  }
+
+  /* Surfaces and hierarchy */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) h1 { font-weight: 700; letter-spacing: -.025em; }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) h2,
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) h3 { font-weight: 650; letter-spacing: -.01em; }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) a:not([class]) { color: var(--ui-accent-hover); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .card,
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .table-wrap { box-shadow: var(--ui-card-shadow); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .topbar,
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-top { box-shadow: var(--ui-card-shadow); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .brand { color: var(--text); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .user-chip { border-radius: var(--radius-sm); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .management-account > summary:hover,
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-account > summary:hover { background: var(--surface-2); }
+
+  /* The management sidebar and its mobile drawer share the approved navigation geometry. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .sidebar {
+    background: var(--ui-nav-bg); border-right-color: var(--ui-nav-bg);
+    color: var(--ui-nav-text); scrollbar-color: var(--ui-nav-active) var(--ui-nav-bg);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .sidebar nav { padding-inline: 6px; }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .sidebar .nav-item { color: var(--ui-nav-text); border-radius: var(--radius-sm); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .sidebar .nav-item:hover {
+    color: var(--ui-nav-active-text); background: var(--ui-nav-hover);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .sidebar .nav-item.active {
+    color: var(--ui-nav-active-text); background: var(--ui-nav-active);
+    border-left-color: var(--ui-nav-indicator);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .sidebar .nav-item:focus-visible {
+    outline-color: var(--ui-nav-indicator); outline-offset: -3px;
+  }
+
+  /* Touch-first employee portal retains its existing bottom navigation. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs { box-shadow: var(--ui-portal-shadow); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab { color: var(--muted); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab:hover { background: var(--surface-2); color: var(--text); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab.active {
+    color: var(--ui-accent-hover); background: var(--ui-info-bg); border-top-color: var(--accent);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab:focus-visible { outline-offset: -3px; }
+
+  /* Buttons and inputs retain shared compact sizing and touch targets. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .btn { border-radius: var(--radius-sm); background: var(--surface); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .btn:hover:not(:disabled) { background: var(--surface-2); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .btn.primary { background: var(--accent); border-color: var(--accent); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .btn.primary:hover:not(:disabled) {
+    background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); filter: none;
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .btn.danger:hover:not(:disabled) { background: var(--ui-danger-bg); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .icon-btn { border-radius: var(--radius-sm); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) :is(.field input, .field textarea, .password-row input)::placeholder {
+    color: var(--muted); opacity: 1;
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) :is(.field input, .field select, .field textarea, .password-row input):focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px var(--ui-focus-ring);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .field [aria-invalid="true"]:focus { border-color: var(--danger); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .modal-head { align-items: center; border-bottom: 1px solid var(--border); padding-bottom: var(--space-xs); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .toast { background: var(--surface); }
+
+  /* Keep selected edit rows distinct from zebra striping and row hover. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .table thead th {
+    background: var(--ui-table-head); color: var(--text); font-weight: 600;
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .table tbody tr:nth-child(even):not(.allowance-row-selected, [aria-selected="true"]) {
+    background: var(--ui-table-stripe);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .table tbody tr.clickable:hover:not(.allowance-row-selected, [aria-selected="true"]) {
+    background: var(--ui-row-hover);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .allowance-edit-table .allowance-row-selected { background: var(--ui-info-bg); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .allowance-table .allowance-header { background: var(--ui-table-head); }
+
+  /* Status labels retain their text and use high-contrast tinted fills. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.ok { color: var(--ok); background: var(--ui-ok-bg); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.warn { color: var(--warn); background: var(--ui-warn-bg); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.danger { color: var(--danger); background: var(--ui-danger-bg); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.info { color: var(--ui-accent-hover); background: var(--ui-info-bg); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.neutral { color: var(--muted); background: var(--ui-neutral-bg); }
+
+  /* Display the existing decorative metric icons in both screen themes; leave print unchanged. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .dashboard-stat h2,
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .dashboard-mini h2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .dashboard-number { font-weight: 750; }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; flex: none; border-radius: 7px;
+    background: var(--ui-info-bg); color: var(--ui-accent-hover);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-ok { background: var(--ui-ok-bg); color: var(--ok); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-warn { background: var(--ui-warn-bg); color: var(--warn); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-danger { background: var(--ui-danger-bg); color: var(--danger); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-neutral { background: var(--ui-neutral-bg); color: var(--muted); }
+}
+
+/* Match the employee portal's existing desktop sidebar breakpoint exactly. */
+@media screen and (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs {
+    background: var(--ui-nav-bg); border-right-color: var(--ui-nav-bg);
+    padding-inline: 6px; box-shadow: none; scrollbar-color: var(--ui-nav-active) var(--ui-nav-bg);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab { color: var(--ui-nav-text); border-radius: var(--radius-sm); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab:hover {
+    color: var(--ui-nav-active-text); background: var(--ui-nav-hover);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab.active {
+    color: var(--ui-nav-active-text); background: var(--ui-nav-active);
+    border-left-color: var(--ui-nav-indicator);
+  }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .portal-tabs .tab:focus-visible { outline-color: var(--ui-nav-indicator); }
+}
+
+/* Preserve the existing two-column metric cards at very narrow widths. */
+@media screen and (max-width: 480px) {
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .dashboard-mini .day-metric-icon { display: none; }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .dashboard-stat .day-metric-icon { width: 22px; height: 22px; }
+}

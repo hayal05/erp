@@ -111,7 +111,7 @@ function DashboardIssueSummary({data:d,resource}){
  })}</div>;
 }
 
-// Decorative icons are hidden by default; only the screen light-theme stylesheet displays them.
+// Decorative icons are hidden by default; the shared screen-theme stylesheet displays them in both modes.
 function DayMetricIcon({icon:Icon,tone='info'}){
  return <span hidden aria-hidden="true" className={`day-metric-icon day-metric-${tone}`}><Icon size={16} focusable="false"/></span>;
 }
