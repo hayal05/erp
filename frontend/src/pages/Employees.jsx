@@ -1,5 +1,4 @@
-import {Link,useLocation} from 'react-router-dom';
-import {workspacePath} from '../api/workspaces.js';
+import {useLocation} from 'react-router-dom';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {usePermission} from '../api/auth.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,7 +11,7 @@ import { useToast } from '../components/Toast.jsx';
 import { get, post } from '../api/client.js';
 import SalaryProfileDialog from './SalaryProfileDialog.jsx';
 import EmployeeDialog from './EmployeeDialog.jsx';
-import EmployeeStatusMenu from './EmployeeStatusMenu.jsx';
+import EmployeeActionsMenu from './EmployeeActionsMenu.jsx';
 import { employeeStatusLabel, employeeStatusTone, EMPLOYEE_STATUS_FILTERS, employeeStatusQuery } from './employeeStatus.js';
 
 const PAGE_SIZE = 20;
@@ -73,46 +72,29 @@ export default function Employees() {
     }
   }
 
-  const columns = [
-    { key: 'employeeCode', header: 'ID', className: 'nowrap' },
-    { key: 'fullName', header: 'Name', render: (r) => <strong>{r.fullName}</strong> },
-    { key: 'departmentName', header: 'Department', render: (r) => r.departmentName ?? '—' },
-    { key: 'jobTitle', header: 'Title', render: (r) => r.jobTitle ?? '—' },
-    { key: 'employmentType', header: 'Type', className: 'nowrap', render: (r) => TYPE_LABEL[r.employmentType] },
-    { key: 'shiftName', header: 'Shift', className: 'nowrap' },
-    { key: 'status', header: 'Status', render: (r) => <Badge tone={employeeStatusTone(r)}>{employeeStatusLabel(r)}</Badge> },
-    { key: 'actions', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => (
-      <span className="row">
-        <EmployeeProfileLink employee={r}/>
-        {canManage&&r.canManage!==false&&<Button size="sm" onClick={() => setDialog({ employee: r })} aria-label={`Edit ${r.fullName}`}>Edit</Button>}
-        {canReadSalary&&r.canReadSalary!==false&&<Button size="sm" onClick={() => setSalaryEmployee(r)} aria-label={`Salary for ${r.fullName}`}>Salary</Button>}
-        {canManageStatus && r.canManageStatus!==false && <>
-          {r.status !== 'active' && <Button size="sm" onClick={() => setConfirm({employee:r,action:{value:'activate',label:'Activate',past:'activated'},reason:'',busy:false})} aria-label={`Activate ${r.fullName}`}>Activate</Button>}
-          <EmployeeStatusMenu employee={r} onSelect={action=>setConfirm({employee:r,action,reason:'',busy:false})}/>
-        </>}
-      </span>
-    ) },
-  ];
-
   return (
     <section className="stack employees-page">
-      <div className="row between">
+      <div className="row employees-heading">
         <h1>Employees</h1>
-        {canManage && lookups.canCreate!==false && <Button size="sm" variant="primary" onClick={() => setDialog({ employee: null })} disabled={!lookups.shifts.length}
-          title={lookups.shifts.length ? undefined : 'Create a shift first (Settings)'}><Plus size={16} aria-hidden="true" /> Add employee</Button>}
+        {!state.loading&&!state.error&&<span className="muted employees-total">{data.total.toLocaleString()} {data.total===1?'employee':'employees'}{filters.search||filters.departmentId||filters.status?' found':''}</span>}
       </div>
 
-      <div className="toolbar">
+      <div className={`toolbar employees-toolbar${canManage&&lookups.canCreate!==false?' employees-toolbar-with-action':''}`}>
         <Field className="employee-search" label="Search" type="search" placeholder="Name, username, email or ID" value={filters.search} onChange={setFilter('search')} maxLength={100} />
         <Field as="select" hideLabel label="Department" placeholder="All departments" value={filters.departmentId} onChange={setFilter('departmentId')}
           options={lookups.departments.map((d) => ({ value: d.id, label: d.name }))} />
         <Field as="select" hideLabel label="Status" placeholder="All statuses" value={filters.status} onChange={setFilter('status')}
           options={EMPLOYEE_STATUS_FILTERS} />
+        {canManage && lookups.canCreate!==false && <Button size="sm" variant="primary" className="employees-add-button" onClick={() => setDialog({ employee: null })} disabled={!lookups.shifts.length}
+          title={lookups.shifts.length ? undefined : 'Create a shift first (Settings)'}><Plus size={16} aria-hidden="true" /> Add employee</Button>}
       </div>
 
-      <Table caption="Employees" columns={columns} rows={data.items} loading={state.loading} error={state.error} onRetry={refresh}
+      <EmployeeDirectoryTable rows={data.items} loading={state.loading} error={state.error} onRetry={refresh}
+        canManage={canManage} canReadSalary={canReadSalary} canManageStatus={canManageStatus}
+        onEdit={employee=>setDialog({employee})} onSalary={setSalaryEmployee}
+        onSelect={(employee,action)=>setConfirm({employee,action,reason:'',busy:false})}
         empty={filters.search || filters.status || filters.departmentId ? 'No employees match these filters' : 'No employees yet. Add the first one.'} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} numbered itemLabel="employees" />
 
       {dialog && (
         <EmployeeDetailsDialog key={dialog.employee?.id ?? 'new'} employee={dialog.employee} departments={(lookups.writeDepartments??lookups.departments).filter(d=>dialog.employee||!lookups.createDepartmentIds||lookups.createDepartmentIds.includes(d.id))} shifts={lookups.shifts}
@@ -139,9 +121,18 @@ export default function Employees() {
   );
 }
 
-export function EmployeeProfileLink({employee}){
- const {pathname}=useLocation();
- return <Link className="btn sm" to={workspacePath(`/hr/employees/${employee.id}/profile`,pathname)} aria-label={`Profile for ${employee.fullName}`}>Profile</Link>;
+export function EmployeeDirectoryTable({canManage,canReadSalary,canManageStatus,onEdit,onSalary,onSelect,...tableProps}){
+  const columns=[
+    {key:'employeeCode',header:'Employee ID',className:'nowrap'},
+    {key:'fullName',header:'Name',render:r=><strong>{r.fullName}</strong>},
+    {key:'departmentName',header:'Department',render:r=>r.departmentName??'—'},
+    {key:'jobTitle',header:'Position',render:r=>r.jobTitle??'—'},
+    {key:'employmentType',header:'Employment type',className:'nowrap',render:r=>TYPE_LABEL[r.employmentType]},
+    {key:'status',header:'Status',className:'nowrap',render:r=><Badge tone={employeeStatusTone(r)}>{employeeStatusLabel(r)}</Badge>},
+    {key:'actions',header:<span className="sr-only">Actions</span>,className:'employee-row-actions',render:r=>
+      <EmployeeActionsMenu employee={r} {...{canManage,canReadSalary,canManageStatus,onEdit,onSalary,onSelect}}/>},
+  ];
+  return <Table caption="Employees" columns={columns} {...tableProps}/>;
 }
 
 // Private personal data is excluded from the directory response. Load the current
