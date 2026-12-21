@@ -41,6 +41,20 @@ function DashboardContent({data:d,issuesOpen=true}){
   </section>
   <aside id="dashboard-essential-issues" className="stack dashboard-pane dashboard-issues" aria-labelledby="dashboard-issues-title" hidden={!issuesOpen} tabIndex={0}>
   <h2 id="dashboard-issues-title">Essential issues</h2>
+  <div className="dashboard-issue-summary">
+   <section className="card dashboard-issue-group" aria-labelledby="dashboard-urgent-title">
+    <h3 id="dashboard-urgent-title">Urgent</h3>
+    {d.retirement?.retirementAge!=null?<dl><div><dt>Retirement age reached</dt><dd className="dashboard-number">{d.retirement.passed}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
+   </section>
+   <section className="card dashboard-issue-group" aria-labelledby="dashboard-pending-title">
+    <h3 id="dashboard-pending-title">Pending</h3>
+    <dl><div><dt>Leave requests</dt><dd className="dashboard-number">{s.pendingLeave}</dd></div></dl>
+   </section>
+   <section className="card dashboard-issue-group" aria-labelledby="dashboard-upcoming-title">
+    <h3 id="dashboard-upcoming-title">Upcoming</h3>
+    {d.retirement?.retirementAge!=null?<dl><div><dt>Retirement within 3 months</dt><dd className="dashboard-number">{d.retirement.nearing}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
+   </section>
+  </div>
   <div className="dashboard-tables"><section className="stack"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
   </aside>
  </div>;

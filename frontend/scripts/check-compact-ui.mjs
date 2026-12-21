@@ -151,6 +151,24 @@ try{
   assert.equal((workforce.match(/class="card dashboard-chart"/g)||[]).length,2,'Do not add or remove charts');
 
   assert.ok(issues.includes('Essential issues')&&issues.includes('Pending leave requests')&&!issues.includes('Recent attendance'));
+  const prioritySections=['dashboard-urgent-title','dashboard-pending-title','dashboard-upcoming-title','Pending leave requests'];
+  const priorityStarts=prioritySections.map(id=>issues.indexOf(id));
+  assert.ok(priorityStarts.every((start,i)=>start>=0&&(i===0||start>priorityStarts[i-1])),'Essential issues should show urgent, pending and upcoming summaries before existing leave records');
+  assert.match(issues,/<dt>Retirement age reached<\/dt><dd class="dashboard-number">2<\/dd>/);
+  assert.match(issues,/<dt>Leave requests<\/dt><dd class="dashboard-number">0<\/dd>/);
+  assert.match(issues,/<dt>Retirement within 3 months<\/dt><dd class="dashboard-number">4<\/dd>/);
+  const issueData={...fixtures['/dashboard'],stats:{...fixtures['/dashboard'].stats,pendingLeave:17},retirement:{retirementAge:60,passed:0,nearing:0},pendingLeave:[{id:1,employeeName:'Example Employee',leaveType:'Annual leave',start:'2026-12-21',end:'2026-12-23',days:3}]};
+  const populated=await render('pages/Dashboard.jsx','DashboardContent',{data:issueData},'/finance');
+  const summary=populated.slice(populated.indexOf('<aside id="dashboard-essential-issues"'));
+  assert.match(summary,/<dt>Leave requests<\/dt><dd class="dashboard-number">17<\/dd>/,'Use the existing total, not the limited table row count');
+  assert.match(summary,/<dt>Retirement age reached<\/dt><dd class="dashboard-number">0<\/dd>/);
+  assert.match(summary,/<dt>Retirement within 3 months<\/dt><dd class="dashboard-number">0<\/dd>/);
+  assert.ok(summary.includes('Example Employee')&&summary.includes('Annual leave')&&summary.includes('href="/finance/leave"'),'Preserve existing request rows and workspace link');
+  const unavailable=await render('pages/Dashboard.jsx','DashboardContent',{data:{...issueData,retirement:{retirementAge:null,passed:null,nearing:null}}});
+  const unavailableIssues=unavailable.slice(unavailable.indexOf('<aside id="dashboard-essential-issues"'));
+  assert.equal((unavailableIssues.match(/Retirement age not set/g)||[]).length,2);
+  assert.ok(!unavailableIssues.includes('Retirement age reached')&&!unavailableIssues.includes('Retirement within 3 months'),'Do not imply known retirement counts when no retirement age is configured');
+
   const collapsed=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issuesOpen:false});
   assert.ok(collapsed.includes('dashboard-panes-collapsed')&&/<aside id="dashboard-essential-issues"[^>]* hidden=""/.test(collapsed),'Collapsing must hide only the essential issues pane');
   assert.ok(collapsed.includes('class="dashboard-charts"')&&collapsed.includes('Recent attendance'));

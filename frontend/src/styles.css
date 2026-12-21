@@ -438,6 +438,15 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .dashboard-pane > h2 { font-size: 1.05rem; }
 .dashboard-pane .dashboard-tables { grid-template-columns: minmax(0,1fr); }
 .dashboard-issues[hidden] { display: none; }
+/* Compact summary groups reuse the existing dashboard counts and card styling. */
+.dashboard-issue-summary { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-sm); }
+.dashboard-issue-group { display: grid; gap: var(--space-xs); }
+.dashboard-issue-group h3, .dashboard-issue-group dl, .dashboard-issue-group dd { margin: 0; }
+.dashboard-issue-group h3 { font-size: .9rem; }
+.dashboard-issue-group dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
+.dashboard-issue-group dt, .dashboard-issue-group > .muted { min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.dashboard-issue-group dd { flex-shrink: 0; font-size: 1.25rem; }
+
 .dashboard-issues .dashboard-tables .table { min-width: 0; }
 .dashboard-issues .table :is(th,td) { overflow-wrap: anywhere; }
 .dashboard-issues .table .nowrap { white-space: normal; }
