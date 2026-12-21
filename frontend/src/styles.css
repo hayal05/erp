@@ -1126,3 +1126,21 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .toolbar.letters-toolbar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) max-content; }
 .letters-toolbar > .btn { min-height: var(--tap); min-width: 0; }
 @media (max-width: 700px) { .toolbar.letters-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Staff loans: compact, theme-neutral cards and a single toolbar row. */
+.loan-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-md); }
+.loan-metric { display:grid; gap:4px; min-width:0; }
+.loan-metric strong { font-size:1.25rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.loan-preview-metrics { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+.loan-preview-metrics .loan-metric strong { font-size:1rem; }
+.toolbar.staff-loans-toolbar { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) max-content; }
+.staff-loans-toolbar > .btn { min-height:var(--tap); min-width:0; }
+.staff-loans-page > .table-wrap .table { min-width:860px; }
+.loan-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-md); margin:0; }
+.loan-detail-grid .full { grid-column:1/-1; }
+.loan-detail-grid dt { color:var(--muted); font-size:.8rem; }
+.loan-detail-grid dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:700px) {
+  .loan-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .toolbar.staff-loans-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

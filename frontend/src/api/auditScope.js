@@ -9,6 +9,7 @@ export function auditScope(pathname,user){
  if(path==='/payroll/company-costs'||path.startsWith('/payroll/company-costs/'))return null;
  // Recent sections have independent activity and audit permissions.
  const recent=[
+  ['/staff-loans','staff_loans','Staff Loans',['staff_loans.manage','staff_loans.types.manage']],
   ['/letters','letters','Letters',['letters.manage','letters.approve','letters.templates.manage']],
   ['/employees-progress','employees_progress','Employees Progress',['employees.progress.manage']],
   ['/leave','leave','Leave',['leave.manage','leave.types.manage']],
@@ -16,7 +17,7 @@ export function auditScope(pathname,user){
   ['/appraisals','appraisals','Performance Appraisal',['appraisals.configure','appraisals.review','appraisals.approve']],
  ];
  const match=recent.find(([prefix])=>path===prefix||path.startsWith(prefix+'/'));
- if(match)return allowed(user,'audit.hr')&&match[3].some(p=>allowed(user,p)&&(!['appraisals.configure','letters.templates.manage'].includes(p)||companyHrAudit(user)))?{area:match[1],label:match[2]}:null;
+ if(match)return allowed(user,'audit.hr')&&match[3].some(p=>allowed(user,p)&&(!['appraisals.configure','letters.templates.manage','staff_loans.types.manage'].includes(p)||companyHrAudit(user)))?{area:match[1],label:match[2]}:null;
  const scopes=[['/retirement','retirement','Retirement',['employees.manage']],['/vacancies','vacancies','Internal vacancies',['vacancies.manage','vacancies.review']],['/settings/payroll','payroll_settings','Payroll settings',['payroll_settings.manage']],
  ['/employees','employees','Employees',['employees.manage','employees.status.manage','salary_profiles.manage']],['/departments','departments','Departments',['organization.manage']],
  ['/attendance','attendance','Attendance',['attendance.manage']],['/announcements','announcements','Announcements',['announcements.manage']],

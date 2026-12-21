@@ -11,7 +11,7 @@ const {fingerprint}=await import('../src/services/changeRequests.js'),{approvalP
 const {staffLoanInstallments}=await import('../src/services/staffLoanSchedule.js');
 const password='password-123',url='/api/staff-loans/types';
 const reply=async(p,status=200)=>{const r=await p;assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
-let admin,hr,finance,employeeClient,scoped,root,employee,hrEmployee,type,periodId,payrollEntryId;
+let admin,hr,finance,employeeClient,scoped,scopedManager,root,employee,hrEmployee,outside,type,periodId,payrollEntryId;
 before(async()=>{
   const dir=new URL('../../database/migrations/',import.meta.url);
   const files=(await fs.readdir(dir)).filter(f=>f.endsWith('.sql')).sort();
@@ -24,6 +24,12 @@ before(async()=>{
   employee=await create(1);hrEmployee=await create(2);const financeEmployee=await create(3),scopedEmployee=await create(4);
   for(const e of [employee,hrEmployee,financeEmployee,scopedEmployee])await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
   for(const [e,role] of [[hrEmployee,'hr'],[financeEmployee,'finance']])await q('INSERT INTO access_grants(user_id,access_role,granted_by_user_id) VALUES($1,$2,$3)',[e.userId,role,root]);
+  const otherDept=await reply(admin.post('/api/departments').send({name:'Other department'}),201);
+  outside=await reply(admin.post('/api/employees').send({gender:'male',dateOfBirth:'1990-01-01',fieldOfStudy:'Test',username:'staffloanoutside',employeeCode:'SL-OUT',fullName:'Outside borrower',startDate:'2020-01-01',password,shiftId:Number(shift),departmentId:otherDept.id}),201);
+  const manager=await create(5);
+  await q('UPDATE users SET must_change_password=false WHERE id=$1',[manager.userId]);
+  const managerRole=await reply(admin.post('/api/custom-access/roles').send({name:'Loan registrar',activities:['staff_loans.manage']}),201);
+  await reply(admin.post('/api/custom-access/employees/'+manager.id+'/custom-grants').send({roleId:managerRole.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
   const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped Loan',activities:['staff_loans.read','staff_loans.types.manage']}),201);
   await reply(admin.post('/api/custom-access/employees/'+scopedEmployee.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
   // A paid period already exists before introducing any staff-loan table.
@@ -39,6 +45,7 @@ before(async()=>{
   hr=await signIn(app,{username:hrEmployee.username,password});
   finance=await signIn(app,{username:financeEmployee.username,password});
   scoped=await signIn(app,{username:scopedEmployee.username,password});
+  scopedManager=await signIn(app,{username:manager.username,password});
   employeeClient=await signIn(app,{username:employee.username,password});
 });
 after(()=>db.close());
@@ -125,5 +132,61 @@ test('deactivating or renaming a loan type does not change existing loan history
   assert.ok((await reply(admin.get(url))).items.some(t=>t.id===type.id&&!t.active));
   assert.deepEqual((await q('SELECT loan_type_name,principal_minor FROM staff_loans WHERE loan_type_id=$1 ORDER BY id',[type.id])).rows,before);
   await assert.rejects(q('DELETE FROM staff_loan_types WHERE id=$1',[type.id]));
-  await reply(admin.post('/api/staff-loans').send({employeeId:employee.id}),404);
+  await reply(admin.post('/api/staff-loans/'+1+'/disburse').send({}),404);
+});
+
+test('Phase 2: active employee search is scoped, and direct registration saves only a draft',async()=>{
+  const base='/api/staff-loans';
+  const education=(await reply(admin.get(url))).items.find(t=>t.name==='Education');
+  const body={employeeId:employee.id,loanTypeId:education.id,purpose:'Course fees',principalMinor:100001,repaymentMonths:24,repaymentStartMonth:'2026-12-01',remarks:'Private note'};
+  await reply(employeeClient.get(base),403);
+  await reply(finance.get(base+'/employees?search=SL'),403);
+  await reply(scopedManager.get(base+'/employees'),400);
+  const eligible=await reply(scopedManager.get(base+'/employees?search=SL-1'));
+  assert.equal(eligible.items.length,1);assert.equal(eligible.items[0].id,employee.id);
+  assert.equal((await reply(scopedManager.get(base+'/employees?search=outside'))).total,0);
+  assert.equal((await reply(hr.get(base+'/employees?search=outside'))).items[0].id,outside.id);
+  await reply(finance.post(base).send(body),403);
+  await reply(scoped.post(base).send(body),403);
+  await reply(scopedManager.post(base).send({...body,employeeId:outside.id}),404);
+  await reply(hr.post(base).send({...body,loanTypeId:type.id}),400); // inactive type
+  await reply(hr.post(base).send({...body,repaymentMonths:0}),400);
+  await reply(hr.post(base).send({...body,repaymentStartMonth:'2026-12-15'}),400);
+  const loan=await reply(scopedManager.post(base).send({...body,status:'active',outstandingMinor:100001,approvedBy:root}),201);
+  assert.equal(loan.status,'draft');assert.equal(loan.outstandingMinor,0);
+  assert.equal(loan.disbursedMinor,0);assert.equal(loan.repaidMinor,0);assert.equal(loan.repaymentMonths,24);assert.equal(loan.canEdit,true);
+  assert.equal(loan.quote.repaymentEndMonth,'2028-11-01');
+  const schedule=await reply(scopedManager.get(base+'/'+loan.id+'/installments?page=2&pageSize=20'));
+  assert.equal(schedule.total,24);assert.equal(schedule.items.length,4);
+  assert.equal(schedule.items.at(-1).amountMinor,loan.quote.finalMinor);
+  assert.equal(Number((await q('SELECT sum(amount_minor) FROM staff_loan_installments WHERE loan_id=$1',[loan.id])).rows[0].sum),body.principalMinor);
+  assert.equal((await reply(finance.get(base+'/'+loan.id))).canEdit,false);
+  const outsideLoan=await reply(hr.post(base).send({...body,employeeId:outside.id}),201);
+  await reply(scopedManager.get(base+'/'+outsideLoan.id),404);
+  await reply(scopedManager.get(base+'/'+outsideLoan.id+'/installments'),404);
+  const filtered=await reply(scopedManager.get(base+'?search=SL-1&status=draft&loanTypeId='+education.id));
+  assert.equal(filtered.total,1);
+  assert.equal(filtered.items[0].id,loan.id);
+  assert.deepEqual(filtered.summary,{total:1,drafts:1,active:0,outstandingMinor:'0'});
+  assert.equal((await reply(scopedManager.get(base+'?search=Outside'))).total,0);
+  const allFinance=await reply(finance.get(base+'?search='+outsideLoan.loanCode));
+  assert.equal(allFinance.total,1);assert.equal(allFinance.items[0].id,outsideLoan.id);
+  const edit={...body,version:loan.version,repaymentMonths:36,purpose:'Updated course fees'};
+  await reply(finance.patch(base+'/'+loan.id).send(edit),403);
+  await reply(scopedManager.patch(base+'/'+outsideLoan.id).send(edit),404);
+  const updated=await reply(scopedManager.patch(base+'/'+loan.id).send({...edit,employeeId:outside.id}));
+  assert.equal(updated.employeeId,employee.id);assert.equal(updated.scheduleVersion,2);assert.equal(updated.version,2);
+  assert.equal(updated.repaymentMonths,36);assert.equal(updated.quote.repaymentEndMonth,'2029-11-01');
+  await reply(scopedManager.patch(base+'/'+loan.id).send(edit),409);
+  const schedules=(await q('SELECT schedule_version,count(*)::int n,sum(amount_minor)::bigint total FROM staff_loan_installments WHERE loan_id=$1 GROUP BY schedule_version ORDER BY schedule_version',[loan.id])).rows;
+  assert.deepEqual(schedules.map(r=>[r.schedule_version,r.n,Number(r.total)]),[[1,24,100001],[2,36,100001]]);
+  assert.equal((await reply(admin.get(base+'/'+loan.id))).status,'draft');
+  assert.equal(Number((await q('SELECT count(*) FROM staff_loan_transactions WHERE loan_id=$1',[loan.id])).rows[0].count),0);
+  assert.equal(Number((await q('SELECT net_minor FROM payroll_entries WHERE id=$1',[payrollEntryId])).rows[0].net_minor),100000);
+  const activity=await reply(scopedManager.get('/api/audit-history?area=staff_loans'));
+  assert.ok(activity.items.some(r=>r.type==='staff_loan'&&String(r.recordId)===String(loan.id)));
+  assert.ok(!activity.items.some(r=>r.type==='staff_loan'&&String(r.recordId)===String(outsideLoan.id)));
+  assert.ok(!JSON.stringify(activity).includes('Private note'));
+  await reply(scopedManager.post(base+'/'+loan.id+'/approve').send({}),404);
+  await reply(admin.post(base+'/'+loan.id+'/disburse').send({}),404);
 });
