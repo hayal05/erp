@@ -198,6 +198,38 @@ try{
   assert.ok(collapsed.includes('class="dashboard-charts"')&&collapsed.includes('Recent attendance'));
 
  }
+ // Render the real workspace routes to ensure the dashboard presentation uses the existing permission gate.
+ const routeCases=[
+  {roles:['admin'],path:'/hr',showDashboard:true},
+  {roles:['hr'],path:'/hr',showDashboard:true},
+  {roles:['finance'],path:'/finance',showDashboard:true},
+  {roles:[],path:'/hr',customGrants:[{name:'Scoped dashboard',scopeType:'departments',departmentIds:[1],permissions:['dashboard.read','employees.read']}],showDashboard:true},
+  {roles:[],path:'/hr',customGrants:[{name:'Employee viewer',scopeType:'departments',departmentIds:[1],permissions:['employees.read']}],showDashboard:false},
+  {roles:['admin'],path:'/hr/employees',showDashboard:false},
+  {roles:[],path:'/portal',showDashboard:false},
+ ];
+ const savedRouteUser=globalThis.__compactReview.user,savedRouteCalls=globalThis.__compactReview.calls;
+ try{
+  for(const routeCase of routeCases){
+   const routeUser={...person,role:'employee',accessRoles:routeCase.roles,customGrants:routeCase.customGrants??[]};
+   routeUser.permissions=permissionsFor(routeUser);
+   globalThis.__compactReview.user=routeUser;globalThis.__compactReview.calls=[];
+   const routeMarkup=await render('App.jsx','default',{},routeCase.path);
+   const dashboardCalls=globalThis.__compactReview.calls.filter(call=>call.path?.startsWith('/dashboard'));
+   const description=routeCase.path+' '+(routeCase.customGrants?.[0]?.name??routeCase.roles.join(','));
+   assert.equal(routeMarkup.includes('class="dashboard-panes"'),routeCase.showDashboard,description+' dashboard visibility');
+   assert.equal(routeMarkup.includes('id="dashboard-essential-issues"'),routeCase.showDashboard,description+' issues visibility');
+   assert.equal(dashboardCalls.length,routeCase.showDashboard?1:0,description+' must not request extra dashboard API endpoints');
+   if(routeCase.showDashboard){
+    assert.deepEqual(dashboardCalls,[{path:'/dashboard',query:undefined}]);
+    assert.match(routeMarkup,/<main[^>]*class="content"[^>]*><section class="stack dashboard">/,'Dashboard-scoped layout must target the real direct child of management content');
+    const workspace=routeCase.path;
+    assert.ok(routeMarkup.includes(`href="${workspace}/leave"`)&&routeMarkup.includes(`href="${workspace}/retirement"`),description+' links must remain inside the existing workspace');
+   }else{
+    assert.ok(!routeMarkup.includes('dashboard-issues-title')&&!routeMarkup.includes('dashboard-workforce-title'),description+' must not expose dashboard-only panes');
+   }
+  }
+ }finally{globalThis.__compactReview.user=savedRouteUser;globalThis.__compactReview.calls=savedRouteCalls;}
  assert.match(await render('pages/AppraisalTemplates.jsx'), />New template</);
  assert.match(await render('pages/AppraisalCycles.jsx'), />New cycle</);
  assert.match(await render('pages/AppraisalApprovals.jsx'), /Awaiting approval/);
