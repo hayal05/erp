@@ -1,6 +1,7 @@
 // Only fixed administrative operations may enter the queue. Daily attendance, QR,
 // personal profiles/passwords and existing leave decisions do not use this wrapper.
 const rules=[
+ ['hr','staff_loans.types.manage',/^\/api\/staff-loans\/types(?:\/\d+)?$/, ['staff_loan_types']],
  ['hr','training.calls.manage',/^\/api\/training\/calls(?:\/\d+)?$/,['training_calls','training_records','training_call_recipients','employees']],
  ['hr','training.records.manage',/^\/api\/training\/records(?:\/\d+)?$/,['training_calls','training_records','training_call_recipients','employees']],
  ['hr','appraisals.configure',/^\/api\/appraisals\/cycles(?:\/\d+(?:\/(?:assignments|open))?)?$/,['appraisal_assignments','appraisal_cycles','appraisal_template_publications','employees']],

@@ -9,6 +9,7 @@ const record=(type,entity=AUDIT_RECORDS[type].entity)=>({entity,fields:AUDIT_REC
 const extra=(entity,permission,domains,fields)=>({entity,fields,allowed:user=>hasPermission(user,permission)&&domains.some(p=>hasPermission(user,p))});
 const appraisalConfigure=user=>hasPermission(user,'appraisals.configure')&&hasPermission(user,'audit.hr')&&permissionScope(user,'appraisals.configure')===null&&permissionScope(user,'audit.hr')===null;
 const letterConfigure=user=>hasPermission(user,'letters.templates.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'letters.templates.manage')===null&&permissionScope(user,'audit.hr')===null;
+const staffLoanConfigure=user=>hasPermission(user,'staff_loans.types.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'staff_loans.types.manage')===null&&permissionScope(user,'audit.hr')===null;
 const appraisalReview=user=>hasPermission(user,'audit.hr')&&['appraisals.review','appraisals.approve'].some(p=>hasPermission(user,p));
 // Mirror appraisal review/approval read visibility: assignments are private to the
 // assigned reviewer and eligible approvers, intersected with HR audit scope.
@@ -31,6 +32,7 @@ function appraisalReviewScopeSql(user,args){
 const sources={
  custom_role:record('custom_access_role'),custom_grant:record('custom_access_grant'),retirement:record('retirement_settings'),vacancy:record('vacancy'),application:record('vacancy_application'),
  attachment:record('employee_attachment'),employee:record('employee'),salary:record('salary_profile'),department:record('department'),position:record('position'),
+ staff_loan_type:{entity:'staff_loan_type',fields:['name','description','active','version'],allowed:staffLoanConfigure},
  letter_document:extra('employee_letter','letters.read',['audit.hr'],['kind','status','reference','version']),
  letter_template:{entity:'letter_template',fields:['name','kind','active','version'],allowed:letterConfigure},
  letter_settings:{entity:'letter_settings',fields:['companyName','referencePrefix','version'],allowed:letterConfigure},
@@ -50,7 +52,7 @@ const sources={
  request:extra('change_request','approvals.read',['audit.hr','audit.finance'],['department','requestedBy']),
 };
 export const AUDIT_AREAS={
- all:Object.keys(sources),letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
+ all:Object.keys(sources),staff_loans:['staff_loan_type'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
  employees_progress:['employee'],appraisals:['appraisal_template','appraisal_cycle','appraisal_review'],leave:['leave','balance','leave_type'],announcements:['announcement'],payroll:['payroll','entry','deduction'],
  payroll_settings:['calculation','brackets','tax'],settlements:['settlement'],access:['access','custom_role','custom_grant'],settings:['shift','holiday'],approvals:['request'],
 };
