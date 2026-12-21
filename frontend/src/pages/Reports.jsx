@@ -1,9 +1,12 @@
-import { useState } from 'react';
-import { getFile } from '../api/client.js';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { get, getFile } from '../api/client.js';
+import { usePageRefresh } from '../api/pageRefresh.jsx';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
-import Table, { Pager } from '../components/Table.jsx';
+import Table, { Badge, Pager } from '../components/Table.jsx';
 import { reportPeriodRange } from './reportPeriod.js';
+import { reportCatalog, reportFiltersChanged, formatReportMoney, formatReportCount } from './reportView.js';
 import { ResourceState, useResource } from './payrollResource.jsx';
 
 const PAGE_SIZE = 20;
@@ -14,40 +17,130 @@ const periods = [
 ];
 const isRangeDate = filter => filter.key === 'from' || filter.key === 'to';
 const formatLabels = { xlsx: 'Excel', pdf: 'PDF', docx: 'Word' };
+const loanStatusTone = { active: 'ok', paused: 'warn', repaid: 'neutral' };
 
 export default function Reports() {
   const catalog = useResource('/reports');
   const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
   const [selected, setSelected] = useState('');
   const reports = catalog.data?.items ?? [];
-  const term = search.trim().toLowerCase();
-  const visible = reports.filter(report => `${report.title} ${report.group}`.toLowerCase().includes(term));
-  const grouped = new Map();
-  for (const report of visible) {
-    if (!grouped.has(report.group)) grouped.set(report.group, []);
-    grouped.get(report.group).push({ value: report.id, label: report.title });
-  }
-  const groups = [...grouped].map(([label, options]) => ({ label, options }));
-  const report = visible.find(item => item.id === selected);
-
+  const { categories, matches, choices, report } = reportCatalog(reports, category, search, selected);
+  const picker = <div className="reports-picker">
+    <Field label="Category" as="select" placeholder="All categories" value={categories.includes(category) ? category : ''}
+      options={categories.map(group => ({ value: group, label: group }))}
+      onChange={e => {
+        setCategory(e.target.value);
+        if (e.target.value && report?.group !== e.target.value) setSelected('');
+      }} />
+    <Field label="Report" as="select" placeholder={matches.length ? 'Choose a report' : 'No matching reports'}
+      value={report?.id ?? ''} options={choices.map(item => ({ value: item.id, label: item.title }))}
+      disabled={!choices.length} onChange={e => setSelected(e.target.value)} />
+    {!matches.length && search.trim() && <p className="muted reports-no-match" role="status">No reports match your search.</p>}
+  </div>;
   return <section className="stack reports-page">
     <div className="row between reports-heading">
       <h1>Reports</h1>
-      {catalog.data && !!reports.length && <div className="reports-picker">
-        <Field label="Search reports" type="search" placeholder="Search reports" value={search}
-          onChange={e => setSearch(e.target.value)} />
-        <Field hideLabel label="Report" as="select" placeholder={visible.length ? 'Choose a report' : 'No matching reports'}
-          value={report?.id ?? ''} groups={groups} disabled={!visible.length}
-          onChange={e => setSelected(e.target.value)} />
-      </div>}
+      {catalog.data && !!reports.length && <Field label="Search reports" type="search" placeholder="Search reports"
+        value={search} onChange={e => { setSearch(e.target.value); if(e.target.value.trim())setCategory(''); }} />}
     </div>
     <ResourceState loading={catalog.loading && !catalog.data} error={catalog.error} onRetry={catalog.reload} />
     {catalog.data && !reports.length && <p className="muted">No reports available</p>}
-    {report && <Preview key={report.id} report={report} today={catalog.data.today} />}
+    {!!reports.length && (report
+      ? <Preview key={report.id} report={report} today={catalog.data.today} picker={picker} />
+      : <div className="card reports-controls">{picker}</div>)}
   </section>;
 }
 
-function Preview({ report, today }) {
+// A single export control; opening it does not trigger a download. The
+// ordinary buttons are keyboard accessible, and escape/outside click close it.
+function ReportExport({ formats, disabled, busy, onDownload }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null), first = useRef(null);
+  const id = useId();
+  const expanded = open && !disabled && !busy;
+  useEffect(() => {
+    if (!expanded) return;
+    first.current?.focus();
+    function outside(event) { if (!root.current?.contains(event.target)) setOpen(false); }
+    function escape(event) {
+      if (event.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); }
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [expanded]);
+  useEffect(() => { if (disabled || busy) setOpen(false); }, [disabled, busy]);
+  return <div className="report-export" ref={root} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
+    <Button size="sm" busy={busy} disabled={disabled || !formats.length} aria-expanded={expanded}
+      aria-controls={expanded ? id : undefined} onClick={() => setOpen(value => !value)}>
+      Export <ChevronDown size={15} aria-hidden="true" />
+    </Button>
+    {expanded && <div className="report-export-options" id={id} role="group" aria-label="Export format">
+      {formats.map((format, i) => <button type="button" key={format} ref={i === 0 ? first : undefined}
+        onClick={() => { setOpen(false); root.current?.querySelector('button')?.focus(); onDownload(format); }}>
+        {formatLabels[format] ?? format.toUpperCase()}
+      </button>)}
+    </div>}
+  </div>;
+}
+
+function ReportResults({ report, data, loading, error, onRetry, page, onPage, filtersChanged }) {
+  const total = data?.total;
+  const metrics = !loading && !error ? data?.summaryMetrics ?? [] : [];
+  const columns = (data?.columns ?? report.columns).map(column => column.type === 'money'
+    ? { ...column, align: 'num', render: row => formatReportMoney(row[column.key]) }
+    : report.id === 'staff-loan-balances' && column.key === 'status'
+      ? { ...column, render: row => <Badge tone={loanStatusTone[row.status] ?? 'neutral'}>{row.status ? row.status[0].toUpperCase() + row.status.slice(1) : ''}</Badge> }
+      : column);
+  return <>
+    {filtersChanged && <p className="report-filter-notice" role="status">Filters changed. Select Preview to update the results and enable export.</p>}
+    {!!metrics.length && <div className="report-summary-grid" role="group" aria-label="Report summary for all matching records">
+      {metrics.map(({ label, value }, index) => <div className="card report-summary-metric" key={index}>
+        <strong>{value}</strong><span>{label}</span>
+      </div>)}
+    </div>}
+    <section className="card report-results" aria-label={report.title + ' results'}>
+      <header className="row between report-results-heading">
+        <h2>{report.title}</h2>
+        {!loading && !error && Number.isFinite(total) && <span className="muted" role="status">{formatReportCount(total)} matching records</span>}
+      </header>
+      <Table caption={report.title} columns={columns} rows={loading || error ? [] : data?.items} loading={loading}
+        error={error} onRetry={onRetry} empty="No saved records match these filters" />
+      {data && !loading && !error && <div className="report-results-footer"><Pager page={page} pageSize={PAGE_SIZE}
+        total={total} onPage={onPage} disabled={filtersChanged} numbered itemLabel="records" /></div>}
+    </section>
+  </>;
+}
+
+// Associate each result with the exact submitted filters, page and refresh.
+// A previous preview can never briefly re-enable export for a new query.
+function useReportPreview(reportId, submitted, page) {
+  const refresh = usePageRefresh();
+  const [revision, setRevision] = useState(0);
+  const query = submitted ? JSON.stringify({ ...submitted, page, pageSize: PAGE_SIZE }) : null;
+  const key = query ? JSON.stringify([reportId, query, refresh, revision]) : null;
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    get(`/reports/${reportId}/preview`, JSON.parse(query), { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setResult({ key, data, error: '' });
+    }).catch(error => {
+      if (!controller.signal.aborted) setResult({ key, data: null, error: error.message || 'Could not load report' });
+    });
+    return () => controller.abort();
+  }, [key, query, reportId]);
+  const current = key !== null && result?.key === key ? result : null;
+  return { data: current?.data ?? null, error: current?.error ?? '', loading: Boolean(key && !current), reload: () => setRevision(value => value + 1) };
+}
+
+function Preview({ report, today, picker }) {
   const [filters, setFilters] = useState(() => Object.fromEntries(
     report.filters.map(filter => [filter.key, filter.default ?? (filter.type === 'date' ? today : filter.type === 'month' ? today.slice(0, 7) : filter.key === 'year' ? today.slice(0, 4) : '')])));
   const hasRange = report.filters.some(filter => filter.key === 'from') && report.filters.some(filter => filter.key === 'to');
@@ -55,32 +148,28 @@ function Preview({ report, today }) {
   const [periodAnchor, setPeriodAnchor] = useState(today);
   const [submitted, setSubmitted] = useState(null);
   const [page, setPage] = useState(1);
-  const [format, setFormat] = useState(report.formats[0]);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const needsLookups = report.filters.some(filter => filter.lookup);
   const lookups = useResource(needsLookups ? report.lookupPath ?? '/attendance-records/lookups' : null);
   const lookupOptions = {
-    ...Object.fromEntries(['departments','cycles','positions','grades','ratings'].map(key => [
+    ...Object.fromEntries(['departments','cycles','positions','grades','ratings','loanTypes'].map(key => [
       key, (lookups.data?.[key] ?? []).map(item => ({ value: item.id, label: item.name })),
     ])),
     employees: (lookups.data?.employees ?? [])
-      .filter(employee => !filters.departmentId || String(employee.departmentId) === filters.departmentId)
+      .filter(employee => !filters.departmentId || String(employee.departmentId) === String(filters.departmentId))
       .map(employee => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeCode}` })),
   };
-  const preview = useResource(submitted ? `/reports/${report.id}/preview` : null,
-    { ...submitted, page, pageSize: PAGE_SIZE });
+  const preview = useReportPreview(report.id, submitted, page);
 
   function changePeriod(next) {
     setPeriod(next);
     if (next !== 'custom') updatePeriodAnchor(next, next === 'monthly' ? today.slice(0, 7) : today);
   }
-
   function updatePeriodAnchor(mode, anchor) {
     setPeriodAnchor(anchor);
     setFilters(current => ({ ...current, ...reportPeriodRange(mode, anchor) }));
   }
-
   function run(event) {
     event.preventDefault();
     setExportError('');
@@ -89,7 +178,10 @@ function Preview({ report, today }) {
     preview.reload();
   }
 
-  async function download() {
+  const filtersChanged = reportFiltersChanged(report.filters, filters, submitted);
+  const exportDisabled = Boolean(exporting || !submitted || filtersChanged || preview.loading || !preview.data || preview.error);
+  async function download(format) {
+    if (exportDisabled || !report.formats.includes(format)) return;
     setExporting(true);
     setExportError('');
     try {
@@ -109,55 +201,40 @@ function Preview({ report, today }) {
     }
   }
 
-  const filtersChanged = submitted && report.filters.some(filter => filters[filter.key] !== submitted[filter.key]);
-
-  const exportDisabled = Boolean(exporting || !submitted || filtersChanged || preview.loading || !preview.data || preview.error);
-
   return <section className="stack reports-preview" aria-label={report.title}>
-    {lookups.error && <ResourceState error={lookups.error} onRetry={lookups.reload} />}
-    <form className="reports-toolbar" onSubmit={run}>
-      <div className="reports-filters">
-        {hasRange && <Field as="select" label="Date period" options={periods} value={period}
-          onChange={event => changePeriod(event.target.value)} />}
-        {hasRange && period !== 'custom' && <Field key={period} label={period === 'weekly' ? 'Week of' : 'Month'}
-          type={period === 'weekly' ? 'date' : 'month'} required value={periodAnchor}
-          onChange={event => updatePeriodAnchor(period, event.target.value)} />}
-        {report.filters.filter(filter => !hasRange || period === 'custom' || !isRangeDate(filter)).map(filter => <Field key={filter.key} label={filter.label} hideLabel={filter.type === 'select' && Boolean(filter.placeholder)}
-        as={filter.type === 'select' ? 'select' : undefined}
-        type={filter.type === 'select' ? undefined : filter.type}
-        placeholder={filter.placeholder} options={filter.options ?? lookupOptions[filter.lookup]}
-        disabled={Boolean(filter.lookup && lookups.loading)}
-        min={filter.key === 'to' ? filters.from || filter.min : filter.min}
-        max={filter.key === 'from' ? filters.to || filter.max : filter.max}
-        required={filter.required} value={filters[filter.key]}
-        onChange={e => setFilters(current => ({
-          ...current,
-          ...(filter.key === 'departmentId' ? { employeeId: '' } : {}),
-          [filter.key]: e.target.value,
-        }))} />)}</div>
-      <div className="reports-actions">
-        {report.description && <details className="report-notes">
-          <summary>Notes</summary>
-          <p>{report.description}</p>
-        </details>}
-        <Button size="sm" type="submit" variant="primary" busy={preview.loading} disabled={exporting}>Preview</Button>
-        {report.formats.length > 1 && <Field hideLabel label="Export format" as="select"
-          options={report.formats.map(value => ({ value, label: formatLabels[value] }))}
-          value={format} disabled={exportDisabled} onChange={e => setFormat(e.target.value)} />}
-        <Button size="sm" busy={exporting} disabled={exportDisabled} onClick={download}>
-          {report.formats.length === 1 ? `Export ${formatLabels[format]}` : 'Export'}
-        </Button>
-      </div>
-    </form>
+    <div className="card reports-controls">
+      {picker}
+      {lookups.error && <ResourceState error={lookups.error} onRetry={lookups.reload} />}
+      <form className="reports-toolbar" onSubmit={run}>
+        <div className="reports-filters">
+          {hasRange && <Field as="select" label="Date period" options={periods} value={period}
+            onChange={event => changePeriod(event.target.value)} />}
+          {hasRange && period !== 'custom' && <Field key={period} label={period === 'weekly' ? 'Week of' : 'Month'}
+            type={period === 'weekly' ? 'date' : 'month'} required value={periodAnchor}
+            onChange={event => updatePeriodAnchor(period, event.target.value)} />}
+          {report.filters.filter(filter => !hasRange || period === 'custom' || !isRangeDate(filter)).map(filter => <Field key={filter.key} label={filter.label}
+            as={filter.type === 'select' ? 'select' : undefined}
+            type={filter.type === 'select' ? undefined : filter.type}
+            placeholder={filter.placeholder} options={filter.options ?? lookupOptions[filter.lookup]}
+            disabled={Boolean(filter.lookup && (lookups.loading || lookups.error))}
+            min={filter.key === 'to' ? filters.from || filter.min : filter.min}
+            max={filter.key === 'from' ? filters.to || filter.max : filter.max}
+            required={filter.required} value={filters[filter.key]}
+            onChange={e => setFilters(current => ({ ...current,
+              ...(filter.key === 'departmentId' ? { employeeId: '' } : {}), [filter.key]: e.target.value,
+            }))} />)}
+        </div>
+        <div className="reports-actions">
+          {report.description && <details className="report-notes">
+            <summary>Notes</summary><p>{report.description}</p>
+          </details>}
+          <Button size="sm" type="submit" variant="primary" busy={preview.loading} disabled={exporting || (needsLookups && (lookups.loading || Boolean(lookups.error)))}>Preview</Button>
+          <ReportExport formats={report.formats} disabled={exportDisabled} busy={exporting} onDownload={download} />
+        </div>
+      </form>
+    </div>
     {exportError && <p role="alert" className="form-error">{exportError}</p>}
-    {submitted && <>
-      <Table caption={report.title} columns={(preview.data?.columns ?? report.columns).map(column => column.type === 'money'
-          ? { ...column, align: 'num', render: row => row[column.key]?.toFixed(2) ?? '' }
-          : column)}
-        rows={preview.loading ? [] : preview.data?.items} loading={preview.loading}
-        error={preview.error} onRetry={preview.reload} empty="No saved records match these filters" />
-      {preview.data && !preview.loading && <Pager page={page} pageSize={PAGE_SIZE}
-        total={preview.data.total} onPage={setPage} />}
-    </>}
+    {submitted && <ReportResults report={report} data={preview.data} loading={preview.loading}
+      error={preview.error} onRetry={preview.reload} page={page} onPage={setPage} filtersChanged={filtersChanged} />}
   </section>;
 }

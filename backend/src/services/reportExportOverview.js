@@ -5,7 +5,8 @@ const totalsByReport = {
   'payroll-register': ['gross', 'incomeTax', 'pension', 'net'],
   'employer-cost-summary': ['gross', 'salaryPaid', 'companyPension', 'employerCost'],
   'employer-cost-detail': ['gross', 'salaryPaid', 'companyPension', 'employerCost'],
-  'settlement-balances': ['incomeTaxBalance', 'pensionBalance'],
+  'settlement-balances': ['incomeTaxBalance', 'pensionBalance', 'staffLoanBalance', 'staffLoanRepayment', 'staffLoanSettled'],
+  'staff-loan-balances': ['principal', 'repaid', 'outstanding'],
   'settlement-payments': ['amount'],
   'appraisal-summary': ['total', 'notStarted', 'draft', 'returned', 'submitted', 'approved'],
   'recruitment-summary': ['applications', 'applied', 'shortlisted', 'selected', 'rejected'],
@@ -13,7 +14,7 @@ const totalsByReport = {
 
 const periodKeys = new Set(['date', 'month', 'year', 'from', 'to']);
 const numberFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
-function formatMoneyMinor(amount) {
+export function formatMoneyMinor(amount) {
   const absolute = amount < 0n ? -amount : amount;
   return `${amount < 0n ? '-' : ''}${numberFormat.format(absolute / 100n)}.${String(absolute % 100n).padStart(2, '0')}`;
 }
@@ -39,6 +40,18 @@ export function reportExportOverview({ id, report, filters, columns, rows, gener
     return [[label, display]];
   });
 
+  const metrics = reportMetrics({ id, report, columns, rows });
+
+  return {
+    generated: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(generatedAt)} (${timeZone})`,
+    filterDetails,
+    metrics,
+    description: report.description,
+  };
+}
+
+// Only call with the entire filtered report, never just a paginated subset.
+export function reportMetrics({ id, report, columns, rows }) {
   const metrics = [];
   if (rows.length) {
     for (const key of totalsByReport[id] ?? []) {
@@ -72,10 +85,5 @@ export function reportExportOverview({ id, report, filters, columns, rows, gener
     }
   }
 
-  return {
-    generated: `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(generatedAt)} (${timeZone})`,
-    filterDetails,
-    metrics,
-    description: report.description,
-  };
+  return metrics;
 }

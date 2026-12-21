@@ -23,7 +23,8 @@ import { readMonthlyAttendance } from '../services/monthlyAttendance.js';
 import { attendanceWord } from '../services/attendanceWord.js';
 import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
-import { reportExportOverview } from '../services/reportExportOverview.js';
+import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
+import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -167,6 +168,7 @@ const reports = new Map([
   ...leaveReports,
   ...payrollReports,
   ...financeReports,
+  ...staffLoanReports,
   ...accessReports,
   ...approvalAuditReports,
   ...communicationReports,
@@ -222,6 +224,10 @@ router.get('/appraisal-lookups', requirePermission('appraisals.read'), wrap(asyn
   res.json(await appraisalReportLookups(req.user));
 }));
 
+router.get('/staff-loan-lookups', requirePermission('staff_loans.read'), wrap(async (req, res) => {
+  res.json(await staffLoanReportLookups(req.user));
+}));
+
 const MAX_EXPORT_ROWS = 5000;
 const contentTypes = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -251,7 +257,12 @@ for (const [id, report] of reports) {
         id: row.id,
         ...Object.fromEntries(columns.map(({ key }) => [key, row[key]])),
       }));
-      res.json({ ...result, columns, items });
+      // A native aggregate may cover all filtered rows. Otherwise only calculate
+      // an overview when the complete filtered result fits in this response.
+      // Do not present page subtotals as company/report totals.
+      const summaryMetrics = result.summaryMetrics ?? (req.query.page === 1 && items.length === result.total
+        ? reportMetrics({ id, report, columns, rows: items }).map(([label, value]) => ({ label, value })) : []);
+      res.json({ ...result, columns, items, summaryMetrics });
     }));
   for (const [format, render] of Object.entries(report.exports)) {
     router.get(`/${id}/export.${format}`, ...reportGuards, validate(report.schema, 'query'),

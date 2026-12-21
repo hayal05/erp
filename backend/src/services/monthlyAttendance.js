@@ -35,7 +35,11 @@ export async function readMonthlyAttendance(user, filters) {
       LIMIT $${args.length + 1} OFFSET $${args.length + 2}
     )
     SELECT (SELECT count(*)::int FROM grouped) AS total,
-      COALESCE((SELECT json_agg(selected ORDER BY ${sort}) FROM selected), '[]'::json) AS items
+      COALESCE((SELECT json_agg(selected ORDER BY ${sort}) FROM selected), '[]'::json) AS items,
+      (SELECT json_build_object(
+        'present',COALESCE(sum(present),0),'late',COALESCE(sum(late),0),'absent',COALESCE(sum(absent),0),
+        'onLeave',COALESCE(sum("onLeave"),0),'incomplete',COALESCE(sum(incomplete),0),'total',COALESCE(sum(total),0)
+      ) FROM grouped) AS totals
   `, [...args, pageSize, pageOffset(filters)]);
 
   const items = summary.items.map(row => ({
@@ -43,5 +47,7 @@ export async function readMonthlyAttendance(user, filters) {
     id: row.id ?? 'unassigned',
     departmentName: row.departmentName ?? 'Unassigned',
   }));
-  return pageResult(items, filters, summary.total);
+  const summaryMetrics = [['present','Present'],['late','Late'],['absent','Absent'],['onLeave','On leave'],['incomplete','Incomplete'],['total','Saved attendance records']]
+    .map(([key,label]) => ({ label, value: Number(summary.totals[key]).toLocaleString('en-US') }));
+  return { ...pageResult(items, filters, summary.total), summaryMetrics };
 }

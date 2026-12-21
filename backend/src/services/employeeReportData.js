@@ -40,9 +40,12 @@ export async function readDepartmentHeadcount(user, filters) {
       LIMIT $${args.length + 1} OFFSET $${args.length + 2}
     )
     SELECT (SELECT count(*)::int FROM counts) AS total,
-      COALESCE((SELECT json_agg(selected ORDER BY "departmentName", id) FROM selected), '[]'::json) AS items
+      COALESCE((SELECT json_agg(selected ORDER BY "departmentName", id) FROM selected), '[]'::json) AS items,
+      (SELECT json_build_object('active',COALESCE(sum(active),0),'inactive',COALESCE(sum(inactive),0),'total',COALESCE(sum(total),0)) FROM counts) AS totals
   `, [...args, filters.pageSize, pageOffset(filters)]);
-  return pageResult(result.items.map(row => ({ ...row, id: row.id ?? 'unassigned' })), filters, result.total);
+  return { ...pageResult(result.items.map(row => ({ ...row, id: row.id ?? 'unassigned' })), filters, result.total),
+    summaryMetrics: [['active','Active employees'],['inactive','Inactive employees'],['total','Total employees']]
+      .map(([key,label]) => ({ label, value: Number(result.totals[key]).toLocaleString('en-US') })) };
 }
 
 export async function readProfileReport(user, filters) {

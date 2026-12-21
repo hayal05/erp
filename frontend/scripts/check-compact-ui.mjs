@@ -22,7 +22,7 @@ fixtures['/dashboard/issues/pending_leave']={date:'2026-12-21',issue:dashboardIs
 globalThis.__compactReview={user:null,fixtures};
 globalThis.document={body:{},documentElement:{dataset:{theme:'dark'}}};
 const extraExports={
- 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview'],
+ 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults'],
  'IncomeTaxTab.jsx':['TaxBase','BracketEditor','Preview'],'PensionTab.jsx':['PensionForm'],
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
@@ -292,12 +292,12 @@ try{
  for(const label of ['Add category','Add criterion','Weights incomplete','50.00%','Save draft','Add bracket','Mandatory criterion']) assert.ok(appraisalWeights.includes(label));
 
  const reportPicker=await render('pages/Reports.jsx');
- assert.match(reportPicker, /<optgroup label="Attendance">/);
- assert.match(reportPicker, /<optgroup label="Payroll">/);
+ assert.match(reportPicker, /<option value="Attendance">Attendance<\/option>/);
+ assert.match(reportPicker, /<option value="Payroll">Payroll<\/option>/);
+ assert.match(reportPicker, /Choose a report/);
  const reportPreview=await render('pages/Reports.jsx','Preview',{report,today:fixtures['/reports'].today});
  assert.match(reportPreview, /<summary>Notes<\/summary>/);
- assert.match(reportPreview, /Export format/);
- assert.match(reportPreview, /<button[^>]*disabled=""[^>]*>Export<\/button>/);
+ assert.match(reportPreview, /<button[^>]*disabled=""[^>]*aria-expanded="false"[^>]*>Export/);
  assert.ok(!reportPreview.includes('Export Excel'));
  assert.ok(!reportPreview.includes('Date period'));
  fixtures['/reports/appraisal-lookups']={cycles:[{id:1,name:'Q4 review'}],ratings:[{id:'Standard',name:'Standard'}]};
@@ -308,6 +308,11 @@ try{
  const appraisalReportPreview=await render('pages/Reports.jsx','Preview',{report:appraisalReport,today:fixtures['/reports'].today});
  assert.match(appraisalReportPreview, /Q4 review/);
  assert.match(appraisalReportPreview, /Standard/);
+
+ const portfolio={...report,id:'staff-loan-balances',title:'Loan balances by employee',columns:[
+  {key:'employeeCode',header:'Employee ID'},{key:'principal',header:'Principal',type:'money'},{key:'status',header:'Status'}]};
+ const resultMarkup=await render('pages/Reports.jsx','ReportResults',{report:portfolio,data:{total:86,items:[{id:1,employeeCode:'E-1',principal:12345.6,status:'active'}],summaryMetrics:[{label:'Active loans',value:'86'},{label:'Principal (ETB)',value:'6,450,000.00'}]},page:1,filtersChanged:true,onPage(){}});
+ for(const label of ['86 matching records','Active loans','6,450,000.00','12,345.60','Active','Filters changed','Page 2','Showing 1–20 of 86 records'])assert.ok(resultMarkup.includes(label),label);
 
  const rangedReport={...report,filters:[
   {key:'from',label:'From date',type:'date',required:true},
