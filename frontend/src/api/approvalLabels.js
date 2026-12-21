@@ -7,7 +7,7 @@ export function changeLabel(method,path){
  if(p[0]==='retirement')return 'Update retirement age';
  if(p[0]==='vacancies')return p.includes('applications')?`Review vacancy application #${last}`:method==='POST'?'Post internal vacancy':`Update vacancy #${id}`;
  if(p[0]==='payroll')return last==='approve'?`Approve payroll #${id}`:last==='pay'?`Record payroll payment #${id}`:last==='regenerate'?`Regenerate payroll #${id}`:p.includes('entries')?`Update salary in payroll #${id}`:'Generate payroll';
- if(p[0]==='settlements')return `Record tax or pension settlement for payroll #${id}`;
+ if(p[0]==='settlements')return `Record settlement for payroll #${id}`;
  if(p[0]==='staff-loans'&&p[1]==='types')return method==='POST'?'Add staff loan type':`Update staff loan type #${id}`;
  if(p[0]==='leave-admin'&&p[1]==='types')return method==='POST'?'Add leave type':`Update leave type #${id}`;
  if(p[0]==='leave-admin')return 'Adjust leave entitlement';
