@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {loanForm,parseLoanForm,formatLoanTotal,previewRows} from '../src/pages/staffLoanForm.js';
+import {loanForm,parseLoanForm,formatLoanTotal,previewRows,loanActions,loanActionPayload} from '../src/pages/staffLoanForm.js';
 import {canOpenPath} from '../src/api/workspaces.js';
 import {auditScope} from '../src/api/auditScope.js';
 
@@ -33,4 +33,22 @@ test('Staff Loans is permission-gated in both workspaces and shows a scoped audi
   assert.equal(canOpenPath({role:'employee',permissions:['self.profile']},'/hr/staff-loans'),false);
   assert.deepEqual(auditScope('/hr/staff-loans',registrar),{area:'staff_loans',label:'Staff Loans'});
   assert.equal(auditScope('/finance/staff-loans',finance),null);
+});
+
+test('workflow uses server-provided action capabilities and immutable versioned payloads',()=>{
+  const loan={version:3,canDisburse:true,companyToday:'2026-12-21',approvalDate:'2026-12-20',repaymentStartMonth:'2027-01-01'};
+  assert.deepEqual(loanActions(loan),['disburse']);
+  assert.deepEqual(loanActions({canApprove:true,canReject:true}),['approve','reject']);
+  assert.deepEqual(loanActions({}),[]);
+  const form={note:'Confirmed',paidOn:'2026-12-21',paymentMethod:'bank_transfer',paymentReference:'V-123'};
+  const parsed=loanActionPayload(loan,'disburse',form);
+  assert.deepEqual(parsed.fields,{});
+  assert.deepEqual(parsed.body,{version:3,...form});
+  assert.ok(!Object.hasOwn(parsed.body,'amountMinor'));
+  for(const [key,value] of [['paidOn','2026-12-19'],['paidOn','2026-12-22'],['paymentMethod',''],['paymentReference','']])
+    assert.ok(loanActionPayload(loan,'disburse',{...form,[key]:value}).fields[key]);
+  assert.ok(loanActionPayload(loan,'reject',{note:' '}).fields.note);
+  assert.ok(loanActionPayload(loan,'cancel',{note:' '}).fields.note);
+  const finance={role:'employee',permissions:['staff_loans.read','staff_loans.disburse','audit.finance','payroll.approve']};
+  assert.deepEqual(auditScope('/finance/staff-loans',finance),{area:'staff_loans',label:'Staff Loans'});
 });

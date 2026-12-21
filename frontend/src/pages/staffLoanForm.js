@@ -47,3 +47,23 @@ export function previewRows(quote,limit=6){
       amountMinor:i===quote.repaymentMonths-1?quote.finalMinor:quote.monthlyMinor};
   });
 }
+
+export const loanPaymentMethods=[{value:'bank_transfer',label:'Bank transfer'},{value:'cash',label:'Cash'},{value:'other',label:'Other'}];
+export const loanActionLabels={submit:'Submit for approval',approve:'Approve loan',reject:'Reject loan',cancel:'Cancel loan',disburse:'Record disbursement'};
+export const loanWorkflowLabels={submit:'Submitted',approve:'Approved',reject:'Rejected',cancel:'Cancelled',disburse:'Disbursed'};
+export function loanActions(loan){
+  return ['submit','approve','reject','cancel','disburse'].filter(action=>loan?.['can'+action[0].toUpperCase()+action.slice(1)]);
+}
+export function loanActionPayload(loan,action,form){
+  const fields={},body={version:loan.version,note:form.note.trim()};
+  if((action==='reject'||action==='cancel')&&!body.note)fields.note='Enter a reason';
+  if(body.note.length>1000)fields.note='Must be at most 1000 characters';
+  if(action==='disburse'){
+    Object.assign(body,{paidOn:form.paidOn,paymentMethod:form.paymentMethod,paymentReference:form.paymentReference.trim()});
+    if(!body.paidOn||body.paidOn<loan.approvalDate||body.paidOn>loan.companyToday)fields.paidOn='Choose a payment date from approval through today';
+    else if(body.paidOn.slice(0,7)+'-01'>loan.repaymentStartMonth)fields.paidOn='Payment is after the approved first repayment month';
+    if(!loanPaymentMethods.some(m=>m.value===body.paymentMethod))fields.paymentMethod='Select payment method';
+    if(!body.paymentReference||body.paymentReference.length>200)fields.paymentReference='Enter the payment reference (up to 200 characters)';
+  }
+  return {fields,body};
+}

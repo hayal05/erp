@@ -9,9 +9,10 @@ const {pool}=await import('../src/db/pool.js');pool.query=q;pool.connect=async()
 const {app}=await import('../src/server.js'),{seedAdmin}=await import('../src/db/seed.js'),{signIn}=await import('./hrClient.js');
 const {fingerprint}=await import('../src/services/changeRequests.js'),{approvalPolicy}=await import('../src/services/approvalPolicy.js');
 const {staffLoanInstallments}=await import('../src/services/staffLoanSchedule.js');
+const {companyDate}=await import('../src/services/attendance.js');
 const password='password-123',url='/api/staff-loans/types';
 const reply=async(p,status=200)=>{const r=await p;assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
-let admin,hr,finance,employeeClient,scoped,scopedManager,root,employee,hrEmployee,outside,type,periodId,payrollEntryId;
+let admin,hr,finance,employeeClient,scoped,scopedManager,scopedReviewer,root,employee,hrEmployee,financeEmployee,outside,type,periodId,payrollEntryId;
 before(async()=>{
   const dir=new URL('../../database/migrations/',import.meta.url);
   const files=(await fs.readdir(dir)).filter(f=>f.endsWith('.sql')).sort();
@@ -21,7 +22,7 @@ before(async()=>{
   const shift=(await q("INSERT INTO shifts(name,start_time,end_time) VALUES('Day','08:00','17:00') RETURNING id")).rows[0].id;
   const dept=await reply(admin.post('/api/departments').send({name:'Operations'}),201);
   const create=async n=>reply(admin.post('/api/employees').send({gender:'male',dateOfBirth:'1990-01-01',fieldOfStudy:'Test',username:'staffloan'+n,employeeCode:'SL-'+n,fullName:'Loan employee '+n,startDate:'2020-01-01',password,shiftId:Number(shift),departmentId:dept.id}),201);
-  employee=await create(1);hrEmployee=await create(2);const financeEmployee=await create(3),scopedEmployee=await create(4);
+  employee=await create(1);hrEmployee=await create(2);financeEmployee=await create(3);const scopedEmployee=await create(4);
   for(const e of [employee,hrEmployee,financeEmployee,scopedEmployee])await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
   for(const [e,role] of [[hrEmployee,'hr'],[financeEmployee,'finance']])await q('INSERT INTO access_grants(user_id,access_role,granted_by_user_id) VALUES($1,$2,$3)',[e.userId,role,root]);
   const otherDept=await reply(admin.post('/api/departments').send({name:'Other department'}),201);
@@ -32,6 +33,10 @@ before(async()=>{
   await reply(admin.post('/api/custom-access/employees/'+manager.id+'/custom-grants').send({roleId:managerRole.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
   const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped Loan',activities:['staff_loans.read','staff_loans.types.manage']}),201);
   await reply(admin.post('/api/custom-access/employees/'+scopedEmployee.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
+  const reviewer=await create(6);
+  await q('UPDATE users SET must_change_password=false WHERE id=$1',[reviewer.userId]);
+  const reviewerRole=await reply(admin.post('/api/custom-access/roles').send({name:'Loan reviewer',activities:['staff_loans.approve']}),201);
+  await reply(admin.post('/api/custom-access/employees/'+reviewer.id+'/custom-grants').send({roleId:reviewerRole.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
   // A paid period already exists before introducing any staff-loan table.
   periodId=(await q("INSERT INTO payroll_periods(period_month) VALUES('2026-01-01') RETURNING id")).rows[0].id;
   payrollEntryId=(await q(`INSERT INTO payroll_entries(period_id,employee_id,employee_code,employee_name,basic_minor,allowance_minor,gross_minor,taxable_income_minor,income_tax_rate,income_tax_fixed_deduction_minor,income_tax_minor,other_tax_minor,pensionable_minor,employee_pension_rate,employee_pension_minor,employer_pension_rate,employer_pension_minor,other_deductions_minor,net_minor,employer_cost_minor)
@@ -40,18 +45,19 @@ before(async()=>{
   await q("UPDATE payroll_periods SET status='paid',paid_on='2026-01-31',paid_by_user_id=$2 WHERE id=$1",[periodId,root]);
   const policies=[approvalPolicy('POST','/api/payroll/periods'),approvalPolicy('POST','/api/payroll/periods/1/pay')];
   const old=await Promise.all(policies.map(p=>fingerprint({query:q},p)));
-  await db.exec(await fs.readFile(new URL('042_staff_loans.sql',dir),'utf8'));
+  for(const f of ['042_staff_loans.sql','043_staff_loan_workflow.sql'])await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
   assert.deepEqual(await Promise.all(policies.map(p=>fingerprint({query:q},p))),old);
   hr=await signIn(app,{username:hrEmployee.username,password});
   finance=await signIn(app,{username:financeEmployee.username,password});
   scoped=await signIn(app,{username:scopedEmployee.username,password});
   scopedManager=await signIn(app,{username:manager.username,password});
+  scopedReviewer=await signIn(app,{username:reviewer.username,password});
   employeeClient=await signIn(app,{username:employee.username,password});
 });
 after(()=>db.close());
 
 test('migration starts empty; only authorized managers read or configure loan types',async()=>{
-  for(const table of ['staff_loan_types','staff_loans','staff_loan_installments','staff_loan_transactions','staff_loan_adjustments']){
+  for(const table of ['staff_loan_types','staff_loans','staff_loan_installments','staff_loan_transactions','staff_loan_adjustments','staff_loan_workflow_events']){
     assert.equal(Number((await q('SELECT count(*) FROM '+table)).rows[0].count),0);
   }
   assert.deepEqual(await reply(admin.get(url)),{canManage:true,items:[]});
@@ -83,7 +89,7 @@ test('HR configuration follows the existing independent approval workflow',async
   const activity=await reply(admin.get('/api/audit-history?area=staff_loans'));
   assert.ok(activity.items.some(r=>r.action==='staff_loan_type.update'));
   await reply(scoped.get('/api/audit-history?area=staff_loans'),403);
-  await reply(finance.get('/api/audit-history?area=staff_loans'),403);
+  assert.deepEqual((await reply(finance.get('/api/audit-history?area=staff_loans'))).items,[]);
 });
 test('database safeguards custom terms, immutable repayment history and exact balances',async()=>{
   const createLoan=(months=18,principal=180001)=>q(`INSERT INTO staff_loans(employee_id,loan_type_id,loan_type_name,purpose,principal_minor,repayment_months,repayment_start_month,created_by_user_id)
@@ -97,12 +103,17 @@ test('database safeguards custom terms, immutable repayment history and exact ba
   assert.equal(Number((await q('SELECT sum(amount_minor) FROM staff_loan_installments WHERE loan_id=$1',[loanId])).rows[0].sum),180001);
   await assert.rejects(q("INSERT INTO staff_loan_installments(loan_id,schedule_version,installment_no,due_month,amount_minor) VALUES($1,1,1,'2028-01-01',1)",[loanId]));
   const balance=async()=>Number((await q('SELECT outstanding_minor FROM staff_loan_balances WHERE loan_id=$1',[loanId])).rows[0].outstanding_minor);
-  const transaction=(kind,amount,key,entry=null)=>q(`INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,request_key,transaction_date,recorded_by_user_id,payroll_entry_id)
-    VALUES($1,$2,$3,$4,'2026-12-01',$5,$6) RETURNING id`,[loanId,kind,amount,key,root,entry]);
+  const transaction=(kind,amount,key,entry=null)=>q(`INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,request_key,transaction_date,recorded_by_user_id,payroll_entry_id,payment_method,payment_reference)
+    VALUES($1,$2,$3,$4,'2026-12-01',$5,$6,$7,$8) RETURNING id`,[loanId,kind,amount,key,root,entry,kind==='disbursement'?'cash':null,kind==='disbursement'?key:null]);
   assert.equal(await balance(),0);
   await assert.rejects(transaction('direct_repayment',1,'unfunded'));
   await assert.rejects(transaction('disbursement',180001,'unapproved'));
-  await q("UPDATE staff_loans SET status='approved',submitted_by_user_id=$2,submitted_at=now(),approved_by_user_id=$3,approved_at=now() WHERE id=$1",[loanId,hrEmployee.userId,root]);
+  await assert.rejects(q("UPDATE staff_loans SET status='approved',submitted_by_user_id=$2,submitted_at=now(),approved_by_user_id=$3,approved_at=now() WHERE id=$1",[loanId,root,hrEmployee.userId]));
+  await assert.rejects(q("UPDATE staff_loans SET status='pending',submitted_by_user_id=$2,submitted_at=now() WHERE id=$1",[loan2,root])); // incomplete schedule
+  await q("UPDATE staff_loans SET status='pending',submitted_by_user_id=$2,submitted_at=now() WHERE id=$1",[loanId,root]);
+  await assert.rejects(q("UPDATE staff_loan_installments SET amount_minor=1 WHERE loan_id=$1",[loanId]));
+  await q("UPDATE staff_loans SET status='approved',approved_by_user_id=$2,approved_at=now() WHERE id=$1",[loanId,hrEmployee.userId]);
+  await assert.rejects(q("UPDATE staff_loans SET status='active' WHERE id=$1",[loanId]));
   await assert.rejects(transaction('disbursement',180000,'wrong-amount'));
   const disbursement=(await transaction('disbursement',180001,'fund-1')).rows[0].id;
   assert.equal(await balance(),180001);
@@ -117,10 +128,12 @@ test('database safeguards custom terms, immutable repayment history and exact ba
   await transaction('direct_repayment',10000,'payment-1');
   await assert.rejects(transaction('direct_repayment',10000,'payment-1'));
   assert.equal(await balance(),170001);
+  await assert.rejects(q("UPDATE staff_loans SET status='repaid' WHERE id=$1",[loanId]));
   await assert.rejects(q('UPDATE staff_loan_transactions SET amount_minor=1 WHERE id=$1',[disbursement]));
   await assert.rejects(q('DELETE FROM staff_loan_transactions WHERE id=$1',[disbursement]));
   await transaction('direct_repayment',170001,'payment-final');
   assert.equal(await balance(),0);
+  await q("UPDATE staff_loans SET status='repaid' WHERE id=$1",[loanId]);
   await assert.rejects(transaction('direct_repayment',1,'after-final'));
   assert.equal(Number((await q('SELECT net_minor FROM payroll_entries WHERE id=$1',[payrollEntryId])).rows[0].net_minor),100000);
 });
@@ -132,7 +145,7 @@ test('deactivating or renaming a loan type does not change existing loan history
   assert.ok((await reply(admin.get(url))).items.some(t=>t.id===type.id&&!t.active));
   assert.deepEqual((await q('SELECT loan_type_name,principal_minor FROM staff_loans WHERE loan_type_id=$1 ORDER BY id',[type.id])).rows,before);
   await assert.rejects(q('DELETE FROM staff_loan_types WHERE id=$1',[type.id]));
-  await reply(admin.post('/api/staff-loans/'+1+'/disburse').send({}),404);
+  await reply(admin.post('/api/staff-loans/'+1+'/repay').send({}),404);
 });
 
 test('Phase 2: active employee search is scoped, and direct registration saves only a draft',async()=>{
@@ -187,6 +200,87 @@ test('Phase 2: active employee search is scoped, and direct registration saves o
   assert.ok(activity.items.some(r=>r.type==='staff_loan'&&String(r.recordId)===String(loan.id)));
   assert.ok(!activity.items.some(r=>r.type==='staff_loan'&&String(r.recordId)===String(outsideLoan.id)));
   assert.ok(!JSON.stringify(activity).includes('Private note'));
-  await reply(scopedManager.post(base+'/'+loan.id+'/approve').send({}),404);
-  await reply(admin.post(base+'/'+loan.id+'/disburse').send({}),404);
+  await reply(scopedManager.post(base+'/'+loan.id+'/approve').send({version:updated.version}),403);
+  await reply(admin.post(base+'/'+loan.id+'/disburse').send({version:updated.version,paidOn:companyDate(),paymentMethod:'cash',paymentReference:'V-001'}),409);
+});
+
+test('Phase 3: independent approval and confirmed disbursement activate exactly once and preserve payroll',async()=>{
+  const base='/api/staff-loans',today=companyDate(),start=today.slice(0,7)+'-01';
+  const education=(await reply(admin.get(url))).items.find(t=>t.name==='Education');
+  const body={employeeId:employee.id,loanTypeId:education.id,purpose:'Household expense',principalMinor:6000001,repaymentMonths:36,repaymentStartMonth:start};
+  const create=(client,changes={})=>reply(client.post(base).send({...body,...changes}),201);
+  const action=(client,loan,name,extra={})=>client.post(base+'/'+loan.id+'/'+name).send({version:loan.version,...extra});
+  const before=(await q('SELECT to_jsonb(p) AS record FROM payroll_entries p WHERE id=$1',[payrollEntryId])).rows[0].record;
+  const draft=await create(hr);
+  assert.ok(draft.canSubmit);assert.equal(draft.canApprove,false);
+  await reply(action(finance,draft,'submit'),403);
+  const pending=await reply(action(hr,draft,'submit',{note:'Request sent'}));
+  assert.equal(pending.status,'pending');assert.equal(pending.outstandingMinor,0);assert.equal(pending.canEdit,false);
+  await reply(action(hr,pending,'approve'),403);
+  await reply(action(finance,pending,'approve'),403);
+  await reply(action(admin,draft,'approve'),409);
+  await reply(hr.patch(base+'/'+draft.id).send({...body,version:pending.version}),409);
+  assert.equal((await reply(scopedReviewer.get(base+'/'+draft.id))).canApprove,true);
+  const approved=await reply(action(scopedReviewer,pending,'approve',{note:'Verified terms'}));
+  assert.equal(approved.status,'approved');assert.equal(approved.disbursedMinor,0);assert.equal(approved.outstandingMinor,0);
+  assert.equal((await reply(finance.get(base+'/'+draft.id))).canDisburse,true);
+  const payment={paidOn:today,paymentMethod:'bank_transfer',paymentReference:'VOUCHER-164',note:'Payment confirmed'};
+  await reply(action(scopedReviewer,approved,'disburse',payment),403);
+  await reply(action(hr,approved,'disburse',payment),403);
+  await reply(action(finance,approved,'disburse',{...payment,paidOn:'1900-01-01'}),400);
+  await reply(action(finance,approved,'disburse',{...payment,paidOn:'9999-01-01'}),400);
+  await reply(action(finance,approved,'disburse',{...payment,paymentReference:''}),400);
+  const active=await reply(action(finance,approved,'disburse',{...payment,amountMinor:1,status:'repaid'}));
+  assert.equal(active.status,'active');assert.equal(active.principalMinor,body.principalMinor);
+  assert.equal(active.outstandingMinor,body.principalMinor);assert.equal(active.disbursedMinor,body.principalMinor);
+  assert.equal(active.disbursement.paidOn,today);assert.equal(active.disbursement.paymentReference,payment.paymentReference);
+  assert.deepEqual(active.history.map(e=>e.action),['submit','approve','disburse']);
+  assert.equal(active.canDisburse,false);
+  await reply(action(finance,approved,'disburse',payment),409);
+  await reply(action(finance,active,'disburse',payment),409);
+  await reply(action(admin,active,'cancel',{note:'No'}),409);
+  assert.equal(Number((await q("SELECT count(*) FROM staff_loan_transactions WHERE loan_id=$1 AND kind='disbursement'",[active.id])).rows[0].count),1);
+  await assert.rejects(q('UPDATE staff_loan_workflow_events SET note=$2 WHERE loan_id=$1',[active.id,'Changed']));
+  assert.deepEqual((await q('SELECT to_jsonb(p) AS record FROM payroll_entries p WHERE id=$1',[payrollEntryId])).rows[0].record,before);
+  const audit=await reply(finance.get('/api/audit-history?area=staff_loans'));
+  assert.ok(audit.items.some(e=>e.action==='staff_loan.disburse'&&e.recordId===String(active.id)));
+  assert.ok(!JSON.stringify(audit).includes(payment.paymentReference));
+  assert.ok(!audit.items.some(e=>e.type==='staff_loan_type'));
+  assert.equal(audit.summary.approved?.id,String(active.id)); // disbursement is not an unapproved edit
+
+
+  // Borrower, original creator and submitting user are never independent reviewers.
+  const own=await create(admin,{employeeId:hrEmployee.id});
+  const ownPending=await reply(action(admin,own,'submit'));
+  await reply(action(admin,ownPending,'approve'),403);
+  await reply(action(hr,ownPending,'approve'),403);
+  await reply(action(scopedReviewer,ownPending,'reject',{note:''}),400);
+  const rejected=await reply(action(scopedReviewer,ownPending,'reject',{note:'Not eligible'}));
+  assert.equal(rejected.status,'rejected');assert.equal(rejected.disbursedMinor,0);
+  assert.equal(rejected.history.at(-1).note,'Not eligible');
+  await reply(action(scopedReviewer,rejected,'approve'),409);
+  const outsideDraft=await create(hr,{employeeId:outside.id});
+  const outsidePending=await reply(action(hr,outsideDraft,'submit'));
+  await reply(action(scopedReviewer,outsidePending,'approve'),404);
+  const outsideApproved=await reply(action(admin,outsidePending,'approve'));
+  await reply(action(admin,outsideApproved,'disburse',payment),403); // approver cannot record disbursement
+  const cancelled=await reply(action(admin,outsideApproved,'cancel',{note:'Payment not issued'}));
+  assert.equal(cancelled.status,'cancelled');assert.equal(cancelled.outstandingMinor,0);
+  await reply(action(finance,cancelled,'disburse',payment),409);
+
+  const borrowerFinance=await create(hr,{employeeId:financeEmployee.id});
+  const borrowerPending=await reply(action(hr,borrowerFinance,'submit'));
+  const borrowerApproved=await reply(action(admin,borrowerPending,'approve'));
+  await reply(action(finance,borrowerApproved,'disburse',payment),403);
+  const cancelledDraft=await create(hr);
+  await reply(action(hr,cancelledDraft,'cancel',{note:''}),400);
+  const removed=await reply(action(hr,cancelledDraft,'cancel',{note:'Withdrawn'}));
+  assert.equal(removed.status,'cancelled');assert.equal(removed.history.length,1);
+  const suspendedDraft=await create(hr,{employeeId:outside.id});
+  const suspendedPending=await reply(action(hr,suspendedDraft,'submit'));
+  const suspendedApproved=await reply(action(admin,suspendedPending,'approve'));
+  await reply(admin.post('/api/employees/'+outside.id+'/suspend').send({reason:'Test suspension'}));
+  assert.equal((await reply(finance.get(base+'/'+suspendedApproved.id))).canDisburse,false);
+  await reply(action(finance,suspendedApproved,'disburse',payment),403);
+  assert.equal((await reply(admin.get(base+'/'+suspendedApproved.id))).outstandingMinor,0);
 });

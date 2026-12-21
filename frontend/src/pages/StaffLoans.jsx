@@ -9,7 +9,7 @@ import {useToast} from '../components/Toast.jsx';
 import {post,patch} from '../api/client.js';
 import {formatMoney} from '../api/money.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
-import {loanStatusOptions,loanStatusLabel,loanForm,parseLoanForm,formatLoanTotal,previewRows} from './staffLoanForm.js';
+import {loanStatusOptions,loanStatusLabel,loanForm,parseLoanForm,formatLoanTotal,previewRows,loanActions,loanActionLabels,loanWorkflowLabels,loanPaymentMethods,loanActionPayload} from './staffLoanForm.js';
 
 const PATH='/staff-loans',PAGE=20;
 const money=(n,currency='ETB')=>currency+' '+formatMoney(n);
@@ -44,7 +44,7 @@ export default function StaffLoans(){
     {key:'repaymentMonths',header:'Repayment',render:r=><>{r.repaymentMonths} months<small className="muted block">From {r.repaymentStartMonth.slice(0,7)}</small></>},
     {key:'outstandingMinor',header:'Outstanding (ETB)',align:'num',render:r=>r.currencyCode==='ETB'?formatMoney(r.outstandingMinor):money(r.outstandingMinor,r.currencyCode)},
     {key:'status',header:'Status',render:r=><Status value={r.status}/>},
-    {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canEdit?'View / edit':'View'}</Button>}
+    {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canApprove?'Review':r.canDisburse?'View / disburse':r.canEdit?'View / edit':'View'}</Button>}
   ];
   const typeColumns=[
     {key:'name',header:'Loan type',render:r=><strong>{r.name}</strong>},{key:'description',header:'Description',render:r=>r.description||'—'},
@@ -73,7 +73,7 @@ export default function StaffLoans(){
     </>}
     {dialog?.kind==='new'&&<LoanEditor types={types} onClose={()=>setDialog(null)} onSaved={saved}/>}
     {dialog?.kind==='edit'&&<LoanEditor loan={dialog.loan} types={types} onClose={()=>setDialog({kind:'detail',id:dialog.loan.id})} onSaved={saved}/>}
-    {dialog?.kind==='detail'&&<LoanDetail key={dialog.id} id={dialog.id} onEdit={loan=>setDialog({kind:'edit',loan})} onClose={()=>setDialog(null)}/>}
+    {dialog?.kind==='detail'&&<LoanDetail key={dialog.id} id={dialog.id} onEdit={loan=>setDialog({kind:'edit',loan})} onChanged={list.reload} onClose={()=>setDialog(null)}/>}
     {dialog?.kind==='type'&&<LoanTypeEditor key={dialog.type?.id??'new'} type={dialog.type} onClose={()=>setDialog(null)} onSaved={()=>{types.reload();list.reload();setDialog(null);}}/>}
   </section>;
 }
@@ -146,12 +146,18 @@ function LoanEditor({loan,types,onClose,onSaved}){
     </form>
   </Modal>;
 }
-function LoanDetail({id,onClose,onEdit}){
+function LoanDetail({id,onClose,onEdit,onChanged}){
   const loan=useResource(PATH+'/'+id),[page,setPage]=useState(1);
   const schedule=useResource(PATH+'/'+id+'/installments',{page,pageSize:PAGE});
+  const [action,setAction]=useState(null);
   const r=loan.data;
+  const available=!loan.loading&&!loan.error?loanActions(r):[];
+  if(action)return <LoanActionDialog key={action.kind} loan={action.loan} action={action.kind} onClose={()=>setAction(null)}
+    onSaved={()=>{setAction(null);loan.reload();schedule.reload();onChanged();}} onReload={()=>{setAction(null);loan.reload();schedule.reload();onChanged();}}/>;
   return <Modal wide open title={r?.loanCode??'Staff loan details'} onClose={onClose} footer={<>
-    <Button onClick={onClose}>Close</Button>{r?.canEdit&&!loan.loading&&!loan.error&&<Button variant="primary" onClick={()=>onEdit(r)}>Edit draft</Button>}
+    <Button onClick={onClose}>Close</Button>
+    {r?.canEdit&&!loan.loading&&!loan.error&&<Button onClick={()=>onEdit(r)}>Edit draft</Button>}
+    {available.map(a=><Button key={a} variant={['reject','cancel'].includes(a)?'default':'primary'} onClick={()=>setAction({kind:a,loan:r})}>{loanActionLabels[a]}</Button>)}
   </>}>
     <div className="stack">
       <ResourceState {...loan} onRetry={loan.reload}/>
@@ -165,6 +171,15 @@ function LoanDetail({id,onClose,onEdit}){
           <div><dt>First repayment month</dt><dd>{r.repaymentStartMonth.slice(0,7)}</dd></div><div><dt>Regular installment</dt><dd>{money(r.quote.monthlyMinor,r.currencyCode)}</dd></div>
           <div className="full"><dt>Purpose</dt><dd>{r.purpose}</dd></div>{r.remarks&&<div className="full"><dt>Remarks</dt><dd>{r.remarks}</dd></div>}
         </dl>
+        {r.disbursement&&<><h3>Disbursement</h3><dl className="loan-detail-grid">
+          <div><dt>Payment date</dt><dd>{r.disbursement.paidOn}</dd></div>
+          <div><dt>Recorded by</dt><dd>{r.disbursement.recordedBy}</dd></div>
+          <div><dt>Payment method</dt><dd>{loanPaymentMethods.find(m=>m.value===r.disbursement.paymentMethod)?.label??'—'}</dd></div>
+          <div><dt>Payment reference</dt><dd>{r.disbursement.paymentReference??'—'}</dd></div>
+        </dl></>}
+        {!!r.history?.length&&<><h3>Loan workflow history</h3><Table caption="Loan workflow history" rows={r.history}
+          columns={[{key:'action',header:'Action',render:e=>loanWorkflowLabels[e.action]??e.action},{key:'actorName',header:'By'},
+            {key:'occurredAt',header:'Recorded at',render:e=>new Date(e.occurredAt).toLocaleString()},{key:'note',header:'Note / reason',render:e=>e.note||'—'}]}/></>}
         <h3>Repayment schedule</h3>
         {!schedule.loading&&schedule.data&&schedule.data.scheduleVersion!==r.scheduleVersion?
           <div className="row wrap" role="alert">This schedule has changed. <Button size="sm" onClick={()=>{loan.reload();schedule.reload();setPage(1);}}>Reload loan</Button></div>:<>
@@ -173,6 +188,47 @@ function LoanDetail({id,onClose,onEdit}){
         </>}
       </>}
     </div>
+  </Modal>;
+}
+function LoanActionDialog({loan,action,onClose,onSaved,onReload}){
+  const toast=useToast();
+  const [form,setForm]=useState({note:'',paidOn:loan.companyToday??'',paymentMethod:'',paymentReference:''});
+  const [fields,setFields]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[stale,setStale]=useState(false);
+  const set=(key,value)=>{setForm(f=>({...f,[key]:value}));setFields(f=>({...f,[key]:undefined}));};
+  const isPayment=action==='disburse',requiresReason=action==='reject'||action==='cancel';
+  const messages={
+    submit:'Submit these terms for independent review. The loan will remain unfunded.',
+    approve:'Approve these terms for a separate authorized disbursement recorder. Approval does not release funds.',
+    reject:'Reject this application. The draft and decision history will be preserved.',
+    cancel:'Cancel this undisbursed loan. Its history will be retained.',
+    disburse:'Record a payment that has already been made to the employee. This does not initiate a bank transfer or payroll deduction.'
+  };
+  async function submit(e){
+    e.preventDefault();if(busy||stale)return;
+    const parsed=loanActionPayload(loan,action,form);setFields(parsed.fields);setError('');
+    if(Object.keys(parsed.fields).length)return;
+    setBusy(true);
+    try{await post(PATH+'/'+loan.id+'/'+action,parsed.body);toast.success(loanWorkflowLabels[action]+' successfully');onSaved();}
+    catch(e){setError(errorText(e));setFields(e.fields??{});setStale(e.status===409);setBusy(false);}
+  }
+  return <Modal open title={loanActionLabels[action]} onClose={onClose} dismissible={!busy} footer={<>
+    <Button disabled={busy} onClick={onClose}>Back</Button>
+    {stale?<Button variant="primary" onClick={onReload}>Reload loan</Button>:
+      <Button variant="primary" type="submit" form="staff-loan-action" busy={busy}>{loanActionLabels[action]}</Button>}
+  </>}>
+    <form id="staff-loan-action" className="stack" noValidate onSubmit={submit}>
+      <div className="card stack"><strong>{loan.loanCode} · {loan.employeeName}</strong>
+        <div className="row between wrap"><span>Loan principal</span><strong>{money(loan.principalMinor,loan.currencyCode)}</strong></div>
+        <small className="muted">{loan.repaymentMonths} months · From {loan.repaymentStartMonth.slice(0,7)}</small></div>
+      <p>{messages[action]}</p>
+      {error&&<p className="form-error" role="alert">{error}</p>}
+      {isPayment&&<div className="form-grid">
+        <Field label="Payment date" type="date" min={loan.approvalDate??undefined} max={loan.companyToday} value={form.paidOn} required disabled={busy} error={fields.paidOn} onChange={e=>set('paidOn',e.target.value)}/>
+        <Field as="select" label="Payment method" options={loanPaymentMethods} placeholder="Choose method" value={form.paymentMethod} required disabled={busy} error={fields.paymentMethod} onChange={e=>set('paymentMethod',e.target.value)}/>
+        <Field label="Payment / voucher reference" className="full" required maxLength={200} value={form.paymentReference} disabled={busy} error={fields.paymentReference} onChange={e=>set('paymentReference',e.target.value)}/>
+      </div>}
+      <Field label={requiresReason?'Reason':'Note (optional)'} as="textarea" rows={3} required={requiresReason} maxLength={1000} value={form.note} disabled={busy} error={fields.note} onChange={e=>set('note',e.target.value)}/>
+    </form>
   </Modal>;
 }
 function LoanTypeEditor({type,onClose,onSaved}){
