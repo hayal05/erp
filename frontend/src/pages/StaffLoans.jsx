@@ -149,11 +149,13 @@ function LoanEditor({loan,types,onClose,onSaved}){
 function LoanDetail({id,onClose,onEdit,onChanged}){
   const loan=useResource(PATH+'/'+id),[page,setPage]=useState(1);
   const schedule=useResource(PATH+'/'+id+'/installments',{page,pageSize:PAGE});
+  const [repaymentPage,setRepaymentPage]=useState(1);
+  const repayments=useResource(PATH+'/'+id+'/repayments',{page:repaymentPage,pageSize:PAGE});
   const [action,setAction]=useState(null);
   const r=loan.data;
   const available=!loan.loading&&!loan.error?loanActions(r):[];
   if(action)return <LoanActionDialog key={action.kind} loan={action.loan} action={action.kind} onClose={()=>setAction(null)}
-    onSaved={()=>{setAction(null);loan.reload();schedule.reload();onChanged();}} onReload={()=>{setAction(null);loan.reload();schedule.reload();onChanged();}}/>;
+    onSaved={()=>{setAction(null);loan.reload();schedule.reload();repayments.reload();onChanged();}} onReload={()=>{setAction(null);loan.reload();schedule.reload();repayments.reload();onChanged();}}/>;
   return <Modal wide open title={r?.loanCode??'Staff loan details'} onClose={onClose} footer={<>
     <Button onClick={onClose}>Close</Button>
     {r?.canEdit&&!loan.loading&&!loan.error&&<Button onClick={()=>onEdit(r)}>Edit draft</Button>}
@@ -180,6 +182,14 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
         {!!r.history?.length&&<><h3>Loan workflow history</h3><Table caption="Loan workflow history" rows={r.history}
           columns={[{key:'action',header:'Action',render:e=>loanWorkflowLabels[e.action]??e.action},{key:'actorName',header:'By'},
             {key:'occurredAt',header:'Recorded at',render:e=>new Date(e.occurredAt).toLocaleString()},{key:'note',header:'Note / reason',render:e=>e.note||'—'}]}/></>}
+        <h3>Repayment history</h3>
+        {!repayments.loading&&!repayments.error&&repayments.data&&<p className="muted">Approved unpaid payroll: <strong>{money(repayments.data.reservedMinor,r.currencyCode)}</strong> reserved, not yet repaid.</p>}
+        <Table caption="Actual repayments" rows={repayments.data?.items??[]} loading={repayments.loading} error={repayments.error} onRetry={repayments.reload} empty="No repayments recorded." columns={[
+          {key:'paidOn',header:'Payment date'},{key:'payrollMonth',header:'Payroll month',render:e=>e.payrollMonth??'—'},
+          {key:'kind',header:'Method',render:e=>e.kind==='payroll_repayment'?'Payroll':'Direct'},
+          {key:'amountMinor',header:'Amount ('+r.currencyCode+')',align:'num',render:e=>formatMoney(e.amountMinor)},{key:'recordedBy',header:'Recorded by'}
+        ]}/>
+        <Pager page={repaymentPage} pageSize={PAGE} total={repayments.data?.total??0} onPage={setRepaymentPage} disabled={repayments.loading}/>
         <h3>Repayment schedule</h3>
         {!schedule.loading&&schedule.data&&schedule.data.scheduleVersion!==r.scheduleVersion?
           <div className="row wrap" role="alert">This schedule has changed. <Button size="sm" onClick={()=>{loan.reload();schedule.reload();setPage(1);}}>Reload loan</Button></div>:<>

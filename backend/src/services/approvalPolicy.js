@@ -35,6 +35,7 @@ export function approvalPolicy(method,path){
  if(!found)return null;
  const policy={department:found[0],permission:found[1],tables:found[3],...(found[1]==='vacancies.review'?{recordScope:{table:'vacancy_applications',id:Number(path.split('/').at(-1))}}:{})};
  if(found[1]==='training.calls.manage'||found[1]==='training.records.manage')policy.trainingOperation={kind:found[1],method,id:method==='POST'?null:Number(path.split('/').at(-1))};
+ if(['payroll.prepare','payroll.approve','payroll.pay'].includes(policy.permission))policy.loanPayroll={permission:policy.permission,periodId:Number(path.split('/')[4])||null};
  return policy;
 }
 export const leaveDecision=(method,path)=>method==='POST'&&/^\/api\/leave-admin\/requests\/\d+\/(approve|reject)$/.test(path);

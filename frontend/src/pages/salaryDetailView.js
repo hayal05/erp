@@ -1,4 +1,4 @@
-export const DEDUCTION_LABELS = { advance: 'Salary advance', loan: 'Loan repayment', penalty: 'Penalty', other: 'Other deduction', absence: 'Absence', unpaid_leave: 'Unpaid leave' };
+export const DEDUCTION_LABELS = { advance: 'Salary advance', loan: 'Loan repayment', staff_loan_repayment: 'Staff loan repayment', penalty: 'Penalty', other: 'Other deduction', absence: 'Absence', unpaid_leave: 'Unpaid leave' };
 export function detailBreakdown({ entry, items }) {
   const taxes = items.filter((i) => i.kind === 'other_tax');
   const deductions = items.filter((i) => i.kind !== 'other_tax');

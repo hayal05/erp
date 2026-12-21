@@ -1,3 +1,4 @@
+import { loadPayrollLoanContext } from '../services/staffLoanPayroll.js';
 import {scopeSql,permissionScope,coversEmployee} from '../services/accessScope.js';
 import {assertRecordEmployeeScope} from '../services/employeeActivityScope.js';
 import {approvalTransaction} from '../services/approvalExecution.js';
@@ -34,7 +35,7 @@ router.post('/periods', requirePermission('payroll.prepare'), wrap(async (req, r
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const settings = await loadSettings(db, { lock: true });
     const brackets = await loadBrackets(db), otherTaxes = await loadOtherTaxes(db);
-    return generateDraft(db, { month, actorId: req.user.id, settings, brackets, otherTaxes });
+    return generateDraft(db, { month, actorId: req.user.id, settings, brackets, otherTaxes, ...await loadPayrollLoanContext(db) });
   }).catch((err) => {
     if (err.code === '23505' && err.constraint === 'payroll_periods_month_key') throw new HttpError(409, 'A payroll period already exists for this month', 'conflict');
     if (err.code === '40001' || err.code === '40P01') throw new HttpError(409, 'Payroll inputs changed during generation. Retry the request.', 'conflict');
@@ -47,7 +48,7 @@ router.post('/periods/:id/regenerate', requirePermission('payroll.prepare'), val
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const settings = await loadSettings(db, { lock: true });
     const brackets = await loadBrackets(db), otherTaxes = await loadOtherTaxes(db);
-    return regenerateDraft(db, { periodId: req.params.id, actorId: req.user.id, settings, brackets, otherTaxes });
+    return regenerateDraft(db, { periodId: req.params.id, actorId: req.user.id, settings, brackets, otherTaxes, ...await loadPayrollLoanContext(db) });
   }).catch((err) => {
     if (err.code === '40001' || err.code === '40P01') throw new HttpError(409, 'Payroll inputs changed during regeneration. Reload and try again.', 'conflict');
     throw err;
@@ -108,7 +109,7 @@ router.patch('/periods/:id/entries/:entryId', requirePermission('payroll.prepare
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const settings = await loadSettings(db, { lock: true });
     const brackets = await loadBrackets(db), otherTaxes = await loadOtherTaxes(db);
-    return editDraftEntry(db, { periodId: req.params.id, entryId: req.params.entryId, changes, actorId: req.user.id, settings, brackets, otherTaxes });
+    return editDraftEntry(db, { periodId: req.params.id, entryId: req.params.entryId, changes, actorId: req.user.id, settings, brackets, otherTaxes, ...await loadPayrollLoanContext(db) });
   }).catch((err) => {
     if (err.code === '40001' || err.code === '40P01') throw new HttpError(409, 'Payroll inputs changed during recalculation. Retry the request.', 'conflict');
     throw err;
@@ -120,8 +121,9 @@ router.post('/periods/:id/approve', requirePermission('payroll.approve'), valida
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const settings = await loadSettings(db, { lock: true });
     const brackets = await loadBrackets(db), otherTaxes = await loadOtherTaxes(db);
-    return approvePeriod(db, { periodId: req.params.id, actorId: req.user.id, approvedById: approvalTransaction.getStore()?.reviewerId ?? req.user.id, settings, brackets, otherTaxes });
+    return approvePeriod(db, { periodId: req.params.id, actorId: req.user.id, approvedById: approvalTransaction.getStore()?.reviewerId ?? req.user.id, settings, brackets, otherTaxes, ...await loadPayrollLoanContext(db) });
   }).catch((err) => {
+    if (err.constraint === 'staff_loan_payroll_approval') throw new HttpError(409, 'Staff loan deductions changed. Regenerate and review payroll before approving.', 'stale_payroll');
     if (err.code === '40001' || err.code === '40P01') throw new HttpError(409, 'Payroll inputs changed during approval. Review the draft and retry.', 'conflict');
     throw err;
   });
@@ -130,7 +132,8 @@ router.post('/periods/:id/approve', requirePermission('payroll.approve'), valida
 router.post('/periods/:id/pay', requirePermission('payroll.pay'), validate(idParams, 'params'), wrap(async (req, res) => {
   const { value, errors } = parsePayment(req.body);
   if (errors) throw validationError(errors);
-  const result = await withTransaction((db) => markPeriodPaid(db, { periodId: req.params.id, actorId: req.user.id, paidOn: value.paidOn })).catch((err) => {
+  const result = await withTransaction(async (db) => markPeriodPaid(db, { periodId: req.params.id, actorId: req.user.id, paidOn: value.paidOn, ...await loadPayrollLoanContext(db) })).catch((err) => {
+    if (['23514','23505'].includes(err.code)) throw new HttpError(409, 'Payroll loan repayments could not be posted. Check the payment date and outstanding loans; the payroll remains unpaid.', 'conflict');
     if (err.code === '40001' || err.code === '40P01') throw new HttpError(409, 'Payroll changed during payment recording. Reload the period and retry.', 'conflict');
     throw err;
   });

@@ -1,3 +1,4 @@
+import { addStaffLoanDeductions, loadPayrollLoanCandidates, isStaffLoanItem, postStaffLoanRepayments } from './staffLoanPayroll.js';
 import { loadAttendanceDeductions, isAttendanceItem } from './payrollAttendance.js';
 import { HttpError } from '../middleware/error.js';
 import { computeEntry, PayrollError, validateBrackets } from './payrollEngine.js';
@@ -12,7 +13,7 @@ export function assertEntryCurrent(entry, items, computed) {
 }
 // The caller supplies one repeatable-read transaction and configuration loaded under the settings lock.
 // Approval never changes reviewed amounts: stale entries must be recalculated explicitly before retrying.
-export async function approvePeriod(db, { periodId, actorId, approvedById = actorId, settings, brackets, otherTaxes }) {
+export async function approvePeriod(db, { periodId, actorId, approvedById = actorId, settings, brackets, otherTaxes, loanIntegration = false, loanCurrency }) {
   const { rows: [period] } = await db.query("SELECT *, to_char(period_month, 'YYYY-MM') AS month FROM payroll_periods WHERE id=$1 FOR UPDATE", [periodId]);
   if (!period) throw new HttpError(404, 'Payroll period not found', 'not_found');
   if (period.status !== 'draft') throw new HttpError(409, 'Only a draft payroll can be approved', 'conflict');
@@ -21,6 +22,7 @@ export async function approvePeriod(db, { periodId, actorId, approvedById = acto
   const { rows } = await db.query('SELECT * FROM payroll_entries WHERE period_id=$1 ORDER BY employee_id FOR UPDATE', [periodId]);
   if (!rows.length) throw new HttpError(422, 'An empty payroll cannot be approved', 'no_entries');
   const snapshots = [];
+  const loanCandidates = loanIntegration ? await loadPayrollLoanCandidates(db,rows.map(e=>Number(e.employee_id)),period.month) : new Map();
   for (const row of rows) {
     const entry = toEntry(row);
     const { rows: [profileRow] } = await db.query('SELECT * FROM salary_profiles WHERE employee_id=$1', [entry.employeeId]);
@@ -30,10 +32,11 @@ export async function approvePeriod(db, { periodId, actorId, approvedById = acto
     const { rows: itemRows } = await db.query('SELECT * FROM payroll_entry_items WHERE entry_id=$1 ORDER BY id', [entry.id]);
     const items = itemRows.map(snapshotItem);
     const attendance = await loadAttendanceDeductions(db, { employeeId: entry.employeeId, month: period.month, basicMinor: entry.basicMinor, settings });
-    const deductions = [...items.filter((i) => i.kind !== 'other_tax' && !isAttendanceItem(i)), ...attendance];
+    const deductions = [...items.filter((i) => i.kind !== 'other_tax' && !isAttendanceItem(i) && !isStaffLoanItem(i)), ...attendance];
     let computed;
     try { computed = computeEntry({ settings, brackets, otherTaxes, profile, deductions }); }
     catch (err) { if (err instanceof PayrollError) throw new HttpError(422, err.message, err.code); throw err; }
+    if (loanIntegration) computed=addStaffLoanDeductions(computed,loanCandidates.get(entry.employeeId),loanCurrency);
     assertEntryCurrent(entry, items, computed);
     snapshots.push({ ...entry, profile: { basicMinor: profile.basicMinor, allowanceMinor: profile.allowanceMinor, allowanceTaxable: profile.allowanceTaxable, allowancePensionable: profile.allowancePensionable, pensionApplies: profile.pensionApplies, ...(profile.allowances == null ? {} : {allowances:profile.allowances}), ...(profile.benefits == null ? {} : {benefits:profile.benefits,benefitMinor:profile.benefitMinor}) }, items });
   }
@@ -45,11 +48,12 @@ export async function approvePeriod(db, { periodId, actorId, approvedById = acto
 }
 
 // Record a payment made outside the application. The approved snapshot and entry amounts are never recalculated here.
-export async function markPeriodPaid(db, { periodId, actorId, paidOn }) {
+export async function markPeriodPaid(db, { periodId, actorId, paidOn, loanIntegration = false }) {
   const { rows: [period] } = await db.query("SELECT *, to_char(period_month, 'YYYY-MM') AS month FROM payroll_periods WHERE id=$1 FOR UPDATE", [periodId]);
   if (!period) throw new HttpError(404, 'Payroll period not found', 'not_found');
   if (period.status !== 'approved') throw new HttpError(409, 'Only an approved payroll can be marked paid', 'conflict');
   await db.query("UPDATE payroll_periods SET status='paid', paid_on=$2::date, paid_by_user_id=$3 WHERE id=$1", [periodId, paidOn, actorId]);
+  if (loanIntegration) await postStaffLoanRepayments(db,{periodId,actorId,paidOn,month:period.month});
   await audit(db, { actorId, action: 'payroll.period.pay', entityType: 'payroll_period', entityId: periodId, details: { month: period.month, from: 'approved', to: 'paid', paidOn } });
   return { id: periodId, month: period.month, status: 'paid', paidOn, paidByUserId: actorId };
 }

@@ -112,6 +112,21 @@ export async function listStaffLoanInstallments(db,user,id,query){
   [id,loan.schedule_version,query.pageSize,pageOffset(query)]);
   return {...pageResult(r.items.map(i=>({...i,amountMinor:Number(i.amountMinor)})),query,r.total),scheduleVersion:loan.schedule_version};
 }
+export async function listStaffLoanRepayments(db,user,id,query){
+  await loadLoan(db,user,id);
+  const {rows:[r]}=await db.query(`WITH repayments AS (
+    SELECT t.id,t.kind,t.amount_minor AS "amountMinor",to_char(t.transaction_date,'YYYY-MM-DD') AS "paidOn",
+      to_char(p.period_month,'YYYY-MM') AS "payrollMonth",u.full_name AS "recordedBy"
+    FROM staff_loan_transactions t JOIN users u ON u.id=t.recorded_by_user_id
+    LEFT JOIN payroll_entries e ON e.id=t.payroll_entry_id LEFT JOIN payroll_periods p ON p.id=e.period_id
+    WHERE t.loan_id=$1 AND t.kind<>'disbursement'
+  ), selected AS (SELECT * FROM repayments ORDER BY "paidOn" DESC,id DESC LIMIT $2 OFFSET $3)
+  SELECT (SELECT count(*)::int FROM repayments) total,
+    COALESCE((SELECT reserved_minor FROM staff_loan_payroll_reservations WHERE loan_id=$1),0) reserved,
+    COALESCE((SELECT json_agg(selected ORDER BY "paidOn" DESC,id DESC) FROM selected),'[]'::json) items`,
+  [id,query.pageSize,pageOffset(query)]);
+  return {...pageResult(r.items.map(i=>({...i,id:Number(i.id),amountMinor:Number(i.amountMinor)})),query,r.total),reservedMinor:Number(r.reserved)};
+}
 async function employeeForDraft(db,user,id){
   const {rows:[e]}=await db.query('SELECT e.id,e.department_id,e.status,u.is_active FROM employees e JOIN users u ON u.id=e.user_id WHERE e.id=$1 FOR SHARE OF e,u',[id]);
   if(!e||!coversEmployee(user,manage,e.id,e.department_id)||!coversEmployee(user,'employees.read',e.id,e.department_id)||!coversEmployee(user,read,e.id,e.department_id))throw notFound();

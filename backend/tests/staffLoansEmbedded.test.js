@@ -45,7 +45,7 @@ before(async()=>{
   await q("UPDATE payroll_periods SET status='paid',paid_on='2026-01-31',paid_by_user_id=$2 WHERE id=$1",[periodId,root]);
   const policies=[approvalPolicy('POST','/api/payroll/periods'),approvalPolicy('POST','/api/payroll/periods/1/pay')];
   const old=await Promise.all(policies.map(p=>fingerprint({query:q},p)));
-  for(const f of ['042_staff_loans.sql','043_staff_loan_workflow.sql'])await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
+  for(const f of ['042_staff_loans.sql','043_staff_loan_workflow.sql','044_staff_loan_payroll.sql'])await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
   assert.deepEqual(await Promise.all(policies.map(p=>fingerprint({query:q},p))),old);
   hr=await signIn(app,{username:hrEmployee.username,password});
   finance=await signIn(app,{username:financeEmployee.username,password});
@@ -124,7 +124,7 @@ test('database safeguards custom terms, immutable repayment history and exact ba
   await assert.rejects(transaction('direct_repayment',180002,'overpayment'));
   await assert.rejects(transaction('payroll_repayment',10000,'without-entry'));
   await assert.rejects(transaction('payroll_repayment',10000,'old-payroll',payrollEntryId));
-  // No live payroll integration: exercise the future reference constraint using SQL only.
+  // Direct history remains immutable; no loan can post to an unrelated old payroll.
   await transaction('direct_repayment',10000,'payment-1');
   await assert.rejects(transaction('direct_repayment',10000,'payment-1'));
   assert.equal(await balance(),170001);
@@ -283,4 +283,100 @@ test('Phase 3: independent approval and confirmed disbursement activate exactly 
   assert.equal((await reply(finance.get(base+'/'+suspendedApproved.id))).canDisburse,false);
   await reply(action(finance,suspendedApproved,'disburse',payment),403);
   assert.equal((await reply(admin.get(base+'/'+suspendedApproved.id))).outstandingMinor,0);
+});
+
+test('Phase 4: draft loan deductions, reservation, stale draft, exact paid ledger, closure and history',async()=>{
+  const base='/api/staff-loans',payroll='/api/payroll/periods',today=companyDate(),start=today.slice(0,7)+'-01';
+  const monthAt=n=>{const d=new Date(start+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7);};
+  const typeId=(await reply(admin.get(url))).items.find(t=>t.name==='Education').id;
+  const borrower=financeEmployee;
+  const loanPath=id=>base+'/'+id;
+  let loan=await reply(admin.post(base).send({employeeId:borrower.id,loanTypeId:typeId,purpose:'Payroll integration test',principalMinor:300001,repaymentMonths:3,repaymentStartMonth:start}),201);
+  loan=await reply(admin.post(loanPath(loan.id)+'/submit').send({version:loan.version}));
+  loan=await reply(hr.post(loanPath(loan.id)+'/approve').send({version:loan.version}));
+  loan=await reply(admin.post(loanPath(loan.id)+'/disburse').send({version:loan.version,paidOn:today,paymentMethod:'cash',paymentReference:'PAYROLL-LOAN-TEST'}));
+  const id=loan.id;
+  const before=(await q('SELECT to_jsonb(p) AS record FROM payroll_entries p WHERE id=$1',[payrollEntryId])).rows[0].record;
+  const state=()=>reply(admin.get(loanPath(id)));
+  const history=()=>reply(admin.get(loanPath(id)+'/repayments'));
+  await reply(employeeClient.get(loanPath(id)+'/repayments'),403);
+  await q("UPDATE payroll_settings SET employee_pension_rate=0,company_pension_rate=0,absence_deduction_enabled=false,unpaid_leave_deduction_enabled=false,currency_code='ETB'");
+  await q('DELETE FROM income_tax_brackets');await q('INSERT INTO income_tax_brackets(from_minor,rate) VALUES(0,0)');
+  await q('INSERT INTO salary_profiles(employee_id,basic_minor,allowance_minor,pension_applies) SELECT id,0,0,false FROM employees WHERE status=\'active\' ON CONFLICT(employee_id) DO UPDATE SET basic_minor=0,allowance_minor=0,pension_applies=false');
+  const salary=amount=>q('UPDATE salary_profiles SET basic_minor=$2 WHERE employee_id=$1',[borrower.id,amount]);
+  await salary(70000);
+  await q("INSERT INTO deduction_items(employee_id,kind,name,amount_minor,recurring) VALUES($1,'loan','Legacy manual deduction',10000,true)",[borrower.id]);
+  const generate=month=>reply(admin.post(payroll).send({month}),201);
+  const entry=async p=>(await reply(admin.get(payroll+'/'+p.id+'/entries'))).items.find(e=>e.employeeId===borrower.id);
+  const detail=async p=>reply(admin.get(payroll+'/'+p.id+'/entries/'+(await entry(p)).id));
+  const check=async(p,amount,net)=>{
+    const d=await detail(p),auto=d.items.filter(i=>i.kind==='staff_loan_repayment'),manual=d.items.filter(i=>i.kind==='loan');
+    assert.deepEqual(auto.map(i=>[i.sourceId,i.amountMinor]),amount?[[id,amount]]:[]);
+    assert.equal(manual[0].amountMinor,10000);assert.equal(d.entry.otherDeductionsMinor,amount+10000);assert.equal(d.entry.netMinor,net);
+    return d;
+  };
+  // Month before disbursement is ineligible even if payroll is generated later.
+  const priorMonth=monthAt(-1);
+  if(priorMonth!=='2026-01'){
+    const prior=await generate(priorMonth);await check(prior,0,60000);
+    await reply(admin.post(payroll+'/'+prior.id+'/approve').send({}));
+    await reply(admin.post(payroll+'/'+prior.id+'/pay').send({paidOn:today}));
+    await assert.rejects(q("INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,transaction_date,request_key,payroll_entry_id,recorded_by_user_id) VALUES($1,'payroll_repayment',1,$2,'not-approved-deduction',$3,$4)",[id,today,(await entry(prior)).id,root]),/must match approved payroll/);
+  }
+  const first=await generate(monthAt(0));await check(first,60000,0);
+  const firstEntry=await entry(first);
+  await reply(admin.patch(payroll+'/'+first.id+'/entries/'+firstEntry.id).send({basicMinor:90000}));
+  await check(first,80000,0);
+  await reply(admin.patch(payroll+'/'+first.id+'/entries/'+firstEntry.id).send({basicMinor:70000}));
+  await check(first,60000,0);
+  assert.equal((await state()).outstandingMinor,300001);assert.equal((await history()).reservedMinor,0);
+  await salary(160000);
+  const second=await generate(monthAt(1));await check(second,150000,0);
+  // The database also rejects an excessive automatic reservation.
+  await q("UPDATE payroll_entry_items SET amount_minor=300001 WHERE entry_id=$1 AND kind='staff_loan_repayment'",[firstEntry.id]);
+  await assert.rejects(q("UPDATE payroll_periods SET status='approved',config_snapshot=$2::jsonb,approved_at=now(),approved_by_user_id=$3 WHERE id=$1",[first.id,JSON.stringify({settings:{currencyCode:'ETB'}}),root]),/unreserved scheduled amount/);
+  await q("UPDATE payroll_entry_items SET amount_minor=60000 WHERE entry_id=$1 AND kind='staff_loan_repayment'",[firstEntry.id]);
+  await reply(admin.post(payroll+'/'+first.id+'/approve').send({}));
+  assert.equal((await history()).reservedMinor,60000);assert.equal((await state()).repaidMinor,0);
+  await reply(admin.post(payroll+'/'+second.id+'/approve').send({}),409);
+  await reply(admin.post(payroll+'/'+second.id+'/regenerate').send({}));await check(second,140000,10000);
+  await reply(admin.post(payroll+'/'+second.id+'/approve').send({}));
+  assert.equal((await history()).reservedMinor,200000);
+  assert.equal((await state()).outstandingMinor,300001);
+  await assert.rejects(q("UPDATE staff_loans SET status='paused' WHERE id=$1",[id]),/reserved/);
+  await assert.rejects(q("INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,transaction_date,request_key,recorded_by_user_id) VALUES($1,'direct_repayment',100002,$2,'reserved-direct-test',$3)",[id,today,root]),/reserved principal/);
+  // A direct SQL payment without its matching ledger transaction must roll back.
+  await assert.rejects(q("UPDATE payroll_periods SET status='paid',paid_on=$2,paid_by_user_id=$3 WHERE id=$1",[first.id,today,root]),/must be posted/);
+  assert.equal((await reply(admin.get(payroll+'/'+first.id))).status,'approved');
+  await reply(admin.post(payroll+'/'+first.id+'/pay').send({paidOn:'2000-01-01'}),409);
+  assert.equal((await history()).reservedMinor,200000);
+  const firstFrozen=await check(first,60000,0);
+  await db.exec("CREATE FUNCTION fail_loan_post_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='staff_loan.payroll_repayment' THEN RAISE EXCEPTION 'forced loan audit failure'; END IF; RETURN NEW; END; $$; CREATE TRIGGER fail_loan_post_test BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION fail_loan_post_test()");
+  try{
+    await reply(admin.post(payroll+'/'+first.id+'/pay').send({paidOn:today}),500);
+    assert.equal((await state()).repaidMinor,0);assert.equal((await history()).reservedMinor,200000);
+    assert.equal((await reply(admin.get(payroll+'/'+first.id))).status,'approved');
+  }finally{await db.exec('DROP TRIGGER fail_loan_post_test ON audit_logs; DROP FUNCTION fail_loan_post_test()');}
+  // Settle the periods out of order, without recalculating their immutable items.
+  await reply(admin.post(payroll+'/'+second.id+'/pay').send({paidOn:today}));
+  assert.equal((await state()).outstandingMinor,160001);assert.equal((await history()).reservedMinor,60000);
+  await reply(admin.post(payroll+'/'+first.id+'/pay').send({paidOn:today}));
+  assert.equal((await state()).outstandingMinor,100001);assert.equal((await history()).reservedMinor,0);
+  await reply(admin.post(payroll+'/'+first.id+'/pay').send({paidOn:today}),409);
+  const firstPaid=await check(first,60000,0);
+  assert.deepEqual(firstPaid.entry,firstFrozen.entry);assert.deepEqual(firstPaid.items,firstFrozen.items);
+  const third=await generate(monthAt(2));await check(third,100001,49999);
+  await reply(admin.post(payroll+'/'+third.id+'/approve').send({}));
+  assert.equal((await state()).status,'active');
+  // Financial permission follows existing separate payroll approval workflow.
+  const queued=await reply(finance.post(payroll+'/'+third.id+'/pay').send({paidOn:today}),202);
+  await reply(admin.post('/api/change-requests/'+queued.requestId+'/approve').send({}));
+  const closed=await state();assert.equal(closed.status,'repaid');assert.equal(closed.outstandingMinor,0);assert.equal(closed.repaidMinor,300001);
+  const payments=await history();assert.equal(payments.total,3);assert.equal(payments.reservedMinor,0);
+  assert.deepEqual(payments.items.map(i=>i.amountMinor).sort((a,b)=>a-b),[60000,100001,140000]);
+  assert.equal((await reply(admin.get(loanPath(id)+'/repayments?page=2&pageSize=2'))).items.length,1);
+  const last=await generate(monthAt(3));await check(last,0,150000);
+  assert.deepEqual((await q('SELECT to_jsonb(p) AS record FROM payroll_entries p WHERE id=$1',[payrollEntryId])).rows[0].record,before);
+  const audit=await reply(finance.get('/api/audit-history?area=staff_loans'));
+  assert.ok(audit.items.some(e=>e.action==='staff_loan.payroll_repayment'&&e.recordId===String(id)&&e.changes.some(c=>c.field==='repaymentMinor')));
 });

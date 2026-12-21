@@ -5,7 +5,7 @@ import { noStore } from '../middleware/noStore.js';
 import { validate } from '../middleware/validate.js';
 import { wrap as handle,HttpError } from '../middleware/error.js';
 import { pageSchema } from '../services/sql.js';
-import { loanCreate,loanUpdate,loanTransition,loanReason,loanDisbursement,transitionStaffLoan,loanListQuery,loanEmployeeQuery,listStaffLoans,listStaffLoanEmployees,readStaffLoan,listStaffLoanInstallments,createStaffLoan,updateStaffLoan } from '../services/staffLoans.js';
+import { loanCreate,loanUpdate,loanTransition,loanReason,loanDisbursement,transitionStaffLoan,loanListQuery,loanEmployeeQuery,listStaffLoans,listStaffLoanEmployees,readStaffLoan,listStaffLoanInstallments,listStaffLoanRepayments,createStaffLoan,updateStaffLoan } from '../services/staffLoans.js';
 import { approvalWrap as wrap } from '../middleware/approval.js';
 import { idParams } from '../services/hrSchemas.js';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../services/staffLoanTypes.js';
 
 // Draft registration, independent loan approval and recording confirmed disbursement.
-// Financial repayment/payroll integration remains separate.
+// Paid payroll posts the financial ledger; this router exposes repayment history.
 const router=Router();
 router.use(noStore,requirePermission('staff_loans.read'));
 function configure(req,res,next){
@@ -32,6 +32,10 @@ const manage=requirePermission('staff_loans.manage');
 router.get('/employees',manage,requirePermission('employees.read'),validate(loanEmployeeQuery,'query'),handle(async(req,res)=>res.json(await listStaffLoanEmployees({query},req.user,req.query))));
 router.get('/',validate(loanListQuery,'query'),handle(async(req,res)=>res.json(await listStaffLoans({query},req.user,req.query))));
 router.get('/:id/installments',validate(idParams,'params'),validate(pageSchema,'query'),handle(async(req,res)=>res.json(await withTransaction(db=>listStaffLoanInstallments(db,req.user,req.params.id,req.query)))));
+router.get('/:id/repayments',validate(idParams,'params'),validate(pageSchema,'query'),handle(async(req,res)=>res.json(await withTransaction(async db=>{
+  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return listStaffLoanRepayments(db,req.user,req.params.id,req.query);
+}))));
 router.get('/:id',validate(idParams,'params'),handle(async(req,res)=>res.json(await withTransaction(async db=>{await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');return readStaffLoan(db,req.user,req.params.id);}))));
 router.post('/',manage,requirePermission('employees.read'),validate(loanCreate),handle(async(req,res)=>res.status(201).json(await withTransaction(db=>createStaffLoan(db,req.user,req.body)))));
 router.patch('/:id',manage,requirePermission('employees.read'),validate(idParams,'params'),validate(loanUpdate),handle(async(req,res)=>res.json(await withTransaction(db=>updateStaffLoan(db,req.user,req.params.id,req.body)))));

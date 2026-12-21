@@ -1,3 +1,4 @@
+import { staffLoanPayrollAvailable } from '../services/staffLoanPayroll.js';
 import {isPersonalDataField} from '../services/employeePersonalData.js';
 import {assertReviewScope,requestVisibilitySql} from '../services/requestScope.js';
 import {parseAttachment,sendAttachment} from '../services/employeeAttachments.js';
@@ -65,13 +66,14 @@ export default function changeRequestRoutes(operations){
   const {rows:[hint]}=await query('SELECT method,path FROM change_requests WHERE id=$1',[id]);
   if(!hint)throw new HttpError(404,'Request not found','not_found');
   const policy=approvalPolicy(hint.method,hint.path);
+  const loanLocks=decision==='approve'&&policy?.loanPayroll&&await staffLoanPayrollAvailable({query})?['staff_loans','staff_loan_installments','staff_loan_transactions']:[];
   const rollbackTasks=[];
   const result=await withTransaction(async db=>{
    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
    // Serialize application with ordinary writes in the affected domain. The locks
    // precede the first snapshot read, preventing stale checks from racing a write.
    if(decision==='approve'&&policy){
-    const tables=[...new Set([...policy.tables,'users','employees','access_grants','custom_access_roles','custom_access_grants'])].sort();
+    const tables=[...new Set([...policy.tables,...loanLocks,'users','employees','access_grants','custom_access_roles','custom_access_grants'])].sort();
     await db.query(`LOCK TABLE ${tables.join(',')} IN SHARE ROW EXCLUSIVE MODE`);
    }
    const {rows:[row]}=await db.query('SELECT * FROM change_requests WHERE id=$1 FOR UPDATE',[id]);
