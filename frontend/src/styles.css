@@ -1267,3 +1267,23 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .analytics-analysis-table > .pager { padding: var(--space-sm) var(--card-padding); }
 @media (max-width: 1150px) { .analytics-workforce-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 950px) { .analytics-workforce-grid { grid-template-columns: minmax(0,1fr); } }
+
+/* Phase 6 — compact, theme-neutral analytics actions and scope-preserving drills. */
+.analytics-advanced-bar { display:flex; align-items:end; flex-wrap:wrap; gap:var(--space-sm); }
+.analytics-advanced-bar > .field:first-child { flex:1 1 200px; min-width:0; max-width:340px; }
+.analytics-advanced-bar > .field { flex:0 1 120px; min-width:0; }
+.analytics-advanced-bar > .field select { width:100%; }
+.analytics-advanced-bar > .btn { min-height:var(--tap); flex-shrink:0; }
+.analytics-advanced-spacer { flex:1 1 0; }
+.analytics-saved-error { flex-basis:100%; }
+.analytics-saved-list > .row { border-bottom:1px solid var(--border); padding:8px 0; }
+.analytics-saved-list small { display:block; margin-top:3px; overflow-wrap:anywhere; }
+.analytics-drill-context { font-size:.86rem; gap:var(--space-sm); }
+.analytics-drill-label { padding:1px 3px; color:inherit; font:inherit; text-align:left; background:transparent; border:1px solid var(--border); border-radius:4px; cursor:pointer; overflow-wrap:anywhere; min-width:0; }
+.analytics-drill-label:hover { background:var(--surface-2); }
+.analytics-drill-label:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.analytics-month > small .analytics-drill-label { text-align:center; padding:0 2px; white-space:normal; }
+@media(max-width:700px) {
+  .analytics-advanced-bar > .field:first-child { max-width:none; }
+  .analytics-advanced-spacer { display:none; }
+}

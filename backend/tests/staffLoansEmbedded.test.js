@@ -761,3 +761,32 @@ test('BI portfolio and dated ledger reconcile posted principal within the select
   assert.equal(legacy.datasets[0].comparison,null);
   assert.equal(legacy.datasets[0].originMonth,'2026-01');
 });
+
+test('BI monetary exports reconcile scoped loan and payroll records by currency',async()=>{
+  const base='/api/reports/analytics/',month=companyDate().slice(0,7),range='?fromMonth='+month+'&toMonth='+month+'&comparison=none&datasetKey=currency%3AETB';
+  const ExcelJS=(await import('exceljs')).default;
+  async function rows(client,path){
+    const response=await client.get(path).buffer(true).parse((stream,done)=>{
+      const chunks=[];stream.on('data',c=>chunks.push(c));stream.on('end',()=>done(null,Buffer.concat(chunks)));stream.on('error',done);
+    });
+    assert.equal(response.status,200,response.body.toString());
+    const book=new ExcelJS.Workbook();await book.xlsx.load(response.body);
+    return book.getWorksheet('Analytics data').getSheetValues().slice(2).map(r=>r.slice(1));
+  }
+  const portfolio=(await reply(scoped.get(base+'loan-portfolio'))).datasets.find(d=>d.currency==='ETB').current;
+  const loans=await rows(scoped,base+'loan-portfolio/export.xlsx?datasetKey=currency%3AETB');
+  const overview=(rows,key)=>rows.find(r=>r[1]==='Overview'&&r[2]==='Current'&&r[4]===key)?.[5];
+  assert.equal(overview(loans,'Outstanding'),Number(portfolio.outstandingMinor)/100);
+  assert.ok(!loans.some(r=>r[2]==='Other department'));
+  assert.ok(loans.every(r=>r[0]==='ETB'));
+  const payments=await rows(admin,base+'settlement-transfers/export.xlsx'+range);
+  assert.equal(overview(payments,'Staff loan fund'),600);
+  const liability=await rows(admin,base+'settlement-liabilities/export.xlsx'+range);
+  assert.equal(overview(liability,'Loan fund outstanding'),0);
+  assert.equal(overview(liability,'Loan fund transferred'),600);
+  await reply(scoped.get(base+'settlement-liabilities/export.xlsx'+range),403);
+  await reply(employeeClient.get(base+'loan-portfolio/export.xlsx'),403);
+  const historical=await rows(admin,base+'payroll-overview/export.xlsx?fromMonth=2026-01&toMonth=2026-01&comparison=previous_month&datasetKey=unknown%3A2026-01');
+  assert.ok(historical.every(r=>r[0]==='Unrecorded (2026-01)'));
+  assert.ok(!historical.some(r=>r[2]==='Comparison'||String(r[1]).includes('comparison')));
+});

@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import Button from '../components/Button.jsx';
+import {DrillLabel} from './AnalyticsAdvanced.jsx';
 import Table,{Pager} from '../components/Table.jsx';
 import {monthLabel,percentChange,sharePercent,chartPercent} from './analyticsView.js';
 
@@ -25,13 +26,13 @@ function CountKpis({current,definitions,comparison,comparisonRange}){
     })}
   </div>;
 }
-export function CountBars({title,rows,total,totalLabel='Total',limit=8}){
+export function CountBars({title,rows,total,totalLabel='Total',limit=8,drillKind}){
   const visible=rows.slice(0,limit),max=Math.max(0,...visible.map(row=>row.value));
   return <section className="card analytics-chart analytics-departments">
     <h2>{title}</h2>
     <div className="analytics-department-bars">
-      {visible.map(({id,label,value})=><div key={id} className="analytics-department-row">
-        <span title={label}>{label}</span><div className="analytics-horizontal-track" aria-hidden="true"><div style={{width:`${chartPercent(value,max)}%`}}/></div>
+      {visible.map(({id,label,value,drillValue})=><div key={id} className="analytics-department-row">
+        {drillKind?<DrillLabel kind={drillKind} value={drillValue}>{label}</DrillLabel>:<span title={label}>{label}</span>}<div className="analytics-horizontal-track" aria-hidden="true"><div style={{width:`${chartPercent(value,max)}%`}}/></div>
         <strong>{count(value)}</strong>
       </div>)}
       {!visible.length&&<small className="muted">No matching records</small>}
@@ -73,13 +74,13 @@ export function PagedCountTable({rows,columns,caption}){
 export function WorkforceSnapshotResults({data,dirty,onReport}){
   const {current,gender:genderData,employment:employmentData,age:ageData,tenure:tenureData,departments}=data;
   const display={...current,inactive:current.registered-current.active,separated:current.terminated+current.resigned};
-  const columns=[{key:'departmentName',header:'Department'},...[[ 'registered','Registered'],...activeStatus].map(numColumn),
+  const columns=[{key:'departmentName',header:'Department',render:r=><DrillLabel kind="department" value={r.departmentId}>{r.departmentName}</DrillLabel>},...[[ 'registered','Registered'],...activeStatus].map(numColumn),
     {key:'share',header:'Active share',align:'num',render:r=>sharePercent(r.active,current.active)}];
   return <>
     <div className="row between analytics-context"><span className="muted">Current workforce · <strong>{data.asOf}</strong></span><span className="muted">Status based on current employee records</span></div>
     <CountKpis current={display} definitions={[[ 'registered','Registered employees'],['active','Active employees'],['inactive','Inactive employees'],['separated','Terminated or resigned']]}/>
     <div className="analytics-top-grid">
-      <CountBars title="Active headcount by department" total={current.active} totalLabel="Active employees" rows={departments.map(r=>({id:r.id,label:r.departmentName,value:r.active}))}/>
+      <CountBars title="Active headcount by department" drillKind="department" total={current.active} totalLabel="Active employees" rows={departments.map(r=>({id:r.id,label:r.departmentName,drillValue:r.departmentId,value:r.active}))}/>
       <CountComposition title="Gender distribution (active)" values={genderData} definitions={gender} total={current.active}/>
     </div>
     <div className="analytics-workforce-grid">
@@ -131,7 +132,7 @@ export function CountTrend({trend,view,missingKey}){
   const {series,trendTitle}=view;
   const max=Math.max(0,...trend.map(row=>row.totals.total));
   const guides=[...new Set(max>0?[0,Math.floor(max/2),max]:[0])];
-  const columns=[{key:'month',header:'Month',render:r=>monthLabel(r.month)},
+  const columns=[{key:'month',header:'Month',render:r=><DrillLabel kind="month" value={r.month}>{monthLabel(r.month)}</DrillLabel>},
     ...series.map(([key,header])=>({key,header,align:'num',render:r=>missingKey&&r.totals[missingKey]===0?'—':count(r.totals[key])}))];
   return <section className="card analytics-chart"><h2>{trendTitle}</h2>
     <div className="analytics-trend-scroll" tabIndex={0} role="region" aria-label={trendTitle+' (scroll to view all months)'}>
@@ -139,14 +140,14 @@ export function CountTrend({trend,view,missingKey}){
         <div className="analytics-trend-axis">{guides.map(value=><span key={value} style={{bottom:`${chartPercent(value,max)}%`}}>{count(value)}</span>)}</div>
         <div className="analytics-trend-plot">
           {guides.map(value=><div key={value} aria-hidden="true" className="analytics-guide" style={{bottom:`${chartPercent(value,max)}%`}}/>)}
-          <div className="analytics-month-bars" aria-hidden="true" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
+          <div className="analytics-month-bars" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
             {trend.map(({month,totals})=><div className="analytics-month" key={month}
               title={monthLabel(month)+' · '+(missingKey&&totals[missingKey]===0?'No saved records':series.map(([key,label])=>label+' '+count(totals[key])).join(' · '))}>
               <div className="analytics-bar-stack" style={{bottom:0,height:`${chartPercent(totals.total,max)}%`}}>
                 {series.map(([key],i)=><div key={key} style={{background:colors[i],flexGrow:chartPercent(totals[key],totals.total),flexBasis:0,minHeight:0}}/>)}
               </div>
               {missingKey&&totals[missingKey]===0?<span className="analytics-missing" style={{bottom:0}}>—</span>:trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${chartPercent(totals.total,max)}%`}}>{count(totals.total)}</span>}
-              <small>{monthLabel(month)}</small>
+              <small><DrillLabel kind="month" value={month}>{monthLabel(month)}</DrillLabel></small>
             </div>)}
           </div>
         </div>
@@ -160,11 +161,11 @@ export function CountTrend({trend,view,missingKey}){
 export function WorkforcePeriodResults({analysisId,data,dirty,onReport}){
   const view=views[analysisId],recruitment=analysisId==='workforce-recruitment';
   const {current,comparison,comparisonRange,trend,items}=data;
-  const columns=[...(recruitment?[{key:'vacancyTitle',header:'Vacancy'}]:[]),{key:'departmentName',header:'Department'},
+  const columns=[...(recruitment?[{key:'vacancyTitle',header:'Vacancy'}]:[]),{key:'departmentName',header:'Department',render:r=>recruitment?r.departmentName:<DrillLabel kind="department" value={r.departmentId}>{r.departmentName}</DrillLabel>},
     ...view.columns.map(numColumn),
     ...(comparisonRange?[{key:'change',header:'Change',align:'num',render:r=>percentChange(r[view.compareKey],r.comparison?.[view.compareKey])??'—'}]:[]),
     ...(recruitment?[{key:'details',header:'Details',render:r=><Button size="sm" disabled={dirty} onClick={()=>onReport({vacancyId:r.vacancyId},'vacancy-application-outcomes')}>All applications</Button>}]:[])];
-  const bars=items.map(r=>({id:r.id,label:recruitment?r.vacancyTitle:r.departmentName,value:r[view.barKey]}))
+  const bars=items.map(r=>({id:r.id,label:recruitment?r.vacancyTitle:r.departmentName,drillValue:recruitment?null:r.departmentId,value:r[view.barKey]}))
     .sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
   const currentMonth=data.asOf.slice(0,7)===data.toMonth;
   return <>
@@ -175,7 +176,7 @@ export function WorkforcePeriodResults({analysisId,data,dirty,onReport}){
     <CountKpis current={current} definitions={view.kpis} comparison={comparison} comparisonRange={comparisonRange}/>
     <div className="analytics-top-grid">
       <CountTrend trend={trend} view={view}/>
-      <CountBars title={view.barTitle} rows={bars} total={current[view.barKey]}/>
+      <CountBars title={view.barTitle} drillKind={recruitment?undefined:'department'} rows={bars} total={current[view.barKey]}/>
     </div>
     <div className="analytics-bottom-grid">
       <CountComposition title={view.compositionTitle} values={current} definitions={view.composition} total={current[view.compositionTotal]}/>

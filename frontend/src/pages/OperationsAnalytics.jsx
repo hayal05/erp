@@ -1,4 +1,5 @@
 import Button from '../components/Button.jsx';
+import {DrillLabel} from './AnalyticsAdvanced.jsx';
 import {CountBars,CountComposition,CountTrend,PagedCountTable} from './WorkforceAnalytics.jsx';
 import {monthLabel,percentChange} from './analyticsView.js';
 
@@ -64,7 +65,7 @@ const views={
     note:'Training records are grouped by course start month and current saved outcome; future scheduled records may be included. Completion share = completed ÷ all non-cancelled records. Completed participant-days are inclusive calendar durations summed per completed record, not training hours or unique employees. Published targeted calls are counted once per call start month when a visible recipient exists; Type uses the linked call’s saved classification; standalone and legacy records without a type remain unclassified.',
   },
 };
-const nameColumn={key:'departmentName',header:'Department'};
+const nameColumn={key:'departmentName',header:'Department',render:r=><DrillLabel kind="department" value={r.departmentId}>{r.departmentName}</DrillLabel>};
 const typeColumns=(view,compare)=>[
   {key:'label',header:'Type'},...view.tableColumns.map(column),
   ...(compare?[{key:'change',header:'Change',align:'num',render:r=>change(view.compareKey,r[view.compareKey],r.comparison?.[view.compareKey])??'—'}]:[]),
@@ -79,7 +80,7 @@ export function OperationalResults({analysisId,data,dirty,onReport}){
   const departmentColumns=[nameColumn,...view.tableColumns.map(column),
     ...(comparisonRange?[{key:'change',header:'Change',align:'num',render:r=>change(view.compareKey,r[view.compareKey],r.comparison?.[view.compareKey])??'—'}]:[])];
   const trendRows=trend.map(row=>({...row,totals:{...row.totals,total:view.series.reduce((n,[key])=>n+row.totals[key],0)}}));
-  const bars=departments.map(r=>({id:r.id,label:r.departmentName,value:r[view.barKey]})).sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
+  const bars=departments.map(r=>({id:r.id,label:r.departmentName,drillValue:r.departmentId,value:r[view.barKey]})).sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
   const attendanceView=analysisId==='attendance-intelligence',leaveView=analysisId==='leave-intelligence',appraisalView=analysisId==='appraisal-intelligence',trainingView=analysisId==='training-intelligence';
   const oneMonth=data.fromMonth===data.toMonth,oneYear=data.fromMonth.slice(0,4)===data.toMonth.slice(0,4);
   const action=attendanceView&&oneMonth?<Button size="sm" disabled={dirty} onClick={()=>onReport({month:data.toMonth,departmentId:data.departmentId??'',groupBy:'employee'},'monthly-attendance')}>View monthly report</Button>
@@ -93,7 +94,7 @@ export function OperationalResults({analysisId,data,dirty,onReport}){
     <MetricCards current={current} definitions={view.kpis} comparison={comparison} comparisonRange={comparisonRange}/>
     <div className="analytics-top-grid">
       <CountTrend trend={trendRows} view={view} missingKey={view.missingKey}/>
-      <CountBars title={view.barTitle} rows={bars} total={current[view.barKey]}/>
+      <CountBars title={view.barTitle} drillKind="department" rows={bars} total={current[view.barKey]}/>
     </div>
     <div className="analytics-bottom-grid">
       <CountComposition title={view.compositionTitle} values={current} definitions={view.composition} total={current.total}/>
@@ -102,7 +103,7 @@ export function OperationalResults({analysisId,data,dirty,onReport}){
     {leaveView&&<SectionTable title="Leave types" rows={data.types} columns={typeColumns(view,comparisonRange)}/>}
     {appraisalView&&<div className="analytics-bottom-grid">
       <CountBars title="Approved rating distribution" rows={data.ratings} total={current.approved}/>
-      <SectionTable title="Appraisal cycles" rows={data.cycles} columns={[{key:'label',header:'Cycle'},...view.tableColumns.map(column),
+      <SectionTable title="Appraisal cycles" rows={data.cycles} columns={[{key:'label',header:'Cycle',render:r=><DrillLabel kind="cycle" value={r.cycleId}>{r.label}</DrillLabel>},...view.tableColumns.map(column),
         {key:'results',header:'Details',render:r=><Button size="sm" disabled={dirty} onClick={()=>onReport({cycleId:r.cycleId,departmentId:data.departmentId??''},'appraisal-results')}>View results</Button>}]}/>
     </div>}
     {trainingView&&<SectionTable title="Training types" rows={data.types.map(row=>({...row,label:trainingTypes[row.id]??'Not recorded'}))} columns={typeColumns(view,comparisonRange)}/>}
@@ -116,14 +117,14 @@ export function OperationalResults({analysisId,data,dirty,onReport}){
 const annualColumns=[['entitled','Entitled days'],['adjusted','Adjustment'],['total','Adjusted entitlement'],['used','Approved days'],['pending','Pending days'],['remaining','Remaining days'],['utilization','Utilization']];
 export function LeaveBalanceResults({data,dirty,onReport}){
   const {current,types,departments}=data;
-  const bars=(rows,name)=>rows.map(r=>({id:r.id,label:r[name],value:r.used})).sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
+  const bars=(rows,name)=>rows.map(r=>({id:r.id,label:r[name],drillValue:name==='departmentName'?r.departmentId:null,value:r.used})).sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
   return <>
     <div className="row between analytics-context"><span className="muted">Leave year · <strong>{data.year}</strong> · As of {data.asOf}</span>
       <span className="muted">Approved utilization: <strong>{percentage(current.utilization)}</strong></span></div>
     <MetricCards current={current} definitions={[[ 'total','Adjusted entitlement'],['used','Approved days'],['pending','Pending days'],['remaining','Remaining days']]}/>
     <div className="analytics-top-grid">
       <CountBars title="Approved days by leave type" rows={bars(types,'label')} total={current.used}/>
-      <CountBars title="Approved days by department" rows={bars(departments,'departmentName')} total={current.used}/>
+      <CountBars title="Approved days by department" drillKind="department" rows={bars(departments,'departmentName')} total={current.used}/>
     </div>
     <div className="analytics-bottom-grid">
       <SectionTable title="Leave type balances" rows={types} columns={[{key:'label',header:'Leave type'},...annualColumns.map(column)]}/>

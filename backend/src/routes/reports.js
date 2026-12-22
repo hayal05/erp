@@ -25,10 +25,9 @@ import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
-import { analyticsCatalog, payrollAnalyticsLookups, payrollAnalyticsSchema, readPayrollAnalytics, financialAnalyticsDefinitions, readFinancialAnalytics } from '../services/reportAnalytics.js';
-import { workforceAnalyticsCatalog, workforceAnalyticsDefinitions, workforceAnalyticsLookups, workforceSnapshotSchema, workforcePeriodSchema, readWorkforceAnalytics } from '../services/workforceAnalytics.js';
-import { operationsCatalog, operationsDefinitions, operationsSchema, operationsLookups, readOperations } from '../services/operationsAnalytics.js';
-import { loanSettlementCatalog, loanSettlementDefinitions, loanSettlementSchema, loanSettlementLookups, readLoanSettlement } from '../services/loanSettlementAnalytics.js';
+import { analyticsRegistry, availableAnalytics, authorizedAnalysis } from '../services/analyticsRegistry.js';
+import { listSavedViews, storeSavedView, deleteSavedView } from '../services/analyticsSavedViews.js';
+import { renderAnalyticsExport } from '../services/analyticsExport.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -201,7 +200,7 @@ router.get('/', (req, res) => {
       (!report.companyWide || permissionScope(req.user, report.permission) === null) &&
       (!report.additionalPermission || hasPermission(req.user, report.additionalPermission)))
     .map(([id, report]) => metadata(id, report));
-  res.json({ items, analytics: [...analyticsCatalog(req.user), ...workforceAnalyticsCatalog(req.user), ...operationsCatalog(req.user), ...loanSettlementCatalog(req.user)], today: companyDate() });
+  res.json({ items, analytics: availableAnalytics(req.user), today: companyDate() });
 });
 
 router.get('/employee-lookups', requirePermission('employees.read'), wrap(async (req, res) => {
@@ -232,48 +231,49 @@ router.get('/staff-loan-lookups', requirePermission('staff_loans.read'), wrap(as
   res.json(await staffLoanReportLookups(req.user));
 }));
 
-router.get('/analytics/payroll-overview/lookups', requirePermission('payroll.read'), wrap(async (req, res) => {
-  res.json(await payrollAnalyticsLookups(req.user));
+// Saved presets are per authenticated account. No report results are stored.
+router.get('/analytics/views', wrap(async (req,res)=>{
+  res.json(await listSavedViews(req.user));
 }));
-router.get('/analytics/payroll-overview', requirePermission('payroll.read'), validate(payrollAnalyticsSchema, 'query'), wrap(async (req, res) => {
-  res.json(await readPayrollAnalytics(req.user, req.query));
+router.post('/analytics/views', wrap(async (req,res)=>{
+  res.status(201).json(await storeSavedView(req.user,req.body));
+}));
+const viewId=(req)=>{
+  const id=Number(req.params.id);
+  if(!/^\d+$/.test(req.params.id)||!Number.isSafeInteger(id)||id<1)throw new HttpError(400,'Invalid saved view ID','validation');
+  return id;
+};
+router.put('/analytics/views/:id',wrap(async (req,res)=>{
+  res.json(await storeSavedView(req.user,req.body,viewId(req)));
+}));
+router.delete('/analytics/views/:id',wrap(async (req,res)=>{
+  await deleteSavedView(req.user,viewId(req));res.status(204).end();
 }));
 
-for (const definition of financialAnalyticsDefinitions) {
-  router.get(`/analytics/${definition.id}/lookups`, requirePermission(definition.permission), wrap(async (req, res) => {
-    res.json(await payrollAnalyticsLookups(req.user, definition.permission));
-  }));
-  router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(payrollAnalyticsSchema, 'query'), wrap(async (req, res) => {
-    res.json(await readFinancialAnalytics(req.user, req.query, definition));
-  }));
-}
-
-for (const definition of workforceAnalyticsDefinitions) {
+for(const definition of analyticsRegistry){
   const guards=definition.permissions.map(permission=>requirePermission(permission));
-  router.get(`/analytics/${definition.id}/lookups`, ...guards, wrap(async (req,res)=>{
-    res.json(await workforceAnalyticsLookups(req.user,definition));
+  const path=`/analytics/${definition.id}`;
+  router.get(path+'/lookups',...guards,wrap(async (req,res)=>{
+    const def=authorizedAnalysis(req.user,definition.id);
+    res.json(await def.lookups(req.user));
   }));
-  router.get(`/analytics/${definition.id}`, ...guards, validate(definition.snapshot?workforceSnapshotSchema:workforcePeriodSchema,'query'), wrap(async (req,res)=>{
-    res.json(await readWorkforceAnalytics(req.user,definition,req.query));
+  router.get(path,...guards,validate(definition.schema,'query'),wrap(async (req,res)=>{
+    const def=authorizedAnalysis(req.user,definition.id);
+    res.json(await def.read(req.user,req.query));
   }));
-}
-
-for (const definition of operationsDefinitions) {
-  router.get(`/analytics/${definition.id}/lookups`, requirePermission(definition.permission), wrap(async (req,res)=>{
-    res.json(await operationsLookups(req.user,definition));
-  }));
-  router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(operationsSchema(definition),'query'), wrap(async (req,res)=>{
-    res.json(await readOperations(req.user,definition,req.query));
-  }));
-}
-
-for (const definition of loanSettlementDefinitions) {
-  router.get(`/analytics/${definition.id}/lookups`, requirePermission(definition.permission), wrap(async (req,res)=>{
-    res.json(await loanSettlementLookups(req.user,definition));
-  }));
-  router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(loanSettlementSchema(definition),'query'), wrap(async (req,res)=>{
-    res.json(await readLoanSettlement(req.user,definition,req.query));
-  }));
+  for(const format of ['xlsx','pdf']){
+    router.get(path+'/export.'+format,...guards,validate({...definition.schema,datasetKey:v.string({max:160})},'query'),wrap(async (req,res)=>{
+      const def=authorizedAnalysis(req.user,definition.id);
+      const {datasetKey,...filters}=req.query;
+      const result=await def.read(req.user,filters);
+      const {buffer,rowCount}=await renderAnalyticsExport(def,result,filters,datasetKey,format);
+      await audit({query},{actorId:req.user.id,action:'report.export',entityType:'report',entityId:def.id,
+        details:{report:def.id,format,filters,datasetKey:datasetKey??null,rowCount,analytics:true}});
+      const stamp=filters.fromMonth?filters.fromMonth+'-to-'+filters.toMonth:filters.year??result.asOf??companyDate();
+      res.attachment(`${def.id}-analytics-${stamp}.${format}`);
+      res.type(contentTypes[format]).send(Buffer.from(buffer));
+    }));
+  }
 }
 
 const MAX_EXPORT_ROWS = 5000;

@@ -22,7 +22,7 @@ fixtures['/dashboard/issues/pending_leave']={date:'2026-12-21',issue:dashboardIs
 globalThis.__compactReview={user:null,fixtures};
 globalThis.document={body:{},documentElement:{dataset:{theme:'dark'}}};
 const extraExports={
- 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults','ReportTable'],
+ 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults','ReportTable'],'ReportAnalytics.jsx':['AnalyticsWorkspace'],
  'IncomeTaxTab.jsx':['TaxBase','BracketEditor','Preview'],'PensionTab.jsx':['PensionForm'],
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
@@ -297,10 +297,34 @@ try{
  assert.match(reportPicker, /Choose a report/);
  fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'},{id:'payroll-earnings',group:'Payroll',title:'Earnings, allowances & benefits'},{id:'payroll-deductions',group:'Payroll',title:'Taxes, pension & deductions'},{id:'employer-cost',group:'Finance',title:'Employer cost analysis'},{id:'workforce-overview',group:'Workforce',title:'Workforce overview'},{id:'attendance-intelligence',group:'Attendance',title:'Attendance & punctuality'}];
  fixtures['/reports/analytics/payroll-overview/lookups']={latestMonth:'2026-10',departments:[{id:1,name:'Operations'}]};
+ fixtures['/reports/analytics/views']={limit:30,items:[
+   {id:42,name:'Executive payroll',available:true,analysisId:'payroll-overview',filters:{fromMonth:'2026-08',toMonth:'2026-10',comparison:'previous_month'},currencyKey:'currency:ETB'},
+   {id:43,name:'Unavailable preset',available:false,analysisId:'removed'}]};
  const biTabs=await render('pages/Reports.jsx');
  for(const label of ['Analytics','Report table','Payroll overview','Earnings, allowances &amp; benefits','Taxes, pension &amp; deductions','Finance','Workforce','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
  assert.match(biTabs,/role="tab"[^>]*aria-selected="true"/);
  assert.match(biTabs,/role="tabpanel"[^>]*hidden=""/);
+ for(const label of ['Saved view','Executive payroll · Payroll overview','Manage views','Save view','Export format','Export analytics'])assert.ok(biTabs.includes(label),label);
+ assert.ok(!biTabs.includes('Unavailable preset'));
+ const preset=fixtures['/reports/analytics/views'].items[0];
+ const restored=await render('pages/ReportAnalytics.jsx','AnalyticsWorkspace',{analysis:fixtures['/reports'].analytics[0],picker:null,controls:null,
+   lookups:fixtures['/reports/analytics/payroll-overview/lookups'],today:'2026-12-22',preset:{...preset,filters:{...preset.filters,departmentId:99}},onSaved(){},onReport(){}});
+ assert.match(restored,/value="2026-08"/);assert.match(restored,/value="2026-10"/);
+ assert.match(restored,/Unavailable saved selection \(ID 99\)/);assert.match(restored,/results have not been broadened/);
+ const saveDialog=await render('pages/AnalyticsAdvanced.jsx','SaveAnalyticsDialog',{analysis:fixtures['/reports'].analytics[0],filters:preset.filters,datasetKey:preset.currencyKey,existing:preset,onClose(){},onSaved(){}});
+ for(const label of ['Save analytics view','Executive payroll','Update selected saved view','Create a new view','Dates stay fixed'])assert.ok(saveDialog.includes(label),label);
+ const exportControl=await render('pages/AnalyticsAdvanced.jsx','AnalyticsExportControl',{analysisId:preset.analysisId,filters:preset.filters,datasetKey:preset.currencyKey,disabled:true,today:'2026-12-22'});
+ assert.match(exportControl,/disabled=""[^>]*>Export analytics/);
+ assert.ok(exportControl.includes('Excel')&&exportControl.includes('PDF'));
+ const advanced=await server.ssrLoadModule('/src/pages/AnalyticsAdvanced.jsx');
+ const providers=[{can:()=>true,open(){}},{can:()=>false,open(){}}];
+ for(const [index,value] of providers.entries()){
+   const markup=renderToStaticMarkup(React.createElement(advanced.AnalyticsDrillContext.Provider,{value},React.createElement(advanced.DrillLabel,{kind:'department',value:1},'Operations')));
+   if(index===0)assert.match(markup,/<button[^>]*aria-label="Drill down: Operations"/);
+   else assert.ok(!markup.includes('<button'));
+   checks++;
+ }
+
  delete fixtures['/reports'].analytics;
  const totals={employeeCount:1000,grossMinor:'1850000000',netMinor:'1430000000',deductionsMinor:'420000000',incomeTaxMinor:'280000000',pensionMinor:'100000000',staffLoanMinor:'30000000',otherMinor:'10000000'};
  const prior={...totals,employeeCount:984,grossMinor:'1800000000',netMinor:'1400000000',deductionsMinor:'400000000'};

@@ -4,6 +4,8 @@ import { get } from '../api/client.js';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Table from '../components/Table.jsx';
+import { AnalyticsDrillContext, DrillLabel, SavedViewsControls, SaveAnalyticsDialog, AnalyticsExportControl } from './AnalyticsAdvanced.jsx';
+import { analyticsDrillPatch, restorePreset, lookupOptions } from './analyticsDrill.js';
 import { LoanSettlementResults } from './LoanSettlementAnalytics.jsx';
 import { OperationalResults, LeaveBalanceResults } from './OperationsAnalytics.jsx';
 import { WorkforceSnapshotResults, WorkforcePeriodResults } from './WorkforceAnalytics.jsx';
@@ -33,39 +35,56 @@ function useAnalyticsResult(path, submitted) {
 
 export default function ReportAnalytics({ items, today, onReport }) {
   const [selected,setSelected] = useState(items[0]?.id ?? '');
+  const [opening,setOpening]=useState({revision:0,preset:null,id:null});
+  const [selectedView,setSelectedView]=useState(null);
+  const saved=useResource('/reports/analytics/views');
   const analysis = items.find(item=>item.id===selected)??items[0];
   const categories = [...new Set(items.map(item=>item.group))];
+  const choose=id=>{setSelected(id);setOpening(current=>({revision:current.revision+1,preset:null,id:null}));setSelectedView(null);};
+  function loadView(view){
+    if(!view){setSelectedView(null);return;}
+    if(!items.some(item=>item.id===view.analysisId))return;
+    setSelected(view.analysisId);setSelectedView(view.id);
+    setOpening(current=>({revision:current.revision+1,preset:view,id:view.analysisId}));
+  }
+  const savedView=(saved.data?.items??[]).find(view=>view.available&&view.id===selectedView&&view.analysisId===analysis.id);
+  const controls=<SavedViewsControls items={items} resource={saved} selectedId={savedView?.id}
+    onSelect={loadView} onDeleted={id=>{if(id===selectedView)setSelectedView(null);}}/>;
   const picker = <>
     <Field label="Category" as="select" value={analysis.group} options={categories.map(group=>({label:group,value:group}))}
-      onChange={e=>setSelected(items.find(item=>item.group===e.target.value)?.id??'')} />
+      onChange={e=>choose(items.find(item=>item.group===e.target.value)?.id??'')} />
     <Field label="Analysis" as="select" value={analysis.id} options={items.filter(item=>item.group===analysis.group).map(item=>({label:item.title,value:item.id}))}
-      onChange={e=>setSelected(e.target.value)} />
+      onChange={e=>choose(e.target.value)} />
   </>;
-  return <AnalyticsSelection key={analysis.id} analysis={analysis} picker={picker} today={today} onReport={onReport} />;
+  return <AnalyticsSelection key={analysis.id+':'+opening.revision} analysis={analysis} picker={picker} today={today} onReport={onReport}
+    controls={controls} savedView={savedView} preset={opening.id===analysis.id?opening.preset:null}
+    onSaved={view=>{setSelectedView(view.id);saved.reload();}}/>;
 }
 
 // Each new analysis registers its workspace here; the catalog/lookup shell is shared.
 const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost','workforce-overview','workforce-turnover','workforce-progress','workforce-recruitment','attendance-intelligence','leave-intelligence','leave-balance-intelligence','appraisal-intelligence','training-intelligence','loan-portfolio','loan-ledger','settlement-liabilities','settlement-transfers'].map(id=>[id,AnalyticsWorkspace]));
-function AnalyticsSelection({analysis,picker,today,onReport}) {
+function AnalyticsSelection({analysis,picker,today,onReport,controls,savedView,preset,onSaved}) {
   const Workspace=analyticsWorkspaces[analysis.id];
   const lookups=useResource(Workspace?`/reports/analytics/${analysis.id}/lookups`:null);
   if(!Workspace)return <div className="card analytics-empty" role="alert">This analysis is unavailable.</div>;
   if(!lookups.data||lookups.error)return <div className="stack">
-    <div className="card analytics-toolbar">{picker}</div>
+    <div className="card analytics-toolbar">{picker}</div><div className="card analytics-advanced-bar">{controls}</div>
     <ResourceState loading={lookups.loading} error={lookups.error} onRetry={lookups.reload}/>
   </div>;
-  return <Workspace analysis={analysis} picker={picker} lookups={lookups.data} today={today} onReport={onReport}/>;
+  return <Workspace {...{analysis,picker,today,onReport,controls,savedView,preset,onSaved}} lookups={lookups.data}/>;
 }
-function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
+function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,savedView,preset,onSaved}) {
   const workforce=analysis.id.startsWith('workforce-'),portfolio=analysis.id==='loan-portfolio',snapshot=analysis.id==='workforce-overview'||portfolio;
   const loan=analysis.id.startsWith('loan-'),settlement=analysis.id.startsWith('settlement-'),loanFinance=loan||settlement;
   const operational=analysis.id.endsWith('-intelligence'),annual=analysis.id==='leave-balance-intelligence',cycle=analysis.id==='appraisal-intelligence';
   const countPeriod=workforce||operational||loanFinance,restrictFuture=workforce||analysis.id==='attendance-intelligence'||analysis.id==='loan-ledger'||analysis.id==='settlement-transfers',periodBased=!snapshot&&!annual;
   const anchor=lookups.latestMonth??today.slice(0,7);
-  const [period,setPeriod]=useState('6');
-  const [filters,setFilters]=useState(()=>snapshot?{departmentId:'',...(portfolio?{loanTypeId:'',status:''}:{})}:annual?{departmentId:'',year:Number(anchor.slice(0,4))}:{...rangeForPeriod('6',anchor),...(!settlement?{departmentId:''}:{}),comparison:countPeriod?'previous_period':'previous_month',...(cycle?{cycleId:''}:{}),...(loan?{loanTypeId:''}:{})});
+  const [period,setPeriod]=useState(preset?.filters?.fromMonth?'custom':'6');
+  const [filters,setFilters]=useState(()=>restorePreset(snapshot?{departmentId:'',...(portfolio?{loanTypeId:'',status:''}:{})}:annual?{departmentId:'',year:Number(anchor.slice(0,4))}:{...rangeForPeriod('6',anchor),...(!settlement?{departmentId:''}:{}),comparison:countPeriod?'previous_period':'previous_month',...(cycle?{cycleId:''}:{}),...(loan?{loanTypeId:''}:{})},preset?.filters));
   const [submitted,setSubmitted]=useState(filters);
-  const [currencyKey,setCurrencyKey]=useState('');
+  const [currencyKey,setCurrencyKey]=useState(preset?.currencyKey??'');
+  const [drillHistory,setDrillHistory]=useState([]);
+  const [saveDialog,setSaveDialog]=useState(false);
   const [error,setError]=useState('');
   const result=useAnalyticsResult(`/reports/analytics/${analysis.id}`,submitted);
   const dataset=selectDataset(result.data?.datasets??[],currencyKey);
@@ -81,8 +100,27 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
     event.preventDefault();
     const problem=annual?(Number.isInteger(Number(filters.year))&&Number(filters.year)>=2000&&Number(filters.year)<=2100?'':'Choose a leave year from 2000–2100'):snapshot?'':validateAnalyticsRange(filters)||(restrictFuture&&filters.toMonth>anchor?'Future months are not available':'');setError(problem);
     if(problem)return;
-    setSubmitted({...filters});result.reload();
+    setDrillHistory([]);setSubmitted({...filters});result.reload();
   }
+  const ready=!!result.data&&!result.loading&&!result.error&&!dirty;
+  const canDrill=(kind,value)=>ready&&!!analyticsDrillPatch(kind,value,submitted,lookups);
+  function openDrill(kind,value,label){
+    if(!canDrill(kind,value))return;
+    const patch=analyticsDrillPatch(kind,value,submitted,lookups),next={...submitted,...patch};
+    setDrillHistory(history=>[...history,{filters:submitted,period,currencyKey:dataset?.key??currencyKey,label:String(label)}]);
+    if(kind==='month')setPeriod('custom');
+    setCurrencyKey(dataset?.key??currencyKey);
+    setFilters(next);setSubmitted(next);setError('');
+  }
+  function backDrill(){
+    if(result.loading||dirty||!drillHistory.length)return;
+    const previous=drillHistory.at(-1);
+    setDrillHistory(history=>history.slice(0,-1));setPeriod(previous.period);setCurrencyKey(previous.currencyKey);
+    setFilters(previous.filters);setSubmitted(previous.filters);setError('');
+  }
+  const missingSavedOption=[['departmentId','departments'],['loanTypeId','loanTypes'],['cycleId','cycles']].some(([field,lookup])=>filters[field]!==undefined&&filters[field]!==''&&
+    !lookups[lookup]?.some(row=>String(row.id)===String(filters[field])));
+  const currencyChanged=currencyKey&&dataset&&dataset.key!==currencyKey;
   return <section className="stack analytics-page" aria-label={analysis.title}>
     <form className="card analytics-toolbar" onSubmit={apply}>
       {picker}
@@ -92,17 +130,33 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
         <Field label="To month" type="month" required value={filters.toMonth} min={filters.fromMonth} max={restrictFuture?anchor:undefined} onChange={change('toMonth')}/>
       </>}
       {annual&&<Field label="Leave year" type="number" min={2000} max={2100} required value={filters.year} onChange={change('year')}/>}
-      {cycle&&<Field label="Cycle" as="select" placeholder="All opened cycles" options={(lookups.cycles??[]).map(c=>({value:c.id,label:c.name}))} value={filters.cycleId} onChange={change('cycleId')}/>}
-      {!settlement&&<Field label={analysis.id==='workforce-recruitment'?'Applicant department':'Department'} as="select" placeholder="All departments" options={(lookups.departments??[]).map(d=>({value:d.id,label:d.name}))}
+      {cycle&&<Field label="Cycle" as="select" placeholder="All opened cycles" options={lookupOptions(lookups.cycles,filters.cycleId)} value={filters.cycleId} onChange={change('cycleId')}/>}
+      {!settlement&&<Field label={analysis.id==='workforce-recruitment'?'Applicant department':'Department'} as="select" placeholder="All departments" options={lookupOptions(lookups.departments,filters.departmentId)}
         value={filters.departmentId} onChange={change('departmentId')}/>}
-      {loan&&<Field label="Loan type" as="select" placeholder="All loan types" options={(lookups.loanTypes??[]).map(t=>({value:t.id,label:t.name}))} value={filters.loanTypeId} onChange={change('loanTypeId')}/>}
+      {loan&&<Field label="Loan type" as="select" placeholder="All loan types" options={lookupOptions(lookups.loanTypes,filters.loanTypeId)} value={filters.loanTypeId} onChange={change('loanTypeId')}/>}
       {portfolio&&<Field label="Status" as="select" placeholder="All funded statuses" options={[{value:'active',label:'Active'},{value:'paused',label:'Paused'},{value:'repaid',label:'Repaid'}]} value={filters.status} onChange={change('status')}/>}
       {periodBased&&<Field label="Compare" as="select" value={filters.comparison} options={countPeriod?[{value:'previous_period',label:'Previous period'},{value:'previous_year',label:'Same period last year'},{value:'none',label:'No comparison'}]:comparisonOptions} onChange={change('comparison')}/>}
       <Button size="sm" variant="primary" type="submit" busy={result.loading}>Apply</Button>
     </form>
+    <div className="card analytics-advanced-bar">
+      {controls}
+      <Button size="sm" disabled={!ready||missingSavedOption} onClick={()=>setSaveDialog(true)}>Save view</Button>
+      <div className="analytics-advanced-spacer"/>
+      <AnalyticsExportControl analysisId={analysis.id} filters={submitted} datasetKey={dataset?.key} disabled={!ready} today={today}/>
+    </div>
+    {ready&&<small className="muted analytics-drill-hint">Select an outlined chart or table label to explore a smaller group or month.</small>}
+    {saveDialog&&<SaveAnalyticsDialog analysis={analysis} filters={submitted} datasetKey={dataset?.key} existing={savedView}
+      onClose={()=>setSaveDialog(false)} onSaved={onSaved}/>}
+    {!!drillHistory.length&&<div className="row between analytics-drill-context">
+      <span><strong>Drill-down</strong> · {drillHistory.map(step=>step.label).join(' / ')}</span>
+      <Button size="sm" disabled={result.loading||dirty} onClick={backDrill}>Back to previous view</Button>
+    </div>}
+    {missingSavedOption&&<p role="status" className="report-filter-notice">A saved selection is no longer available within your access scope. Choose an available option; results have not been broadened.</p>}
+    {currencyChanged&&<p role="status" className="report-filter-notice">The preferred currency is unavailable for these filters. Showing {dataset.currency??'unrecorded currency'} instead.</p>}
     {error&&<p role="alert" className="form-error">{error}</p>}
     {dirty&&<p className="report-filter-notice" role="status">Filters changed. Select Apply to update analytics.</p>}
     <ResourceState loading={result.loading} error={result.error} onRetry={result.reload}/>
+    <AnalyticsDrillContext.Provider value={{can:canDrill,open:openDrill}}>
     {result.data&&!result.loading&&!result.error&&(loanFinance?(dataset?<LoanSettlementResults analysisId={analysis.id} data={result.data} dataset={dataset} dirty={dirty} onCurrency={setCurrencyKey} onReport={onReport}/>
       :<div className="card analytics-empty"><h2>No matching {loan?'funded loan activity':'settlement data'}</h2><p className="muted">Choose another {loan?'loan filter or period':'period'}.</p></div>):operational?(annual?<LeaveBalanceResults data={result.data} dirty={dirty} onReport={onReport}/>
       :<OperationalResults analysisId={analysis.id} data={result.data} dirty={dirty} onReport={onReport}/>):workforce?(snapshot
@@ -112,6 +166,7 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
         departmentId={result.data.departmentId} comparisonMode={result.data.comparison} dirty={dirty}
         onCurrency={setCurrencyKey} onReport={onReport}/>
       : <div className="card analytics-empty"><h2>No matching paid payroll</h2><p className="muted">Choose another period or department. Only paid payroll is included in analytics.</p></div>)}
+    </AnalyticsDrillContext.Provider>
   </section>;
 }
 
@@ -148,7 +203,7 @@ export function PayrollTrend({trend,currency}){
   const below=chartPercent(-min,span),axisMax=chartPercent(max,span);
   const guides=max>0n?[max,max/2n,0n]:[0n];
   if(min<0n)guides.push(min);
-  const columns=[{key:'month',header:'Month',render:r=>monthLabel(r.month)},
+  const columns=[{key:'month',header:'Month',render:r=><DrillLabel kind="month" value={r.month}>{monthLabel(r.month)}</DrillLabel>},
     ...[['grossMinor','Gross pay'],['netMinor','Net pay'],['deductionsMinor','Deductions']].map(([key,header])=>({key,header,align:'num',render:r=>r.totals?minorMoney(r.totals[key]):'—'}))];
   if(trend.some(row=>row.totals&&BigInt(row.totals.deductionsMinor)<0n))return <section className="card analytics-chart">
     <h2>Payroll trend</h2><small className="muted">Negative deduction totals require the exact monthly values rather than a stacked chart.</small>
@@ -163,9 +218,9 @@ export function PayrollTrend({trend,currency}){
         </div>
         <div className="analytics-trend-plot">
           {[...new Set(guides)].map(value=><div aria-hidden="true" key={String(value)} className="analytics-guide" style={{bottom:`${chartPercent(value-min,span)}%`}}/>)}
-          <div className="analytics-month-bars" aria-hidden="true" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
+          <div className="analytics-month-bars" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
             {trend.map(({month,totals})=>{
-              if(!totals)return <div className="analytics-month" key={month}><span className="analytics-missing" style={{bottom:`${below}%`}}>—</span><small>{monthLabel(month)}</small></div>;
+              if(!totals)return <div className="analytics-month" key={month}><span className="analytics-missing" style={{bottom:`${below}%`}}>—</span><small><DrillLabel kind="month" value={month}>{monthLabel(month)}</DrillLabel></small></div>;
               const net=BigInt(totals.netMinor), deductions=BigInt(totals.deductionsMinor);
               const positiveNet=net>0n?net:0n, positiveDeductions=deductions>0n?deductions:0n;
               const positive=positiveNet+positiveDeductions;
@@ -176,7 +231,7 @@ export function PayrollTrend({trend,currency}){
                 </div>
                 {net<0n&&<div className="analytics-negative-net" style={{top:`${axisMax}%`,height:`${chartPercent(-net,span)}%`}}/>}
                 {net>=0n&&trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${below+chartPercent(positive,span)}%`}}>{compactMoney(totals.grossMinor)}</span>}
-                <small>{monthLabel(month)}</small>
+                <small><DrillLabel kind="month" value={month}>{monthLabel(month)}</DrillLabel></small>
               </div>;
             })}
           </div>
@@ -194,7 +249,7 @@ export function DepartmentBars({departments,currency,total,totalKey="grossMinor"
     <h2>{title}</h2>
     <div className="analytics-department-bars">
       {visible.map(row=><div className="analytics-department-row" key={row.id}>
-        <span title={row.departmentName}>{row.departmentName}</span>
+        <DrillLabel kind="department" value={row.departmentId}>{row.departmentName}</DrillLabel>
         <div className="analytics-horizontal-track" aria-hidden="true"><div style={{width:`${chartPercent(row[totalKey],max)}%`}}/></div>
         <strong title={minorMoney(row[totalKey])}>{compactMoney(row[totalKey])}</strong>
       </div>)}
@@ -226,7 +281,7 @@ export function DeductionBreakdown({current,currency}){
 export function PayrollAnalyticsResults({dataset,datasets,fromMonth,toMonth,departmentId,comparisonMode,dirty,onCurrency,onReport}){
   const {currency,latestMonth,current,comparison,comparisonMonth,trend,departments}=dataset;
   const columns=[
-    {key:'departmentName',header:'Department'},
+    {key:'departmentName',header:'Department',render:r=><DrillLabel kind="department" value={r.departmentId}>{r.departmentName}</DrillLabel>},
     {key:'employeeCount',header:'Employees',align:'num',render:r=>count(r.employeeCount)},
     {key:'grossMinor',header:'Gross payroll',align:'num',render:r=>minorMoney(r.grossMinor)},
     {key:'share',header:'Share',align:'num',render:r=>sharePercent(r.grossMinor,current.grossMinor)},
@@ -290,7 +345,7 @@ function FinancialTrend({trend,currency,view}) {
   const max=trend.reduce((largest,{totals})=>totals&&BigInt(totals[total.key])>largest?BigInt(totals[total.key]):largest,0n);
   const chartable=trend.every(({totals})=>!totals||components.every(({key})=>BigInt(totals[key])>=0n)&&
     components.reduce((sum,{key})=>sum+BigInt(totals[key]),0n)===BigInt(totals[total.key]));
-  const columns=[{key:'month',header:'Month',render:r=>monthLabel(r.month)},
+  const columns=[{key:'month',header:'Month',render:r=><DrillLabel kind="month" value={r.month}>{monthLabel(r.month)}</DrillLabel>},
     ...[...components,total].map(({key,label})=>({key,header:label,align:'num',render:r=>r.totals?minorMoney(r.totals[key]):'—'}))];
   return <section className="card analytics-chart"><h2>{trendTitle}</h2>
     {chartable?<><div className="analytics-trend-scroll" tabIndex={0} role="region" aria-label={trendTitle+' (scroll to view all months)'}>
@@ -300,14 +355,14 @@ function FinancialTrend({trend,currency,view}) {
         </div>
         <div className="analytics-trend-plot">
           {[...new Set(max>0n?[0n,max/2n,max]:[0n])].map(value=><div aria-hidden="true" className="analytics-guide" key={String(value)} style={{bottom:`${chartPercent(value,max)}%`}}/>)}
-          <div className="analytics-month-bars" aria-hidden="true" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
+          <div className="analytics-month-bars" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
             {trend.map(({month,totals})=><div className="analytics-month" key={month}
               title={totals?`${monthLabel(month)} · ${[total,...components].map(({key,label})=>label+' '+minorMoney(totals[key])).join(' · ')}`:monthLabel(month)+' · No data'}>
               {totals?<><div className="analytics-bar-stack" style={{bottom:0,height:`${chartPercent(totals[total.key],max)}%`}}>
                 {components.map(({key},i)=><div key={key} style={{background:seriesColors[i],flexGrow:chartPercent(totals[key],totals[total.key]),flexBasis:0,minHeight:0}}/>)}
               </div>{trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${chartPercent(totals[total.key],max)}%`}}>{compactMoney(totals[total.key])}</span>}</>
                 :<span className="analytics-missing" style={{bottom:0}}>—</span>}
-              <small>{monthLabel(month)}</small>
+              <small><DrillLabel kind="month" value={month}>{monthLabel(month)}</DrillLabel></small>
             </div>)}
           </div>
         </div>
@@ -362,7 +417,7 @@ function EarningsTypes({items,currency}){
 export function FinancialAnalyticsResults({analysisId,dataset,datasets,fromMonth,toMonth,departmentId,comparisonMode,dirty,onCurrency,onReport}){
   const view=financeViews[analysisId];
   const {currency,latestMonth,current,comparison,comparisonMonth,trend,departments}=dataset;
-  const columns=[{key:'departmentName',header:'Department'},{key:'employeeCount',header:'Employees',align:'num',render:r=>count(r.employeeCount)},
+  const columns=[{key:'departmentName',header:'Department',render:r=><DrillLabel kind="department" value={r.departmentId}>{r.departmentName}</DrillLabel>},{key:'employeeCount',header:'Employees',align:'num',render:r=>count(r.employeeCount)},
     ...view.detail.map(({key,label})=>({key,header:label,align:'num',render:r=>minorMoney(r[key])})),
     ...(comparisonMode!=='none'?[{key:'change',header:comparisonMonth?`vs ${monthLabel(comparisonMonth)}`:'Comparison',align:'num',
       render:r=>percentChange(r[view.total.key],r.comparisonTotalMinor)??'—'}]:[])];

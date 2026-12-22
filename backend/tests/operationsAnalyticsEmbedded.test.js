@@ -184,3 +184,78 @@ test('ranges and annual years are validated while scheduled operational cohorts 
   await expect(viewer.get(base+'leave-balance-intelligence?year=1999'),400);
   await expect(viewer.get(base+'leave-balance-intelligence?year=2101'),400);
 });
+
+test('BI saved views are private, revalidate supported filters and respect permission changes',async()=>{
+  const path=base+'views',filters={fromMonth:'2025-03',toMonth:'2025-04',comparison:'previous_period',departmentId:depA};
+  const payload={name:'Monthly attendance',analysisId:'attendance-intelligence',filters};
+  const saved=await expect(viewer.post(path).send(payload),201);
+  assert.deepEqual(saved.filters,filters);assert.equal(saved.available,true);
+  assert.deepEqual((await expect(admin.get(path))).items,[]);
+  assert.deepEqual((await expect(reader.get(path))).items,[]);
+  assert.equal((await expect(viewer.get(path))).items[0].id,saved.id);
+  await expect(plain.get(path),403);
+  await expect(plain.post(path).send(payload),403);
+  await expect(reader.put(path+'/'+saved.id).send(payload),404);
+  await expect(admin.delete(path+'/'+saved.id),404);
+  await expect(viewer.post(path).send({...payload,name:' monthly ATTENDANCE '}),409);
+  await expect(viewer.post(path).send({...payload,name:'Outside',filters:{...filters,departmentId:depB}}),400);
+  await expect(viewer.post(path).send({...payload,name:'Unexpected',filters:{...filters,unrecognized:'extra'}}),400);
+  await expect(viewer.post(path).send({...payload,name:'Bad dates',filters:{...filters,fromMonth:'2027-01',toMonth:'2025-04'}}),400);
+  await expect(viewer.post(path).send({...payload,name:'Unauthorized payroll',analysisId:'payroll-overview'}),403);
+  const second=await expect(reader.post(path).send(payload),201);assert.notEqual(second.id,saved.id);
+  const updated=await expect(viewer.put(path+'/'+saved.id).send({...payload,name:'March attendance',filters:{...filters,toMonth:'2025-03'}}));
+  assert.equal(updated.name,'March attendance');assert.equal(updated.filters.toMonth,'2025-03');
+  const data=await expect(viewer.get(base+'attendance-intelligence?'+new URLSearchParams(updated.filters)));
+  assert.equal(data.current.total,6);
+  // Limit applies per account, including concurrent requests. Existing presets
+  // can be updated or deleted at the limit.
+  await q(`INSERT INTO analytics_saved_views(user_id,name,analysis_id,filters)
+    SELECT $1,'Saved '||n,'attendance-intelligence',$2::jsonb FROM generate_series(1,29) n`,[a2.userId,JSON.stringify(filters)]);
+  await expect(reader.post(path).send({...payload,name:'31st view'}),422);
+  await expect(reader.delete(path+'/'+second.id),204);
+  assert.equal((await expect(reader.get(path))).items.length,29);
+  await expect(reader.post(path).send({...payload,name:'Replacement'}),201);
+  // Revoke attendance access while preserving the viewer's independent leave,
+  // appraisal and training permissions. Previously stored filters are withheld.
+  const {rows:[grant]}=await q(`SELECT g.id FROM custom_access_grants g JOIN custom_access_roles r ON r.id=g.role_id
+    WHERE g.user_id=$1 AND r.name='Attendance A' AND g.revoked_at IS NULL`,[manager.userId]);
+  await expect(admin.post('/api/custom-access/employees/'+manager.id+'/custom-grants/'+grant.id+'/revoke').send({reason:'Test permission removal'}),204);
+  const inaccessible=(await expect(viewer.get(path))).items.find(v=>v.id===saved.id);
+  assert.deepEqual(inaccessible,{id:saved.id,name:'March attendance',analysisId:'attendance-intelligence',available:false});
+  await expect(viewer.get(base+'attendance-intelligence'+range),403);
+  await expect(viewer.get(base+'attendance-intelligence/export.xlsx'+range),403);
+  await expect(viewer.put(path+'/'+saved.id).send({...payload,analysisId:'leave-intelligence',filters:{...filters,departmentId:depB}}),403);
+  await expect(viewer.delete(path+'/'+saved.id),204);
+  assert.equal((await expect(viewer.get(path))).items.length,0);
+});
+
+test('BI Excel and PDF export fresh scoped aggregates, including comparison and missing values',async()=>{
+  const binary=async(client,path,status=200)=>{
+    const res=await client.get(path).buffer(true).parse((stream,done)=>{
+      const chunks=[];stream.on('data',c=>chunks.push(c));stream.on('end',()=>done(null,Buffer.concat(chunks)));stream.on('error',done);
+    });
+    assert.equal(res.status,status,res.body.toString());return res;
+  };
+  const path=base+'attendance-intelligence',expected=await expect(reader.get(path+range));
+  const res=await binary(reader,path+'/export.xlsx'+range);
+  assert.match(res.headers['content-type'],/spreadsheetml/);
+  assert.match(res.headers['content-disposition'],/attendance-intelligence-analytics-2025-03-to-2025-04.xlsx/);
+  const ExcelJS=(await import('exceljs')).default,book=new ExcelJS.Workbook();
+  await book.xlsx.load(res.body);
+  const sheet=book.getWorksheet('Analytics data'),rows=sheet.getSheetValues().slice(2).map(r=>r.slice(1));
+  const measure=(section,group,metric)=>rows.find(r=>r[1]===section&&r[2]===group&&r[4]===metric)?.[5];
+  assert.equal(measure('Overview','Current','Total'),expected.current.total);
+  assert.equal(measure('Overview','Current','Late minutes'),expected.current.lateMinutes);
+  assert.equal(measure('Overview','Comparison','Total'),expected.comparison.total);
+  assert.ok(rows.some(r=>r[1]==='Department'&&r[2]==='Operations'));
+  assert.ok(!rows.some(r=>r[2]==='Finance'));
+  assert.ok(!JSON.stringify(rows).includes('employee.a'));
+  const pdf=await binary(reader,path+'/export.pdf'+range);
+  assert.match(pdf.headers['content-type'],/application\/pdf/);assert.equal(pdf.body.subarray(0,5).toString(),'%PDF-');
+  await expect(plain.get(path+'/export.xlsx'+range),403);
+  await expect(reader.get(base+'leave-intelligence/export.pdf'+range),403);
+  await expect(reader.get(path+'/export.xlsx'+range+'&datasetKey=currency:ETB'),409);
+  await expect(reader.get(path+'/export.xlsx?fromMonth=2025-05&toMonth=2025-03'),400);
+  const audit=await q("SELECT details FROM audit_logs WHERE action='report.export' AND entity_id='attendance-intelligence'");
+  assert.ok(audit.rows.some(r=>r.details.analytics===true&&r.details.format==='xlsx'&&r.details.rowCount===rows.length));
+});

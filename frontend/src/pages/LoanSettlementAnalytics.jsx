@@ -1,3 +1,4 @@
+import {DrillLabel} from './AnalyticsAdvanced.jsx';
 import Field from '../components/Field.jsx';
 import Button from '../components/Button.jsx';
 import Table from '../components/Table.jsx';
@@ -34,7 +35,7 @@ function MoneyBars({title,rows,currency,total,totalLabel='Total'}){
     max=maxMoney(visible.map(r=>r.value));
   return <section className="card analytics-chart analytics-departments"><h2>{title}</h2>
     <div className="analytics-department-bars">
-      {visible.map(row=><div className="analytics-department-row" key={row.id}><span title={row.label}>{row.label}</span>
+      {visible.map(row=><div className="analytics-department-row" key={row.id}><DrillLabel kind="department" value={row.departmentId}>{row.label}</DrillLabel>
         <div className="analytics-horizontal-track" aria-hidden="true"><div style={{width:`${chartPercent(BigInt(row.value)>0n?row.value:0,max)}%`}}/></div>
         <strong title={minorMoney(row.value)}>{compactMoney(row.value)}</strong></div>)}
       {!visible.length&&<small className="muted">No matching records</small>}
@@ -61,7 +62,7 @@ function MoneyTrend({title,trend,series,currency,grouped=false}){
   const totals=row=>row.totals?grouped?maxMoney([row.totals[series[0][0]],sumMoney(row.totals,series.slice(1))]):sumMoney(row.totals,series):0n;
   const chartable=trend.every(row=>!row.totals||series.every(([key])=>BigInt(row.totals[key])>=0n));
   const max=maxMoney(trend.map(totals)),guides=[...new Set(max>0n?[0n,max/2n,max]:[0n])];
-  const columns=[{key:'month',header:'Month',render:r=>monthLabel(r.month)},...series.map(([key,header])=>({key,header,align:'num',render:r=>r.totals?minorMoney(r.totals[key]):'—'}))];
+  const columns=[{key:'month',header:'Month',render:r=><DrillLabel kind="month" value={r.month}>{monthLabel(r.month)}</DrillLabel>},...series.map(([key,header])=>({key,header,align:'num',render:r=>r.totals?minorMoney(r.totals[key]):'—'}))];
   const table=<Table rows={trend.map(r=>({...r,id:r.month}))} columns={columns} caption={title+' exact amounts'}/>;
   const stack=(row,defs,start,style={})=>{
     const v=sumMoney(row,defs);
@@ -75,13 +76,13 @@ function MoneyTrend({title,trend,series,currency,grouped=false}){
         <div className="analytics-trend-axis">{guides.map(value=><span key={String(value)} style={{bottom:`${chartPercent(value,max)}%`}}>{compactMoney(value)}</span>)}</div>
         <div className="analytics-trend-plot">
           {guides.map(value=><div key={String(value)} className="analytics-guide" aria-hidden="true" style={{bottom:`${chartPercent(value,max)}%`}}/>)}
-          <div className="analytics-month-bars" aria-hidden="true" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
+          <div className="analytics-month-bars" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
             {trend.map(row=><div key={row.month} className="analytics-month" title={monthLabel(row.month)+' · '+(row.totals?series.map(([key,label])=>label+' '+minorMoney(row.totals[key])).join(' · '):'No paid payroll')}>
               {row.totals?grouped?<>{stack(row.totals,series.slice(0,1),0,{left:'8%',right:'54%'})}{stack(row.totals,series.slice(1),1,{left:'54%',right:'8%'})}</>:<>
                 {stack(row.totals,series,0)}
                 {trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${chartPercent(totals(row),max)}%`}}>{compactMoney(totals(row))}</span>}
               </>:<span className="analytics-missing" style={{bottom:0}}>—</span>}
-              <small>{monthLabel(row.month)}</small>
+              <small><DrillLabel kind="month" value={row.month}>{monthLabel(row.month)}</DrillLabel></small>
             </div>)}
           </div>
         </div>
@@ -96,7 +97,7 @@ function SectionTable({title,rows,columns,action}){
     <PagedCountTable rows={rows} columns={columns} caption={title}/>
   </section>;
 }
-const depColumn={key:'departmentName',header:'Department'},typeColumn={key:'label',header:'Loan type'};
+const depColumn={key:'departmentName',header:'Department',render:r=><DrillLabel kind="department" value={r.departmentId}>{r.departmentName}</DrillLabel>},typeColumn={key:'label',header:'Loan type',render:r=><DrillLabel kind="loanType" value={r.loanTypeId}>{r.label}</DrillLabel>};
 const portfolioColumns=[['disbursedMinor','Disbursed'],['repaidMinor','Repaid'],['outstandingMinor','Outstanding'],['overdueMinor','Prior-month overdue'],['reservedMinor','Reserved'],['dueMinor','Due, unreserved']].map(moneyColumn);
 function Portfolio({data,dataset,dirty,onReport}){
   const {current,currency,departments,types,statuses}=dataset;
@@ -104,7 +105,7 @@ function Portfolio({data,dataset,dirty,onReport}){
   return <>
     <MoneyCards currency={currency} current={current} definitions={[[ 'disbursedMinor','Disbursed principal'],['repaidMinor','Principal repaid'],['outstandingMinor','Outstanding principal'],['overdueMinor','Prior-month overdue']]}/>
     <div className="analytics-top-grid">
-      <MoneyBars title="Outstanding principal by department" currency={currency} rows={departments.map(r=>({id:r.id,label:r.departmentName,value:r.outstandingMinor}))} total={current.outstandingMinor}/>
+      <MoneyBars title="Outstanding principal by department" currency={currency} rows={departments.map(r=>({id:r.id,label:r.departmentName,departmentId:r.departmentId,value:r.outstandingMinor}))} total={current.outstandingMinor}/>
       <MoneyComposition title="Funded principal" currency={currency} current={current} series={[[ 'repaidMinor','Repaid'],['outstandingMinor','Outstanding']]} total={current.disbursedMinor}/>
     </div>
     <div className="analytics-bottom-grid">
@@ -120,7 +121,7 @@ function Portfolio({data,dataset,dirty,onReport}){
       <SectionTable title="Department loan portfolio" rows={departments} columns={[depColumn,numberColumn(['fundedCount','Loans']),...portfolioColumns]} action={action}/>
     </div>
     <div className="analytics-bottom-grid">
-      <SectionTable title="Funded status" rows={statuses.map(r=>({...r,label:r.label[0].toUpperCase()+r.label.slice(1)}))} columns={[{key:'label',header:'Status'},numberColumn(['fundedCount','Loans']),...portfolioColumns.slice(0,4)]}/>
+      <SectionTable title="Funded status" rows={statuses.map(r=>({...r,label:r.label[0].toUpperCase()+r.label.slice(1)}))} columns={[{key:'label',header:'Status',render:r=><DrillLabel kind="status" value={r.id}>{r.label}</DrillLabel>},numberColumn(['fundedCount','Loans']),...portfolioColumns.slice(0,4)]}/>
       <SectionTable title="Loan types" rows={types} columns={[typeColumn,numberColumn(['fundedCount','Loans']),...portfolioColumns]}/>
     </div>
     <small className="muted analytics-basis">Current funded loans only; unapproved and undisbursed applications are excluded. Outstanding principal is posted disbursement less direct and paid-payroll repayments. Prior-month overdue follows the current active-loan schedule; paused loans are excluded from overdue/due monitoring. Approved unpaid payroll reservations are not principal reductions. Department grouping uses current employee assignments. The funded loan report uses the same department, type and status filters and includes all currencies.</small>
@@ -163,7 +164,7 @@ function Liabilities({dataset,dirty,onReport}){
     </div>
     <SectionTable title="Settlement liabilities" rows={categories} columns={[{key:'label',header:'Liability'},...settlementColumns]}/>
     <SectionTable title="Payroll month balances" rows={periods} columns={[
-      {key:'month',header:'Payroll month',render:r=>monthLabel(r.month)},{key:'paidOn',header:'Payroll paid on'},...settlementColumns,
+      {key:'month',header:'Payroll month',render:r=><DrillLabel kind="month" value={r.month}>{monthLabel(r.month)}</DrillLabel>},{key:'paidOn',header:'Payroll paid on'},...settlementColumns,
       {key:'taxOutstandingMinor',header:'Tax outstanding',align:'num',render:r=>minorMoney(r.taxOutstandingMinor)},
       {key:'pensionOutstandingMinor',header:'Pension outstanding',align:'num',render:r=>minorMoney(r.pensionOutstandingMinor)},
       {key:'loanOutstandingMinor',header:'Loan fund outstanding',align:'num',render:r=>minorMoney(r.loanOutstandingMinor)},
@@ -186,7 +187,7 @@ function Transfers({dataset,dirty,onReport}){
       {key:'month',header:'Payroll month',render:r=>monthLabel(r.month)},...columns,
       {key:'details',header:'Details',render:r=><Button size="sm" disabled={dirty} onClick={()=>onReport({month:r.month,kind:''},'settlement-payments')}>All month payments</Button>}]}/>
     <SectionTable title="Monthly transfer amounts" rows={trend.map(r=>({id:r.month,month:r.month,...r.totals}))}
-      columns={[{key:'month',header:'Payment month',render:r=>monthLabel(r.month)},...columns]}/>
+      columns={[{key:'month',header:'Payment month',render:r=><DrillLabel kind="month" value={r.month}>{monthLabel(r.month)}</DrillLabel>},...columns]}/>
     <small className="muted analytics-basis">Company-wide recorded settlement payments by actual payment date, including transfers against earlier payroll months. Currency follows the originating payroll snapshot. The payment-history action shows all payments for the chosen payroll month, without limiting payment dates. Loan-fund transfers are separate remittances, not a second loan repayment. The current month may be incomplete.</small>
   </>;
 }
