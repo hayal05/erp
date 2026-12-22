@@ -28,6 +28,7 @@ import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanR
 import { analyticsCatalog, payrollAnalyticsLookups, payrollAnalyticsSchema, readPayrollAnalytics, financialAnalyticsDefinitions, readFinancialAnalytics } from '../services/reportAnalytics.js';
 import { workforceAnalyticsCatalog, workforceAnalyticsDefinitions, workforceAnalyticsLookups, workforceSnapshotSchema, workforcePeriodSchema, readWorkforceAnalytics } from '../services/workforceAnalytics.js';
 import { operationsCatalog, operationsDefinitions, operationsSchema, operationsLookups, readOperations } from '../services/operationsAnalytics.js';
+import { loanSettlementCatalog, loanSettlementDefinitions, loanSettlementSchema, loanSettlementLookups, readLoanSettlement } from '../services/loanSettlementAnalytics.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -200,7 +201,7 @@ router.get('/', (req, res) => {
       (!report.companyWide || permissionScope(req.user, report.permission) === null) &&
       (!report.additionalPermission || hasPermission(req.user, report.additionalPermission)))
     .map(([id, report]) => metadata(id, report));
-  res.json({ items, analytics: [...analyticsCatalog(req.user), ...workforceAnalyticsCatalog(req.user), ...operationsCatalog(req.user)], today: companyDate() });
+  res.json({ items, analytics: [...analyticsCatalog(req.user), ...workforceAnalyticsCatalog(req.user), ...operationsCatalog(req.user), ...loanSettlementCatalog(req.user)], today: companyDate() });
 });
 
 router.get('/employee-lookups', requirePermission('employees.read'), wrap(async (req, res) => {
@@ -263,6 +264,15 @@ for (const definition of operationsDefinitions) {
   }));
   router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(operationsSchema(definition),'query'), wrap(async (req,res)=>{
     res.json(await readOperations(req.user,definition,req.query));
+  }));
+}
+
+for (const definition of loanSettlementDefinitions) {
+  router.get(`/analytics/${definition.id}/lookups`, requirePermission(definition.permission), wrap(async (req,res)=>{
+    res.json(await loanSettlementLookups(req.user,definition));
+  }));
+  router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(loanSettlementSchema(definition),'query'), wrap(async (req,res)=>{
+    res.json(await readLoanSettlement(req.user,definition,req.query));
   }));
 }
 

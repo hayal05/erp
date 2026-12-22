@@ -398,6 +398,39 @@ try{
    types:[{id:1,label:'Custom leave',...annualTotal}],departments:[{id:1,departmentName:'Operations',...annualTotal}]},dirty:true,onReport(){}});
  for(const label of ['Adjusted entitlement','Remaining days','51.28%','Leave type balances','Department balances','Custom leave','View employee balances'])assert.ok(annualMarkup.includes(label),label);
  assert.match(annualMarkup,/disabled=""[^>]*>View employee balances/);
+ const loanAnalyses=[
+  {id:'loan-portfolio',group:'Staff loans',title:'Loan portfolio & repayment monitoring'},
+  {id:'loan-ledger',group:'Staff loans',title:'Disbursements & repayments'},
+  {id:'settlement-liabilities',group:'Settlements',title:'Payroll settlement obligations'},
+  {id:'settlement-transfers',group:'Settlements',title:'Actual settlement transfers'}];
+ for(const item of loanAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}],loanTypes:[{id:1,name:'Education'}]};
+ const portfolioToolbar=await render('pages/ReportAnalytics.jsx','default',{items:loanAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Loan portfolio &amp; repayment monitoring','Loan type','All funded statuses','Education','Settlements'])assert.ok(portfolioToolbar.includes(label),label);
+ assert.ok(!portfolioToolbar.includes('Previous period'));
+ const ledgerToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[loanAnalyses[1]],today:'2026-12-22',onReport(){}});
+ for(const label of ['Previous period','Loan type','Department'])assert.ok(ledgerToolbar.includes(label),label);
+ const settlementToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[loanAnalyses[2]],today:'2026-12-22',onReport(){}});
+ assert.ok(settlementToolbar.includes('Previous period'));assert.ok(!settlementToolbar.includes('Department'));assert.ok(!settlementToolbar.includes('Loan type'));
+ const loanTotals={disbursedMinor:'100000',repaidMinor:'40000',outstandingMinor:'60000',reservedMinor:'5000',overdueMinor:'10000',dueMinor:'20000',fundedCount:10,activeCount:6,pausedCount:2,repaidCount:2,overdueCount:3};
+ const loanFlow={openingMinor:'50000',disbursedMinor:'20000',directMinor:'5000',payrollMinor:'10000',repaidMinor:'15000',netMinor:'5000',closingMinor:'55000'};
+ const obligations={taxDueMinor:'10000',taxSettledMinor:'5000',taxOutstandingMinor:'5000',pensionDueMinor:'20000',pensionSettledMinor:'15000',pensionOutstandingMinor:'5000',loanDueMinor:'10000',loanSettledMinor:'5000',loanOutstandingMinor:'5000',dueMinor:'40000',settledMinor:'25000',outstandingMinor:'15000',periodCount:1};
+ const transfer={taxMinor:'1000',pensionMinor:'2000',loanFundMinor:'3000',transferredMinor:'6000',paymentCount:3};
+ const loanCases=[
+  {id:'loan-portfolio',current:loanTotals,labels:['Repayment monitoring','Department loan portfolio','View funded loan report','Reserved','Funded principal']},
+  {id:'loan-ledger',current:loanFlow,labels:['Monthly disbursements and repayments','Closing principal by month','Opening principal','Loan type movement','Repayment channels']},
+  {id:'settlement-liabilities',current:obligations,labels:['Settlement status by payroll month','Loan fund outstanding','View balance','No paid payroll','Outstanding by liability']},
+  {id:'settlement-transfers',current:transfer,labels:['Transfers by actual payment month','All month payments','Transfer composition','Transfers by original payroll month']}];
+ for(const {id,current,labels} of loanCases){
+  const comparisonRange={fromMonth:'2026-08',toMonth:'2026-09'};
+  const dataset={key:'currency:ETB',currency:'ETB',current,comparison:current,comparisonRange,
+   departments:[{id:1,departmentName:'Operations',...current,comparison:current}],types:[{id:1,label:'Education',...current,comparison:current}],statuses:[{id:'active',label:'active',...current}],
+   trend:[{month:'2026-10',totals:current},{month:'2026-11',totals:id==='settlement-liabilities'?null:current}],
+   periods:[{id:'2026-10',month:'2026-10',paidOn:'2026-11-01',...current}]};
+  const data={asOf:'2026-12-22',...(id==='loan-portfolio'?{}:{fromMonth:'2026-10',toMonth:'2026-11',comparisonRange}),datasets:[dataset]};
+  const markup=await render('pages/LoanSettlementAnalytics.jsx','LoanSettlementResults',{analysisId:id,data,dataset,dirty:true,onCurrency(){},onReport(){}});
+  for(const label of [...labels,'ETB','As of 2026-12-22'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
  fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
