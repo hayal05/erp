@@ -533,8 +533,17 @@ test('Staff loan fund settlement discovers paid deductions without changing loan
   const {rows:[first]}=await q("SELECT id FROM payroll_periods WHERE period_month=$1::date",[month+'-01']);
   const id=Number(first.id),path=base+'/'+id;
   const load=()=>reply(admin.get(path));
+  const analytics='/api/reports/analytics/',range='?fromMonth='+month+'&toMonth='+month+'&comparison=none';
+  const originalPortfolio=(await reply(admin.get(analytics+'loan-portfolio'))).datasets;
+  const originalLedger=(await reply(admin.get(analytics+'loan-ledger'+range))).datasets;
   const check=async(settled)=>{
     const p=await load();
+    const liabilities=(await reply(admin.get(analytics+'settlement-liabilities'+range))).datasets.find(d=>d.currency==='ETB').current;
+    assert.deepEqual([liabilities.loanDueMinor,liabilities.loanSettledMinor,liabilities.loanOutstandingMinor],['60000',String(settled),String(60000-settled)]);
+    const transfers=(await reply(admin.get(analytics+'settlement-transfers'+range))).datasets.find(d=>d.currency==='ETB');
+    assert.equal(transfers?.current.loanFundMinor??'0',String(settled));
+    assert.deepEqual((await reply(admin.get(analytics+'loan-portfolio'))).datasets,originalPortfolio);
+    assert.deepEqual((await reply(admin.get(analytics+'loan-ledger'+range))).datasets,originalLedger);
     assert.deepEqual([p.staffLoanRepaymentMinor,p.staffLoanSettledMinor,p.staffLoanBalanceMinor],[60000,settled,60000-settled]);
     assert.deepEqual([p.incomeTaxMinor,p.pensionMinor],[0,0]);
     assert.equal(p.paidOn,today);
@@ -669,4 +678,115 @@ test('report center: funded staff loans use scoped lookups, exact all-page total
   const settlementFile=new ExcelJS.Workbook();
   await settlementFile.xlsx.load(await binary(admin,'/api/reports/settlement-balances/export.xlsx?month='+month));
   assert.ok(JSON.stringify(settlementFile.getWorksheet('Overview').getSheetValues()).includes('Loan fund outstanding'));
+});
+
+
+test('BI paid payroll deductions count staff loan payroll items once, excluding fund settlement transfers',async()=>{
+  const month=companyDate().slice(0,7),base='/api/reports/analytics/payroll-overview';
+  const data=await reply(admin.get(base+'?fromMonth='+month+'&toMonth='+month+'&comparison=none'));
+  const dataset=data.datasets.find(d=>d.currency==='ETB');
+  assert.ok(dataset);
+  assert.equal(dataset.current.staffLoanMinor,'60000');
+  const {rows:[actual]}=await q(`SELECT sum(e.gross_minor)::text gross,sum(e.net_minor)::text net,sum(e.income_tax_minor)::text tax,
+    sum(e.employee_pension_minor)::text pension FROM payroll_entries e JOIN payroll_periods p ON p.id=e.period_id
+    WHERE p.period_month=$1::date AND p.status='paid'`,[month+'-01']);
+  assert.equal(dataset.current.grossMinor,actual.gross);
+  assert.equal(dataset.current.netMinor,actual.net);
+  assert.equal(BigInt(dataset.current.deductionsMinor),BigInt(actual.gross)-BigInt(actual.net));
+  assert.equal(BigInt(dataset.current.otherMinor),BigInt(dataset.current.deductionsMinor)-BigInt(actual.tax)-BigInt(actual.pension)-60000n);
+  assert.equal(BigInt(dataset.current.otherMinor),10000n); // legacy manual loan remains other
+  const deductions=await reply(admin.get('/api/reports/analytics/payroll-deductions?fromMonth='+month+'&toMonth='+month+'&comparison=none'));
+  const current=deductions.datasets.find(d=>d.currency==='ETB').current;
+  assert.equal(current.staffLoanMinor,'60000');
+  assert.equal(current.otherDeductionMinor,'10000');
+  assert.equal(current.deductionsMinor,dataset.current.deductionsMinor);
+  assert.equal(BigInt(current.deductionsMinor),['incomeTaxMinor','otherTaxMinor','pensionMinor','staffLoanMinor','otherDeductionMinor'].reduce((sum,key)=>sum+BigInt(current[key]),0n));
+  const legacy=await reply(admin.get(base+'?fromMonth=2026-01&toMonth=2026-01&comparison=previous_month'));
+  assert.equal(legacy.datasets[0].currency,null);
+  assert.equal(legacy.datasets[0].comparison,null);
+  await reply(employeeClient.get(base+'?fromMonth='+month+'&toMonth='+month),403);
+});
+
+test('BI portfolio and dated ledger reconcile posted principal within the selected employee scope',async()=>{
+  const base='/api/reports/analytics/',month=companyDate().slice(0,7),range='?fromMonth='+month+'&toMonth='+month+'&comparison=previous_period';
+  const scopePortfolio=await reply(scoped.get(base+'loan-portfolio'));
+  const current=scopePortfolio.datasets.find(d=>d.currency==='ETB').current;
+  const full=(await reply(admin.get(base+'loan-portfolio'))).datasets.find(d=>d.currency==='ETB').current;
+  assert.equal(BigInt(full.outstandingMinor)-BigInt(current.outstandingMinor),555555n);
+  const loans=(await reply(scoped.get('/api/staff-loans?pageSize=100'))).items.filter(l=>l.disbursedMinor>0&&['active','paused','repaid'].includes(l.status));
+  assert.equal(current.fundedCount,loans.length);
+  for(const field of ['disbursedMinor','repaidMinor','outstandingMinor','reservedMinor','overdueMinor','dueMinor']){
+    assert.equal(current[field],String(loans.reduce((sum,l)=>sum+BigInt(l[field]),0n)),field);
+  }
+  assert.equal(current.overdueCount,loans.filter(l=>l.overdueMinor>0).length);
+  assert.equal(current.activeCount,loans.filter(l=>l.status==='active').length);
+  const active=(await reply(scoped.get(base+'loan-portfolio?status=active'))).datasets.find(d=>d.currency==='ETB').current;
+  assert.equal(active.fundedCount,current.activeCount);
+  assert.equal((await reply(scoped.get(base+'loan-portfolio?departmentId='+outside.departmentId))).datasets.length,0);
+  const lookup=await reply(scoped.get(base+'loan-portfolio/lookups'));
+  assert.ok(!lookup.departments.some(d=>d.id===outside.departmentId));
+  const scopedType=(await reply(scoped.get(base+'loan-portfolio?loanTypeId='+type.id))).datasets.find(d=>d.currency==='ETB').current;
+  assert.equal(scopedType.fundedCount,loans.filter(x=>x.loanTypeId===type.id).length);
+  await reply(scoped.get(base+'loan-portfolio?status=draft'),400);
+  const ledger=(await reply(scoped.get(base+'loan-ledger'+range))).datasets.find(d=>d.currency==='ETB');
+  assert.equal(ledger.current.closingMinor,current.outstandingMinor);
+  const {rows:[actual]}=await q(`SELECT COALESCE(sum(t.amount_minor) FILTER(WHERE t.kind='payroll_repayment'),0)::text AS payroll,
+    COALESCE(sum(t.amount_minor) FILTER(WHERE t.kind='direct_repayment'),0)::text AS direct,
+    COALESCE(sum(t.amount_minor) FILTER(WHERE t.kind='disbursement'),0)::text AS disbursed
+    FROM staff_loan_transactions t JOIN staff_loans l ON l.id=t.loan_id JOIN employees e ON e.id=l.employee_id
+    WHERE e.department_id<>$1 AND to_char(t.transaction_date,'YYYY-MM')=$2 AND t.transaction_date<=$3::date`,[outside.departmentId,month,companyDate()]);
+  assert.equal(ledger.current.payrollMinor,actual.payroll);
+  assert.equal(ledger.current.directMinor,actual.direct);
+  assert.equal(ledger.current.disbursedMinor,actual.disbursed);
+  assert.equal(BigInt(ledger.current.closingMinor),BigInt(ledger.current.openingMinor)+BigInt(ledger.current.disbursedMinor)-BigInt(ledger.current.directMinor)-BigInt(ledger.current.payrollMinor));
+  assert.equal(ledger.current.openingMinor,ledger.comparison.closingMinor);
+  assert.equal(ledger.trend[0].totals.closingMinor,current.outstandingMinor);
+  assert.equal((await reply(scoped.get(base+'loan-ledger'+range+'&departmentId='+outside.departmentId))).datasets.length,0);
+  const catalog=(await reply(scoped.get('/api/reports'))).analytics.map(d=>d.id);
+  assert.ok(catalog.includes('loan-portfolio')&&catalog.includes('loan-ledger'));
+  assert.ok(!catalog.includes('settlement-liabilities')&&!catalog.includes('settlement-transfers'));
+  for(const id of ['loan-portfolio','loan-ledger','settlement-liabilities','settlement-transfers']){
+    await reply(employeeClient.get(base+id+(id==='loan-portfolio'?'':range)),403);
+    await reply(employeeClient.get(base+id+'/lookups'),403);
+    assert.ok((await reply(finance.get('/api/reports'))).analytics.some(x=>x.id===id));
+  }
+  for(const id of ['settlement-liabilities','settlement-transfers']){
+    await reply(scoped.get(base+id+range),403);
+    await reply(scoped.get(base+id+'/lookups'),403);
+    const opts=await reply(finance.get(base+id+'/lookups'));
+    assert.equal(opts.departments,undefined);
+  }
+  const legacy=await reply(admin.get(base+'settlement-liabilities?fromMonth=2026-01&toMonth=2026-01&comparison=previous_period'));
+  assert.equal(legacy.datasets[0].currency,null);
+  assert.equal(legacy.datasets[0].comparison,null);
+  assert.equal(legacy.datasets[0].originMonth,'2026-01');
+});
+
+test('BI monetary exports reconcile scoped loan and payroll records by currency',async()=>{
+  const base='/api/reports/analytics/',month=companyDate().slice(0,7),range='?fromMonth='+month+'&toMonth='+month+'&comparison=none&datasetKey=currency%3AETB';
+  const ExcelJS=(await import('exceljs')).default;
+  async function rows(client,path){
+    const response=await client.get(path).buffer(true).parse((stream,done)=>{
+      const chunks=[];stream.on('data',c=>chunks.push(c));stream.on('end',()=>done(null,Buffer.concat(chunks)));stream.on('error',done);
+    });
+    assert.equal(response.status,200,response.body.toString());
+    const book=new ExcelJS.Workbook();await book.xlsx.load(response.body);
+    return book.getWorksheet('Analytics data').getSheetValues().slice(2).map(r=>r.slice(1));
+  }
+  const portfolio=(await reply(scoped.get(base+'loan-portfolio'))).datasets.find(d=>d.currency==='ETB').current;
+  const loans=await rows(scoped,base+'loan-portfolio/export.xlsx?datasetKey=currency%3AETB');
+  const overview=(rows,key)=>rows.find(r=>r[1]==='Overview'&&r[2]==='Current'&&r[4]===key)?.[5];
+  assert.equal(overview(loans,'Outstanding'),Number(portfolio.outstandingMinor)/100);
+  assert.ok(!loans.some(r=>r[2]==='Other department'));
+  assert.ok(loans.every(r=>r[0]==='ETB'));
+  const payments=await rows(admin,base+'settlement-transfers/export.xlsx'+range);
+  assert.equal(overview(payments,'Staff loan fund'),600);
+  const liability=await rows(admin,base+'settlement-liabilities/export.xlsx'+range);
+  assert.equal(overview(liability,'Loan fund outstanding'),0);
+  assert.equal(overview(liability,'Loan fund transferred'),600);
+  await reply(scoped.get(base+'settlement-liabilities/export.xlsx'+range),403);
+  await reply(employeeClient.get(base+'loan-portfolio/export.xlsx'),403);
+  const historical=await rows(admin,base+'payroll-overview/export.xlsx?fromMonth=2026-01&toMonth=2026-01&comparison=previous_month&datasetKey=unknown%3A2026-01');
+  assert.ok(historical.every(r=>r[0]==='Unrecorded (2026-01)'));
+  assert.ok(!historical.some(r=>r[2]==='Comparison'||String(r[1]).includes('comparison')));
 });

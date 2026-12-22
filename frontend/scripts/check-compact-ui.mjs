@@ -22,7 +22,7 @@ fixtures['/dashboard/issues/pending_leave']={date:'2026-12-21',issue:dashboardIs
 globalThis.__compactReview={user:null,fixtures};
 globalThis.document={body:{},documentElement:{dataset:{theme:'dark'}}};
 const extraExports={
- 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults'],
+ 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults','ReportTable'],'ReportAnalytics.jsx':['AnalyticsWorkspace'],
  'IncomeTaxTab.jsx':['TaxBase','BracketEditor','Preview'],'PensionTab.jsx':['PensionForm'],
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
@@ -295,6 +295,179 @@ try{
  assert.match(reportPicker, /<option value="Attendance">Attendance<\/option>/);
  assert.match(reportPicker, /<option value="Payroll">Payroll<\/option>/);
  assert.match(reportPicker, /Choose a report/);
+ fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'},{id:'payroll-earnings',group:'Payroll',title:'Earnings, allowances & benefits'},{id:'payroll-deductions',group:'Payroll',title:'Taxes, pension & deductions'},{id:'employer-cost',group:'Finance',title:'Employer cost analysis'},{id:'workforce-overview',group:'Workforce',title:'Workforce overview'},{id:'attendance-intelligence',group:'Attendance',title:'Attendance & punctuality'}];
+ fixtures['/reports/analytics/payroll-overview/lookups']={latestMonth:'2026-10',departments:[{id:1,name:'Operations'}]};
+ fixtures['/reports/analytics/views']={limit:30,items:[
+   {id:42,name:'Executive payroll',available:true,analysisId:'payroll-overview',filters:{fromMonth:'2026-08',toMonth:'2026-10',comparison:'previous_month'},currencyKey:'currency:ETB'},
+   {id:43,name:'Unavailable preset',available:false,analysisId:'removed'}]};
+ const biTabs=await render('pages/Reports.jsx');
+ for(const label of ['Analytics','Report table','Payroll overview','Earnings, allowances &amp; benefits','Taxes, pension &amp; deductions','Finance','Workforce','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
+ assert.match(biTabs,/role="tab"[^>]*aria-selected="true"/);
+ assert.match(biTabs,/role="tabpanel"[^>]*hidden=""/);
+ for(const label of ['Saved view','Executive payroll · Payroll overview','Manage views','Save view','Export format','Export analytics'])assert.ok(biTabs.includes(label),label);
+ assert.ok(!biTabs.includes('Unavailable preset'));
+ const preset=fixtures['/reports/analytics/views'].items[0];
+ const restored=await render('pages/ReportAnalytics.jsx','AnalyticsWorkspace',{analysis:fixtures['/reports'].analytics[0],picker:null,controls:null,
+   lookups:fixtures['/reports/analytics/payroll-overview/lookups'],today:'2026-12-22',preset:{...preset,filters:{...preset.filters,departmentId:99}},onSaved(){},onReport(){}});
+ assert.match(restored,/value="2026-08"/);assert.match(restored,/value="2026-10"/);
+ assert.match(restored,/Unavailable saved selection \(ID 99\)/);assert.match(restored,/results have not been broadened/);
+ const saveDialog=await render('pages/AnalyticsAdvanced.jsx','SaveAnalyticsDialog',{analysis:fixtures['/reports'].analytics[0],filters:preset.filters,datasetKey:preset.currencyKey,existing:preset,onClose(){},onSaved(){}});
+ for(const label of ['Save analytics view','Executive payroll','Update selected saved view','Create a new view','Dates stay fixed'])assert.ok(saveDialog.includes(label),label);
+ const exportControl=await render('pages/AnalyticsAdvanced.jsx','AnalyticsExportControl',{analysisId:preset.analysisId,filters:preset.filters,datasetKey:preset.currencyKey,disabled:true,today:'2026-12-22'});
+ assert.match(exportControl,/disabled=""[^>]*>Export analytics/);
+ assert.ok(exportControl.includes('Excel')&&exportControl.includes('PDF'));
+ const advanced=await server.ssrLoadModule('/src/pages/AnalyticsAdvanced.jsx');
+ const providers=[{can:()=>true,open(){}},{can:()=>false,open(){}}];
+ for(const [index,value] of providers.entries()){
+   const markup=renderToStaticMarkup(React.createElement(advanced.AnalyticsDrillContext.Provider,{value},React.createElement(advanced.DrillLabel,{kind:'department',value:1},'Operations')));
+   if(index===0)assert.match(markup,/<button[^>]*aria-label="Drill down: Operations"/);
+   else assert.ok(!markup.includes('<button'));
+   checks++;
+ }
+
+ delete fixtures['/reports'].analytics;
+ const totals={employeeCount:1000,grossMinor:'1850000000',netMinor:'1430000000',deductionsMinor:'420000000',incomeTaxMinor:'280000000',pensionMinor:'100000000',staffLoanMinor:'30000000',otherMinor:'10000000'};
+ const prior={...totals,employeeCount:984,grossMinor:'1800000000',netMinor:'1400000000',deductionsMinor:'400000000'};
+ const dataset={key:'currency:ETB',currency:'ETB',latestMonth:'2026-10',comparisonMonth:'2026-09',current:totals,comparison:prior,
+  trend:[{month:'2026-08',totals:null},{month:'2026-09',totals:prior},{month:'2026-10',totals}],
+  departments:[{id:1,departmentId:1,departmentName:'Operations',employeeCount:1000,grossMinor:totals.grossMinor,comparisonGrossMinor:prior.grossMinor}]};
+ const biResults=await render('pages/ReportAnalytics.jsx','PayrollAnalyticsResults',{dataset,datasets:[dataset],fromMonth:'2026-08',toMonth:'2026-10',comparisonMode:'previous_month',dirty:true,onCurrency(){},onReport(){}});
+ for(const label of ['Employees paid','ETB 18.50M','ETB 14.30M','Payroll trend','Gross payroll by department','Deduction breakdown','Staff loan repayments','Department analysis','View employee details','Monthly values','No data'])assert.ok(biResults.includes(label),label);
+ assert.match(biResults,/disabled=""[^>]*>View employee details/);
+ const financialFixtures=[
+  {id:'payroll-earnings',current:{employeeCount:1000,grossMinor:'1850000000',basicMinor:'1500000000',allowanceMinor:'300000000',benefitMinor:'50000000'},labels:['Monthly earnings composition','Earnings composition','Allowance types','Benefit types','Non-taxable','Not recorded']},
+  {id:'payroll-deductions',current:{employeeCount:1000,deductionsMinor:'420000000',incomeTaxMinor:'280000000',pensionMinor:'100000000',staffLoanMinor:'30000000',otherTaxMinor:'5000000',otherDeductionMinor:'5000000'},labels:['Monthly deduction composition','Deductions by department','Other taxes','Other deductions','Staff loan repayments']},
+  {id:'employer-cost',current:{employeeCount:1000,grossMinor:'1850000000',netMinor:'1430000000',employerPensionMinor:'165000000',employerCostMinor:'2015000000'},labels:['Monthly employer cost','Employer cost by department','Employer pension','Net pay disbursed','Employer cost composition']},
+ ];
+ for(const {id,current,labels} of financialFixtures){
+  const financialDataset={...dataset,current,comparison:current,trend:[{month:'2026-08',totals:null},{month:'2026-10',totals:current}],
+   departments:[{id:1,departmentName:'Operations',...current,comparisonTotalMinor:null}],
+   earningsTypes:[{kind:'allowance',label:'Transport',taxable:false,amountMinor:'1000'},{kind:'allowance',label:'Legacy / unclassified',taxable:null,amountMinor:'1000'},{kind:'benefit',label:'Meals',taxable:true,amountMinor:'1000'}]};
+  const markup=await render('pages/ReportAnalytics.jsx','FinancialAnalyticsResults',{analysisId:id,dataset:financialDataset,datasets:[financialDataset],fromMonth:'2026-08',toMonth:'2026-10',comparisonMode:'previous_month',dirty:false,onCurrency(){},onReport(){}});
+  for(const label of [...labels,'Department analysis','View employee details','Monthly values','No data'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
+ const workforceAnalyses=[{id:'workforce-overview',group:'Workforce',title:'Workforce overview'},
+  {id:'workforce-turnover',group:'Workforce',title:'Hiring & recorded departures'},
+  {id:'workforce-progress',group:'Workforce',title:'Career progression'},
+  {id:'workforce-recruitment',group:'Workforce',title:'Internal recruitment'}];
+ for(const item of workforceAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}]};
+ const snapshotToolbar=await render('pages/ReportAnalytics.jsx','default',{items:workforceAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Workforce overview','Hiring &amp; recorded departures','Career progression','Internal recruitment','Department','Apply'])assert.ok(snapshotToolbar.includes(label),label);
+ assert.ok(!snapshotToolbar.includes('Last 6 months'));
+ assert.ok(!snapshotToolbar.includes('Previous period'));
+ const periodToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[workforceAnalyses[3]],today:'2026-12-22',onReport(){}});
+ for(const label of ['Current month','Last 6 months','Applicant department','Previous period','Same period last year'])assert.ok(periodToolbar.includes(label),label);
+ const snapshot={asOf:'2026-12-22',departmentId:1,
+  current:{registered:1000,active:900,suspended:10,terminated:20,resigned:60,unclassified:10},
+  gender:{male:450,female:445,unrecorded:5},employment:{full_time:700,part_time:50,contract:100,intern:50},
+  age:{under_25:100,'25_34':350,'35_44':300,'45_54':100,'55_plus':50,unrecorded:0},
+  tenure:{under_1:90,'1_4':400,'5_9':300,'10_plus':110,not_started:0},departments:[]};
+ snapshot.departments=Array.from({length:13},(_,i)=>({id:i+1,departmentId:i+1,departmentName:'Operations '+(i+1),...snapshot.current}));
+ const snapshotMarkup=await render('pages/WorkforceAnalytics.jsx','WorkforceSnapshotResults',{data:snapshot,dirty:true,onReport(){}});
+ for(const label of ['Registered employees','1,000','Active employees','Active headcount by department','Gender distribution','Age distribution','Tenure','Employment status','Department headcount','View employee directory','1–12 of 13'])assert.ok(snapshotMarkup.includes(label),label);
+ assert.match(snapshotMarkup,/disabled=""[^>]*>View employee directory/);
+ const workforceFixtures=[
+  {id:'workforce-turnover',current:{hires:30,departures:8,terminated:2,resigned:6,total:38},labels:['Monthly starts and departures','Recorded starts','Recorded departures','historical turnover rate']},
+  {id:'workforce-progress',current:{promotion:15,demotion:3,lateral_transfer:10,total:28},labels:['Monthly career movements','Promotions','Demotions','Lateral transfers','Movement composition']},
+  {id:'workforce-recruitment',current:{applied:10,shortlisted:15,selected:5,rejected:2,total:32,vacancies:2},labels:['Application cohorts by month','Applications received','Vacancies with applications','Currently selected','Current application outcomes','All applications']},
+ ];
+ for(const {id,current,labels} of workforceFixtures){
+  const data={asOf:'2026-12-22',fromMonth:'2026-10',toMonth:'2026-12',current,comparison:current,comparisonRange:{fromMonth:'2026-07',toMonth:'2026-09'},
+   trend:[{month:'2026-10',totals:current},{month:'2026-11',totals:Object.fromEntries(Object.keys(current).map(k=>[k,0]))},{month:'2026-12',totals:current}],
+   items:[{id:1,departmentName:'Operations',vacancyId:1,vacancyTitle:'Analyst',...current,comparison:current}]};
+  const markup=await render('pages/WorkforceAnalytics.jsx','WorkforcePeriodResults',{analysisId:id,data,dirty:false,onReport(){}});
+  for(const label of [...labels,'Monthly values','Selected period','Current month may be incomplete','Comparison uses complete calendar months'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
+ const employeeSeed={...report,id:'employee-directory',group:'Employees',title:'Employee directory',filters:[
+   {key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'},
+   {key:'status',label:'Employment status',type:'select',placeholder:'All statuses',options:[{value:'active',label:'Active'}]}]};
+ fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
+ const workforceSeed=await render('pages/Reports.jsx','ReportTable',{reports:[employeeSeed],today:'2026-12-22',initialReportId:employeeSeed.id,initialFilters:{departmentId:1,status:''},search:''});
+ assert.match(workforceSeed,/<option value="employee-directory" selected="">Employee directory<\/option>/);
+ assert.match(workforceSeed,/<option value="1" selected="">Operations<\/option>/);
+ const operationalAnalyses=[{id:'attendance-intelligence',group:'Attendance',title:'Attendance & punctuality'},
+  {id:'leave-intelligence',group:'Leave',title:'Leave activity & utilization'},
+  {id:'leave-balance-intelligence',group:'Leave',title:'Annual leave balances'},
+  {id:'appraisal-intelligence',group:'Performance',title:'Performance appraisal'},
+  {id:'training-intelligence',group:'Training & HCD',title:'Training & HCD outcomes'}];
+ for(const item of operationalAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}],cycles:[{id:1,name:'Annual review'}]};
+ const operationalToolbar=await render('pages/ReportAnalytics.jsx','default',{items:operationalAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Attendance &amp; punctuality','Training &amp; HCD','Leave','Performance','Previous period','Current month'])assert.ok(operationalToolbar.includes(label),label);
+ const annualToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[operationalAnalyses[2]],today:'2026-12-22',onReport(){}});
+ assert.ok(annualToolbar.includes('Leave year'));assert.ok(!annualToolbar.includes('Previous period'));assert.match(annualToolbar,/value="2026"/);
+ const appraisalToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[operationalAnalyses[3]],today:'2026-12-22',onReport(){}});
+ assert.ok(appraisalToolbar.includes('Annual review'));assert.ok(appraisalToolbar.includes('All opened cycles'));
+ const operationsFixtures=[
+  {id:'attendance-intelligence',current:{present:800,late:100,absent:50,on_leave:35,incomplete:15,total:1000,worked:900,lateMinutes:2000,punctuality:88.89,absenceShare:5.18,averageLateMinutes:20},labels:['Saved attendance days','On-time share','Monthly attendance records','Absences by department','Attendance status','No saved records','View monthly report']},
+  {id:'leave-intelligence',current:{approved:12,pending:4,rejected:2,cancelled:1,total:19,approvedDays:60,pendingDays:16,requestedDays:76},labels:['Approved working days','Pending working days','Monthly approved and pending leave days','Current request outcomes','Leave types','View full-year requests']},
+  {id:'appraisal-intelligence',current:{not_started:10,draft:12,returned:5,submitted:20,approved:53,total:100,scored:53,averageScore:89.25,approvalRate:53},labels:['Assigned reviews','Average approved score','Opened appraisal cycle cohorts','Approved rating distribution','Appraisal cycles','View cycle results','View results']},
+  {id:'training-intelligence',current:{nominated:12,in_progress:8,completed:25,not_completed:5,cancelled:2,total:52,completedDays:125,completionRate:50,publishedCalls:3},labels:['Published targeted calls','Completed records','Completion share','Training start cohorts by month','Training types','Not recorded','Completed participant-days']},
+ ];
+ for(const {id,current,labels} of operationsFixtures){
+  const zero=Object.fromEntries(Object.keys(current).map(k=>[k,0]));
+  const data={asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12',departmentId:1,cycleId:1,current,comparison:current,comparisonRange:{fromMonth:'2026-11',toMonth:'2026-11'},
+   trend:[{month:'2026-11',totals:zero},{month:'2026-12',totals:current}],
+   departments:[{id:1,departmentName:'Operations',...current,comparison:current}],
+   types:[{id:'unrecorded',label:'Custom leave',...current,comparison:current}],
+   cycles:[{id:1,cycleId:1,label:'Annual review',...current,comparison:current}],
+   ratings:[{id:'excellent',label:'Excellent',value:53}]};
+  const markup=await render('pages/OperationsAnalytics.jsx','OperationalResults',{analysisId:id,data,dirty:false,onReport(){}});
+  for(const label of [...labels,'Department analysis','Monthly values','Selected period'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
+ const annualTotal={entitled:400,adjusted:-10,total:390,used:200,pending:50,remaining:140,utilization:51.28};
+ const annualMarkup=await render('pages/OperationsAnalytics.jsx','LeaveBalanceResults',{data:{asOf:'2026-12-22',year:2026,departmentId:1,current:annualTotal,
+   types:[{id:1,label:'Custom leave',...annualTotal}],departments:[{id:1,departmentName:'Operations',...annualTotal}]},dirty:true,onReport(){}});
+ for(const label of ['Adjusted entitlement','Remaining days','51.28%','Leave type balances','Department balances','Custom leave','View employee balances'])assert.ok(annualMarkup.includes(label),label);
+ assert.match(annualMarkup,/disabled=""[^>]*>View employee balances/);
+ const loanAnalyses=[
+  {id:'loan-portfolio',group:'Staff loans',title:'Loan portfolio & repayment monitoring'},
+  {id:'loan-ledger',group:'Staff loans',title:'Disbursements & repayments'},
+  {id:'settlement-liabilities',group:'Settlements',title:'Payroll settlement obligations'},
+  {id:'settlement-transfers',group:'Settlements',title:'Actual settlement transfers'}];
+ for(const item of loanAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}],loanTypes:[{id:1,name:'Education'}]};
+ const portfolioToolbar=await render('pages/ReportAnalytics.jsx','default',{items:loanAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Loan portfolio &amp; repayment monitoring','Loan type','All funded statuses','Education','Settlements'])assert.ok(portfolioToolbar.includes(label),label);
+ assert.ok(!portfolioToolbar.includes('Previous period'));
+ const ledgerToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[loanAnalyses[1]],today:'2026-12-22',onReport(){}});
+ for(const label of ['Previous period','Loan type','Department'])assert.ok(ledgerToolbar.includes(label),label);
+ const settlementToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[loanAnalyses[2]],today:'2026-12-22',onReport(){}});
+ assert.ok(settlementToolbar.includes('Previous period'));assert.ok(!settlementToolbar.includes('Department'));assert.ok(!settlementToolbar.includes('Loan type'));
+ const loanTotals={disbursedMinor:'100000',repaidMinor:'40000',outstandingMinor:'60000',reservedMinor:'5000',overdueMinor:'10000',dueMinor:'20000',fundedCount:10,activeCount:6,pausedCount:2,repaidCount:2,overdueCount:3};
+ const loanFlow={openingMinor:'50000',disbursedMinor:'20000',directMinor:'5000',payrollMinor:'10000',repaidMinor:'15000',netMinor:'5000',closingMinor:'55000'};
+ const obligations={taxDueMinor:'10000',taxSettledMinor:'5000',taxOutstandingMinor:'5000',pensionDueMinor:'20000',pensionSettledMinor:'15000',pensionOutstandingMinor:'5000',loanDueMinor:'10000',loanSettledMinor:'5000',loanOutstandingMinor:'5000',dueMinor:'40000',settledMinor:'25000',outstandingMinor:'15000',periodCount:1};
+ const transfer={taxMinor:'1000',pensionMinor:'2000',loanFundMinor:'3000',transferredMinor:'6000',paymentCount:3};
+ const loanCases=[
+  {id:'loan-portfolio',current:loanTotals,labels:['Repayment monitoring','Department loan portfolio','View funded loan report','Reserved','Funded principal']},
+  {id:'loan-ledger',current:loanFlow,labels:['Monthly disbursements and repayments','Closing principal by month','Opening principal','Loan type movement','Repayment channels']},
+  {id:'settlement-liabilities',current:obligations,labels:['Settlement status by payroll month','Loan fund outstanding','View balance','No paid payroll','Outstanding by liability']},
+  {id:'settlement-transfers',current:transfer,labels:['Transfers by actual payment month','All month payments','Transfer composition','Transfers by original payroll month']}];
+ for(const {id,current,labels} of loanCases){
+  const comparisonRange={fromMonth:'2026-08',toMonth:'2026-09'};
+  const dataset={key:'currency:ETB',currency:'ETB',current,comparison:current,comparisonRange,
+   departments:[{id:1,departmentName:'Operations',...current,comparison:current}],types:[{id:1,label:'Education',...current,comparison:current}],statuses:[{id:'active',label:'active',...current}],
+   trend:[{month:'2026-10',totals:current},{month:'2026-11',totals:id==='settlement-liabilities'?null:current}],
+   periods:[{id:'2026-10',month:'2026-10',paidOn:'2026-11-01',...current}]};
+  const data={asOf:'2026-12-22',...(id==='loan-portfolio'?{}:{fromMonth:'2026-10',toMonth:'2026-11',comparisonRange}),datasets:[dataset]};
+  const markup=await render('pages/LoanSettlementAnalytics.jsx','LoanSettlementResults',{analysisId:id,data,dataset,dirty:true,onCurrency(){},onReport(){}});
+  for(const label of [...labels,'ETB','As of 2026-12-22'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
+ const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
+   {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
+ fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
+ const seededReport=await render('pages/Reports.jsx','ReportTable',{reports:[seededRegister],today:'2026-12-21',initialFilters:{month:'2026-10',departmentId:1},search:''});
+ assert.match(seededReport,/value="2026-10"/);
+ assert.match(seededReport,/<option value="1" selected="">Operations<\/option>/);
+ const costSeed={...seededRegister,id:'employer-cost-detail',title:'Employer cost by employee'};
+ const seededCost=await render('pages/Reports.jsx','ReportTable',{reports:[seededRegister,costSeed],today:'2026-12-21',
+  initialReportId:costSeed.id,initialFilters:{month:'2026-09',departmentId:1},search:''});
+ assert.match(seededCost,/<option value="employer-cost-detail" selected="">Employer cost by employee<\/option>/);
+ assert.match(seededCost,/value="2026-09"/);
+
+
  const reportPreview=await render('pages/Reports.jsx','Preview',{report,today:fixtures['/reports'].today});
  assert.match(reportPreview, /<summary>Notes<\/summary>/);
  assert.match(reportPreview, /<button[^>]*disabled=""[^>]*aria-expanded="false"[^>]*>Export/);

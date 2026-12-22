@@ -31,8 +31,13 @@ export function errorHandler(err, req, res, next) {
   if (status >= 500) {
     // Fixed event/code only: exception messages, paths and stacks can contain secrets.
     if (!config.isTest) reportFailure('request', err);
-    code = 'server_error';
-    if (config.isProd) message = 'Internal server error';
+    // Only this explicit, fixed response is safe to expose; never relay arbitrary 5xx exception details.
+    if (status === 503 && err instanceof HttpError && code === 'analytics_timeout') {
+      message = 'Analytics took too long or the data is temporarily busy. Narrow the filters or retry.';
+    } else {
+      code = 'server_error';
+      if (config.isProd) message = 'Internal server error';
+    }
   }
 
   if (res.headersSent) return next(err);

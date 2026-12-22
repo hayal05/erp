@@ -1,4 +1,5 @@
 import { withTransaction } from '../db/pool.js';
+import { withAnalyticsRead } from './analyticsRead.js';
 import { scopeSql } from './accessScope.js';
 import { v } from '../middleware/validate.js';
 import { pageSchema, pageOffset, pageResult, likePattern } from './sql.js';
@@ -16,9 +17,12 @@ const from = `FROM staff_loans l JOIN staff_loan_balances b ON b.loan_id=l.id
   LEFT JOIN departments d ON d.id=e.department_id`;
 const funded = "b.disbursed_minor>0 AND l.status IN ('active','paused','repaid')";
 
-export async function staffLoanReportLookups(user) {
-  return withTransaction(async db => {
+export async function staffLoanReportLookups(user,{analytics=false}={}) {
+  const transaction=analytics?withAnalyticsRead:work=>withTransaction(async db=>{
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    return work(db);
+  });
+  return transaction(async db => {
     const args = [], scope = scopeSql(user, permission, 'e', args);
     // Lookups only disclose departments/types of funded loans the same user
     // could already see. Retain inactive/historical types for older loans.

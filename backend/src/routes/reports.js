@@ -25,6 +25,10 @@ import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
+import { analyticsRegistry, availableAnalytics, authorizedAnalysis } from '../services/analyticsRegistry.js';
+import { listSavedViews, storeSavedView, deleteSavedView } from '../services/analyticsSavedViews.js';
+import { renderAnalyticsExport } from '../services/analyticsExport.js';
+import { withAnalyticsExport } from '../services/analyticsRead.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -197,7 +201,7 @@ router.get('/', (req, res) => {
       (!report.companyWide || permissionScope(req.user, report.permission) === null) &&
       (!report.additionalPermission || hasPermission(req.user, report.additionalPermission)))
     .map(([id, report]) => metadata(id, report));
-  res.json({ items, today: companyDate() });
+  res.json({ items, analytics: availableAnalytics(req.user), today: companyDate() });
 });
 
 router.get('/employee-lookups', requirePermission('employees.read'), wrap(async (req, res) => {
@@ -227,6 +231,51 @@ router.get('/appraisal-lookups', requirePermission('appraisals.read'), wrap(asyn
 router.get('/staff-loan-lookups', requirePermission('staff_loans.read'), wrap(async (req, res) => {
   res.json(await staffLoanReportLookups(req.user));
 }));
+
+// Saved presets are per authenticated account. No report results are stored.
+router.get('/analytics/views', wrap(async (req,res)=>{
+  res.json(await listSavedViews(req.user));
+}));
+router.post('/analytics/views', wrap(async (req,res)=>{
+  res.status(201).json(await storeSavedView(req.user,req.body));
+}));
+const viewId=(req)=>{
+  const id=Number(req.params.id);
+  if(!/^\d+$/.test(req.params.id)||!Number.isSafeInteger(id)||id<1)throw new HttpError(400,'Invalid saved view ID','validation');
+  return id;
+};
+router.put('/analytics/views/:id',wrap(async (req,res)=>{
+  res.json(await storeSavedView(req.user,req.body,viewId(req)));
+}));
+router.delete('/analytics/views/:id',wrap(async (req,res)=>{
+  await deleteSavedView(req.user,viewId(req));res.status(204).end();
+}));
+
+for(const definition of analyticsRegistry){
+  const guards=definition.permissions.map(permission=>requirePermission(permission));
+  const path=`/analytics/${definition.id}`;
+  router.get(path+'/lookups',...guards,wrap(async (req,res)=>{
+    const def=authorizedAnalysis(req.user,definition.id);
+    res.json(await def.lookups(req.user));
+  }));
+  router.get(path,...guards,validate(definition.schema,'query'),wrap(async (req,res)=>{
+    const def=authorizedAnalysis(req.user,definition.id);
+    res.json(await def.read(req.user,req.query));
+  }));
+  for(const format of ['xlsx','pdf']){
+    router.get(path+'/export.'+format,...guards,validate({...definition.schema,datasetKey:v.string({max:160})},'query'),wrap(async (req,res)=>{
+      const def=authorizedAnalysis(req.user,definition.id);
+      const {datasetKey,...filters}=req.query;
+      const result=await def.read(req.user,filters);
+      const {buffer,rowCount}=await withAnalyticsExport(()=>renderAnalyticsExport(def,result,filters,datasetKey,format));
+      await audit({query},{actorId:req.user.id,action:'report.export',entityType:'report',entityId:def.id,
+        details:{report:def.id,format,filters,datasetKey:datasetKey??null,rowCount,analytics:true}});
+      const stamp=filters.fromMonth?filters.fromMonth+'-to-'+filters.toMonth:filters.year??result.asOf??companyDate();
+      res.attachment(`${def.id}-analytics-${stamp}.${format}`);
+      res.type(contentTypes[format]).send(Buffer.from(buffer));
+    }));
+  }
+}
 
 const MAX_EXPORT_ROWS = 5000;
 const contentTypes = {

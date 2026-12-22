@@ -13,6 +13,7 @@
     "test:payroll": "node --test --test-concurrency=1 tests/payrollEmbedded.test.js tests/payrollEngine.test.js tests/payrollDraft.test.js tests/payrollEdit.test.js tests/payrollWorkflow.test.js tests/payrollAttendance.test.js tests/payrollCsv.test.js tests/payrollPayment.test.js tests/payrollDetails.test.js tests/payrollSchemas.test.js tests/payslips.test.js tests/salaryProfileSchema.test.js",
     "test:required-local": "node --test --test-concurrency=1 tests/payrollEmbedded.test.js tests/lockGate.test.js tests/qrToken.test.js tests/attendanceAction.test.js tests/cloudinary.test.js tests/payrollEngine.test.js ../frontend/tests/paths.test.js ../frontend/tests/hrNav.test.js",
     "test:db-embedded": "node test-support/run-embedded-sweep.mjs",
+    "benchmark:analytics": "node scripts/benchmark-analytics.mjs",
     "build": "node scripts/build.mjs",
     "check:production": "node scripts/check-production.mjs"
   },

@@ -47,22 +47,25 @@ function actions(user,r){
     canCancel:((r.status==='draft'||r.status==='pending')&&registrar)||(r.status==='approved'&&reviewer&&Number(r.disbursed_minor)===0),
     canDisburse:r.status==='approved'&&activeEmployee(r)&&can(user,disburse,r)&&independentDisburser(user,r)&&Number(r.disbursed_minor)===0};
 }
+// Share the saved schedule/reservation definitions with read-only portfolio BI.
+export const staffLoanMonitoringColumns=`COALESCE(pr.reserved_minor,0) reserved_minor,
+  CASE WHEN l.status='active' THEN greatest(0,least(b.outstanding_minor,COALESCE(m.past,0)-(b.repaid_minor-l.schedule_repaid_minor))) ELSE 0 END::bigint overdue_minor,
+  CASE WHEN l.status='active' THEN greatest(0,least(b.outstanding_minor,COALESCE(m.due,0)-(b.repaid_minor-l.schedule_repaid_minor))-COALESCE(pr.reserved_minor,0)) ELSE 0 END::bigint due_minor`;
 const columns=`l.*,e.employee_code,u.full_name employee_name,e.department_id,e.status employee_status,u.is_active account_active,u.id borrower_user_id,
   d.name department_name,to_char(l.repayment_start_month,'YYYY-MM-DD') start_month,
   COALESCE(b.disbursed_minor,0) disbursed_minor,COALESCE(b.repaid_minor,0) repaid_minor,COALESCE(b.outstanding_minor,0) outstanding_minor,
-  COALESCE(pr.reserved_minor,0) reserved_minor,
-  CASE WHEN l.status='active' THEN greatest(0,least(b.outstanding_minor,COALESCE(m.past,0)-(b.repaid_minor-l.schedule_repaid_minor))) ELSE 0 END::bigint overdue_minor,
-  CASE WHEN l.status='active' THEN greatest(0,least(b.outstanding_minor,COALESCE(m.due,0)-(b.repaid_minor-l.schedule_repaid_minor))-COALESCE(pr.reserved_minor,0)) ELSE 0 END::bigint due_minor`;
+  ${staffLoanMonitoringColumns}`;
 const from=`FROM staff_loans l JOIN employees e ON e.id=l.employee_id JOIN users u ON u.id=e.user_id
  LEFT JOIN departments d ON d.id=e.department_id JOIN staff_loan_balances b ON b.loan_id=l.id
  LEFT JOIN staff_loan_payroll_reservations pr ON pr.loan_id=l.id`;
 const companyMonth=()=>companyDate().slice(0,7)+'-01';
-const monitorJoin=month=>`LEFT JOIN LATERAL (
+export const staffLoanMonitorJoin=month=>`LEFT JOIN LATERAL (
  SELECT sum(amount_minor) FILTER(WHERE due_month<${month}::date) past,
    sum(amount_minor) FILTER(WHERE due_month<=${month}::date) due
  FROM staff_loan_installments i WHERE i.loan_id=l.id AND i.schedule_version=l.schedule_version
  AND i.due_month<=${month}::date
 ) m ON TRUE`;
+const monitorJoin=staffLoanMonitorJoin;
 function view(user,r,detail=false){
   const item={id:Number(r.id),loanCode:'LN-'+String(r.id).padStart(6,'0'),employeeId:Number(r.employee_id),employeeCode:r.employee_code,
     employeeName:r.employee_name,departmentName:r.department_name,loanTypeId:Number(r.loan_type_id),loanTypeName:r.loan_type_name,
