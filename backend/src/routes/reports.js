@@ -25,6 +25,7 @@ import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
+import { analyticsCatalog, payrollAnalyticsLookups, payrollAnalyticsSchema, readPayrollAnalytics } from '../services/reportAnalytics.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -197,7 +198,7 @@ router.get('/', (req, res) => {
       (!report.companyWide || permissionScope(req.user, report.permission) === null) &&
       (!report.additionalPermission || hasPermission(req.user, report.additionalPermission)))
     .map(([id, report]) => metadata(id, report));
-  res.json({ items, today: companyDate() });
+  res.json({ items, analytics: analyticsCatalog(req.user), today: companyDate() });
 });
 
 router.get('/employee-lookups', requirePermission('employees.read'), wrap(async (req, res) => {
@@ -226,6 +227,13 @@ router.get('/appraisal-lookups', requirePermission('appraisals.read'), wrap(asyn
 
 router.get('/staff-loan-lookups', requirePermission('staff_loans.read'), wrap(async (req, res) => {
   res.json(await staffLoanReportLookups(req.user));
+}));
+
+router.get('/analytics/payroll-overview/lookups', requirePermission('payroll.read'), wrap(async (req, res) => {
+  res.json(await payrollAnalyticsLookups(req.user));
+}));
+router.get('/analytics/payroll-overview', requirePermission('payroll.read'), validate(payrollAnalyticsSchema, 'query'), wrap(async (req, res) => {
+  res.json(await readPayrollAnalytics(req.user, req.query));
 }));
 
 const MAX_EXPORT_ROWS = 5000;

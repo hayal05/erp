@@ -49,6 +49,9 @@ test('department grants are effective in existing sessions and scope lists, coun
  assert.equal(catalog.status,200);
  assert.deepEqual(catalog.body.items.map(report=>report.id),['daily-attendance','monthly-attendance','attendance-exceptions','employee-directory','department-headcount','employee-profile','employee-position-history','retirement-forecast']);
  assert.deepEqual((await plain.get('/api/reports')).body.items,[]);
+ assert.deepEqual(catalog.body.analytics,[]);
+ assert.deepEqual((await plain.get('/api/reports')).body.analytics,[]);
+ assert.equal((await leader.get('/api/reports/analytics/payroll-overview/lookups')).status,403);
  const previewPath='/api/reports/daily-attendance/preview';
  const filters='?date='+companyDate()+'&departmentId='+depA;
  const preview=await leader.get(previewPath+filters);
@@ -369,6 +372,11 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  const payslip=reportsPath+'/employee-payslip';
  const deductions=reportsPath+'/payroll-deductions';
  const monthQuery='?month='+month;
+ const analyticsPath=reportsPath+'/analytics/payroll-overview';
+ const analyticsQuery='?fromMonth='+month+'&toMonth='+month+'&comparison=none';
+ assert.ok((await leader.get(reportsPath)).body.analytics.some(item=>item.id==='payroll-overview'));
+ assert.deepEqual((await leader.get(analyticsPath+analyticsQuery)).body.datasets,[]); // draft is not BI revenue/payroll
+ scopeStatus(await plain.get(analyticsPath+analyticsQuery),403);
  const ownQuery=monthQuery+'&employeeId='+inside.id;
  const outsideQuery=monthQuery+'&employeeId='+outside.id;
  scopeStatus(await leader.get(payslip+'/preview'+ownQuery),404);
@@ -378,10 +386,28 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  scopeStatus(await leader.post(`/api/payroll/periods/${flexPeriod}/regenerate`).send({}),403);
  await scopedApprove(await leader.patch(`/api/payroll/periods/${flexPeriod}/entries/${entryA}`).send({basicMinor:222222}));
  scopeStatus(await admin.post(`/api/payroll/periods/${flexPeriod}/approve`).send({}));
+ const beforePaid=await leader.get(analyticsPath+analyticsQuery);scopeStatus(beforePaid);assert.deepEqual(beforePaid.body.datasets,[]);
  const period=await leader.get(`/api/payroll/periods/${flexPeriod}`);scopeStatus(period);assert.ok(period.body.configSnapshot.entries.some(e=>e.employeeId===inside.id));assert.ok(!period.body.configSnapshot.entries.some(e=>e.employeeId===outside.id));
  const csv=await leader.get(`/api/payroll/periods/${flexPeriod}/export.csv`);scopeStatus(csv);assert.ok(csv.text.includes('inside.employee'));assert.ok(!csv.text.includes('outside.employee'));
  scopeStatus(await admin.post(`/api/payroll/periods/${flexPeriod}/pay`).send({paidOn:companyDate()}));
  const costs=await leader.get('/api/payroll-costs');scopeStatus(costs);const visible=(await leader.get(`/api/payroll/periods/${flexPeriod}/entries`)).body.items;
+ const lookups=await leader.get(analyticsPath+'/lookups');scopeStatus(lookups);
+ assert.equal(lookups.body.latestMonth,month);
+ assert.deepEqual(lookups.body.departments,[{id:depA,name:'A'}]);
+ const bi=await leader.get(analyticsPath+analyticsQuery);scopeStatus(bi);
+ const dataset=bi.body.datasets[0];assert.equal(bi.body.datasets.length,1);assert.equal(dataset.currency,'ETB');
+ assert.equal(dataset.latestMonth,month);assert.equal(dataset.comparison,null);
+ const sum=key=>visible.reduce((n,row)=>n+BigInt(row[key]),0n).toString();
+ assert.equal(dataset.current.employeeCount,visible.length);
+ assert.equal(dataset.current.grossMinor,sum('grossMinor'));
+ assert.equal(dataset.current.netMinor,sum('netMinor'));
+ assert.equal(dataset.current.deductionsMinor,(BigInt(sum('grossMinor'))-BigInt(sum('netMinor'))).toString());
+ assert.equal(dataset.current.staffLoanMinor,'0'); // legacy manual loan deductions stay Other
+ assert.deepEqual(dataset.departments.map(row=>row.departmentId),[depA]);
+ assert.equal(dataset.departments[0].grossMinor,dataset.current.grossMinor);
+ assert.deepEqual((await leader.get(analyticsPath+analyticsQuery+'&departmentId='+depB)).body.datasets,[]);
+ assert.ok((await admin.get(analyticsPath+analyticsQuery)).body.datasets[0].departments.some(row=>row.departmentId===depB));
+ for(const bad of ['?fromMonth=2020-01&toMonth=2026-01','?fromMonth=2026-12&toMonth=2026-01','?fromMonth=2026-13&toMonth=2026-12',analyticsQuery.replace('none','invalid')])scopeStatus(await leader.get(analyticsPath+bad),400);
  const stored=visible.find(row=>row.employeeId===inside.id);
  const registerResponse=await leader.get(register+'/preview'+monthQuery);
  scopeStatus(registerResponse);
@@ -416,6 +442,7 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  // Editing a live profile cannot change a saved payroll report.
  await q('UPDATE salary_profiles SET basic_minor=basic_minor+100 WHERE employee_id=$1',[inside.id]);
  assert.deepEqual((await leader.get(register+'/preview'+monthQuery)).body,registerResponse.body);
+ assert.deepEqual((await leader.get(analyticsPath+analyticsQuery)).body,bi.body);
  assert.deepEqual((await leader.get(payslip+'/preview'+ownQuery)).body,slip.body);
  await q('UPDATE salary_profiles SET basic_minor=basic_minor-100 WHERE employee_id=$1',[inside.id]);
  const cost=costs.body.items.find(c=>c.id===flexPeriod);assert.equal(cost.employeeCount,visible.length);assert.equal(cost.salaryPaidMinor,visible.reduce((sum,e)=>sum+e.netMinor,0));

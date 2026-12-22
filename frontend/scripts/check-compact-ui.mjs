@@ -22,7 +22,7 @@ fixtures['/dashboard/issues/pending_leave']={date:'2026-12-21',issue:dashboardIs
 globalThis.__compactReview={user:null,fixtures};
 globalThis.document={body:{},documentElement:{dataset:{theme:'dark'}}};
 const extraExports={
- 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults'],
+ 'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults','ReportTable'],
  'IncomeTaxTab.jsx':['TaxBase','BracketEditor','Preview'],'PensionTab.jsx':['PensionForm'],
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
@@ -295,6 +295,29 @@ try{
  assert.match(reportPicker, /<option value="Attendance">Attendance<\/option>/);
  assert.match(reportPicker, /<option value="Payroll">Payroll<\/option>/);
  assert.match(reportPicker, /Choose a report/);
+ fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'}];
+ fixtures['/reports/analytics/payroll-overview/lookups']={latestMonth:'2026-10',departments:[{id:1,name:'Operations'}]};
+ const biTabs=await render('pages/Reports.jsx');
+ for(const label of ['Analytics','Report table','Payroll overview','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
+ assert.match(biTabs,/role="tab"[^>]*aria-selected="true"/);
+ assert.match(biTabs,/role="tabpanel"[^>]*hidden=""/);
+ delete fixtures['/reports'].analytics;
+ const totals={employeeCount:1000,grossMinor:'1850000000',netMinor:'1430000000',deductionsMinor:'420000000',incomeTaxMinor:'280000000',pensionMinor:'100000000',staffLoanMinor:'30000000',otherMinor:'10000000'};
+ const prior={...totals,employeeCount:984,grossMinor:'1800000000',netMinor:'1400000000',deductionsMinor:'400000000'};
+ const dataset={key:'currency:ETB',currency:'ETB',latestMonth:'2026-10',comparisonMonth:'2026-09',current:totals,comparison:prior,
+  trend:[{month:'2026-08',totals:null},{month:'2026-09',totals:prior},{month:'2026-10',totals}],
+  departments:[{id:1,departmentId:1,departmentName:'Operations',employeeCount:1000,grossMinor:totals.grossMinor,comparisonGrossMinor:prior.grossMinor}]};
+ const biResults=await render('pages/ReportAnalytics.jsx','PayrollAnalyticsResults',{dataset,datasets:[dataset],fromMonth:'2026-08',toMonth:'2026-10',comparisonMode:'previous_month',dirty:true,onCurrency(){},onReport(){}});
+ for(const label of ['Employees paid','ETB 18.50M','ETB 14.30M','Payroll trend','Gross payroll by department','Deduction breakdown','Staff loan repayments','Department analysis','View employee details','Monthly values','No data'])assert.ok(biResults.includes(label),label);
+ assert.match(biResults,/disabled=""[^>]*>View employee details/);
+ const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
+   {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
+ fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
+ const seededReport=await render('pages/Reports.jsx','ReportTable',{reports:[seededRegister],today:'2026-12-21',initialFilters:{month:'2026-10',departmentId:1},search:''});
+ assert.match(seededReport,/value="2026-10"/);
+ assert.match(seededReport,/<option value="1" selected="">Operations<\/option>/);
+
+
  const reportPreview=await render('pages/Reports.jsx','Preview',{report,today:fixtures['/reports'].today});
  assert.match(reportPreview, /<summary>Notes<\/summary>/);
  assert.match(reportPreview, /<button[^>]*disabled=""[^>]*aria-expanded="false"[^>]*>Export/);

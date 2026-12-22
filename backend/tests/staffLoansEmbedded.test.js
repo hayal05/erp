@@ -670,3 +670,24 @@ test('report center: funded staff loans use scoped lookups, exact all-page total
   await settlementFile.xlsx.load(await binary(admin,'/api/reports/settlement-balances/export.xlsx?month='+month));
   assert.ok(JSON.stringify(settlementFile.getWorksheet('Overview').getSheetValues()).includes('Loan fund outstanding'));
 });
+
+
+test('BI paid payroll deductions count staff loan payroll items once, excluding fund settlement transfers',async()=>{
+  const month=companyDate().slice(0,7),base='/api/reports/analytics/payroll-overview';
+  const data=await reply(admin.get(base+'?fromMonth='+month+'&toMonth='+month+'&comparison=none'));
+  const dataset=data.datasets.find(d=>d.currency==='ETB');
+  assert.ok(dataset);
+  assert.equal(dataset.current.staffLoanMinor,'60000');
+  const {rows:[actual]}=await q(`SELECT sum(e.gross_minor)::text gross,sum(e.net_minor)::text net,sum(e.income_tax_minor)::text tax,
+    sum(e.employee_pension_minor)::text pension FROM payroll_entries e JOIN payroll_periods p ON p.id=e.period_id
+    WHERE p.period_month=$1::date AND p.status='paid'`,[month+'-01']);
+  assert.equal(dataset.current.grossMinor,actual.gross);
+  assert.equal(dataset.current.netMinor,actual.net);
+  assert.equal(BigInt(dataset.current.deductionsMinor),BigInt(actual.gross)-BigInt(actual.net));
+  assert.equal(BigInt(dataset.current.otherMinor),BigInt(dataset.current.deductionsMinor)-BigInt(actual.tax)-BigInt(actual.pension)-60000n);
+  assert.equal(BigInt(dataset.current.otherMinor),10000n); // legacy manual loan remains other
+  const legacy=await reply(admin.get(base+'?fromMonth=2026-01&toMonth=2026-01&comparison=previous_month'));
+  assert.equal(legacy.datasets[0].currency,null);
+  assert.equal(legacy.datasets[0].comparison,null);
+  await reply(employeeClient.get(base+'?fromMonth='+month+'&toMonth='+month),403);
+});

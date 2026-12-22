@@ -8,6 +8,7 @@ import Table, { Badge, Pager } from '../components/Table.jsx';
 import { reportPeriodRange } from './reportPeriod.js';
 import { reportCatalog, reportFiltersChanged, formatReportMoney, formatReportCount } from './reportView.js';
 import { ResourceState, useResource } from './payrollResource.jsx';
+import ReportAnalytics from './ReportAnalytics.jsx';
 
 const PAGE_SIZE = 20;
 const periods = [
@@ -21,10 +22,53 @@ const loanStatusTone = { active: 'ok', paused: 'warn', repaid: 'neutral' };
 
 export default function Reports() {
   const catalog = useResource('/reports');
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
-  const [selected, setSelected] = useState('');
+  const analytics = catalog.data?.analytics ?? [];
   const reports = catalog.data?.items ?? [];
+  const [tab, setTab] = useState('analytics');
+  const [search,setSearch]=useState('');
+  const [opening, setOpening] = useState({ revision: 0, filters: null });
+  const id = useId();
+  const active = analytics.length && tab === 'analytics' ? 'analytics' : 'table';
+  const tabLabels = [['analytics','Analytics'],['table','Report table']];
+  function openPayrollDetails(filters) {
+    setSearch('');
+    setOpening(current=>({ revision: current.revision + 1, filters }));
+    setTab('table');
+    document.getElementById(`${id}-tab-table`)?.focus();
+  }
+  function moveTab(event, value) {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 'analytics' : event.key === 'End' ? 'table' : value === 'analytics' ? 'table' : 'analytics';
+    setTab(next);
+    document.getElementById(`${id}-tab-${next}`)?.focus();
+  }
+  return <section className="stack reports-page">
+    <div className="row between reports-heading"><h1>Reports</h1>
+      {active==='table'&&!!reports.length&&<Field label="Search reports" type="search" placeholder="Search reports"
+        value={search} onChange={event=>setSearch(event.target.value)}/>}
+    </div>
+    <ResourceState loading={catalog.loading && !catalog.data} error={catalog.error} onRetry={catalog.reload} />
+    {catalog.data && !reports.length && !analytics.length && <p className="muted">No reports available</p>}
+    {!!analytics.length && <div className="report-view-tabs" role="tablist" aria-label="Reports views">
+      {tabLabels.map(([value,label])=><button key={value} type="button" role="tab" id={`${id}-tab-${value}`}
+        aria-controls={`${id}-panel-${value}`} aria-selected={active===value} tabIndex={active===value?0:-1}
+        onClick={()=>setTab(value)} onKeyDown={event=>moveTab(event,value)}>{label}</button>)}
+    </div>}
+    {!!analytics.length && <div id={`${id}-panel-analytics`} role="tabpanel" aria-labelledby={`${id}-tab-analytics`} hidden={active!=='analytics'}>
+      <ReportAnalytics items={analytics} today={catalog.data.today} onReport={openPayrollDetails}/>
+    </div>}
+    {!!reports.length && <div id={`${id}-panel-table`} role={analytics.length?'tabpanel':undefined}
+      aria-labelledby={analytics.length?`${id}-tab-table`:undefined} hidden={active!=='table'}>
+      <ReportTable key={opening.revision} reports={reports} today={catalog.data.today} initialFilters={opening.filters} search={search}/>
+    </div>}
+  </section>;
+}
+
+function ReportTable({reports,today,initialFilters,search}) {
+  const [category, setCategory] = useState(initialFilters ? 'Payroll' : '');
+  const [selected, setSelected] = useState(initialFilters ? 'payroll-register' : '');
+  useEffect(()=>{if(search.trim())setCategory('');},[search]);
   const { categories, matches, choices, report } = reportCatalog(reports, category, search, selected);
   const picker = <div className="reports-picker">
     <Field label="Category" as="select" placeholder="All categories" value={categories.includes(category) ? category : ''}
@@ -38,17 +82,13 @@ export default function Reports() {
       disabled={!choices.length} onChange={e => setSelected(e.target.value)} />
     {!matches.length && search.trim() && <p className="muted reports-no-match" role="status">No reports match your search.</p>}
   </div>;
-  return <section className="stack reports-page">
-    <div className="row between reports-heading">
-      <h1>Reports</h1>
-      {catalog.data && !!reports.length && <Field label="Search reports" type="search" placeholder="Search reports"
-        value={search} onChange={e => { setSearch(e.target.value); if(e.target.value.trim())setCategory(''); }} />}
-    </div>
-    <ResourceState loading={catalog.loading && !catalog.data} error={catalog.error} onRetry={catalog.reload} />
-    {catalog.data && !reports.length && <p className="muted">No reports available</p>}
-    {!!reports.length && (report
-      ? <Preview key={report.id} report={report} today={catalog.data.today} picker={picker} />
-      : <div className="card reports-controls">{picker}</div>)}
+  // Consume the drill-down seed once. Ordinary report selection never reuses it.
+  const [seed,setSeed]=useState(initialFilters);
+  return <section className="stack report-table-view" aria-label="Report table">
+    {report
+      ? <Preview key={report.id} report={report} today={today} picker={picker}
+        initialFilters={report.id==='payroll-register'?seed:null} onSeedConsumed={()=>setSeed(null)}/>
+      : <div className="card reports-controls">{picker}</div>}
   </section>;
 }
 
@@ -140,13 +180,14 @@ function useReportPreview(reportId, submitted, page) {
   return { data: current?.data ?? null, error: current?.error ?? '', loading: Boolean(key && !current), reload: () => setRevision(value => value + 1) };
 }
 
-function Preview({ report, today, picker }) {
+function Preview({ report, today, picker, initialFilters, onSeedConsumed }) {
   const [filters, setFilters] = useState(() => Object.fromEntries(
-    report.filters.map(filter => [filter.key, filter.default ?? (filter.type === 'date' ? today : filter.type === 'month' ? today.slice(0, 7) : filter.key === 'year' ? today.slice(0, 4) : '')])));
+    report.filters.map(filter => [filter.key, initialFilters?.[filter.key] ?? filter.default ?? (filter.type === 'date' ? today : filter.type === 'month' ? today.slice(0, 7) : filter.key === 'year' ? today.slice(0, 4) : '')])));
+  useEffect(()=>{if(initialFilters)onSeedConsumed?.();},[initialFilters,onSeedConsumed]);
   const hasRange = report.filters.some(filter => filter.key === 'from') && report.filters.some(filter => filter.key === 'to');
   const [period, setPeriod] = useState('custom');
   const [periodAnchor, setPeriodAnchor] = useState(today);
-  const [submitted, setSubmitted] = useState(null);
+  const [submitted, setSubmitted] = useState(()=>initialFilters?{...filters}:null);
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
