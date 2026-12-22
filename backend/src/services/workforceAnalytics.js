@@ -93,10 +93,10 @@ async function readSnapshot(db,user,def,filters){
   return buildWorkforceSnapshot(rows,today,filters.departmentId);
 }
 
-export function workforceRange(filters,today){
+export function workforceRange(filters,today,{allowFuture=false}={}){
   try{
     const months=analyticsMonths(filters.fromMonth,filters.toMonth);
-    if(filters.toMonth>today.slice(0,7))throw new RangeError('Future months are not available');
+    if(!allowFuture&&filters.toMonth>today.slice(0,7))throw new RangeError('Future months are not available');
     const mode=filters.comparison??'previous_period';
     const offset=mode==='previous_year'?-12:mode==='previous_period'?-monthSpan(filters.fromMonth,filters.toMonth):null;
     const compare=offset==null?null:{fromMonth:shiftMonth(filters.fromMonth,offset),toMonth:shiftMonth(filters.toMonth,offset)};

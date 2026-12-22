@@ -49,7 +49,7 @@ test('department grants are effective in existing sessions and scope lists, coun
  assert.equal(catalog.status,200);
  assert.deepEqual(catalog.body.items.map(report=>report.id),['daily-attendance','monthly-attendance','attendance-exceptions','employee-directory','department-headcount','employee-profile','employee-position-history','retirement-forecast']);
  assert.deepEqual((await plain.get('/api/reports')).body.items,[]);
- assert.deepEqual(catalog.body.analytics.map(item=>item.id),['workforce-overview']);
+ assert.deepEqual(catalog.body.analytics.map(item=>item.id),['workforce-overview','attendance-intelligence']);
  assert.deepEqual((await plain.get('/api/reports')).body.analytics,[]);
  assert.equal((await leader.get('/api/reports/analytics/payroll-overview/lookups')).status,403);
  const previewPath='/api/reports/daily-attendance/preview';

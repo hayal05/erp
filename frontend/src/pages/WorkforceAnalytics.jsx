@@ -25,7 +25,7 @@ function CountKpis({current,definitions,comparison,comparisonRange}){
     })}
   </div>;
 }
-function CountBars({title,rows,total,totalLabel='Total',limit=8}){
+export function CountBars({title,rows,total,totalLabel='Total',limit=8}){
   const visible=rows.slice(0,limit),max=Math.max(0,...visible.map(row=>row.value));
   return <section className="card analytics-chart analytics-departments">
     <h2>{title}</h2>
@@ -40,7 +40,7 @@ function CountBars({title,rows,total,totalLabel='Total',limit=8}){
     <div className="analytics-department-total"><strong>{totalLabel}</strong><strong>{count(total)}</strong></div>
   </section>;
 }
-function CountComposition({title,values,definitions,total}){
+export function CountComposition({title,values,definitions,total}){
   const chartable=total>0,stops=[];
   let sum=0;
   // The age distribution can have six groups; reuse color palette with a separate sixth color.
@@ -62,7 +62,7 @@ function CountComposition({title,values,definitions,total}){
   </section>;
 }
 const toBars=(values,defs)=>defs.map(([id,label])=>({id,label,value:values[id]}));
-function PagedCountTable({rows,columns,caption}){
+export function PagedCountTable({rows,columns,caption}){
   const [page,setPage]=useState(1);
   const pageSize=12,currentPage=Math.min(page,Math.max(1,Math.ceil(rows.length/pageSize)));
   return <>
@@ -127,12 +127,12 @@ const views={
   },
 };
 
-function CountTrend({trend,view}){
+export function CountTrend({trend,view,missingKey}){
   const {series,trendTitle}=view;
   const max=Math.max(0,...trend.map(row=>row.totals.total));
   const guides=[...new Set(max>0?[0,Math.floor(max/2),max]:[0])];
   const columns=[{key:'month',header:'Month',render:r=>monthLabel(r.month)},
-    ...series.map(([key,header])=>({key,header,align:'num',render:r=>count(r.totals[key])}))];
+    ...series.map(([key,header])=>({key,header,align:'num',render:r=>missingKey&&r.totals[missingKey]===0?'—':count(r.totals[key])}))];
   return <section className="card analytics-chart"><h2>{trendTitle}</h2>
     <div className="analytics-trend-scroll" tabIndex={0} role="region" aria-label={trendTitle+' (scroll to view all months)'}>
       <div className="analytics-trend-layout" style={{minWidth:Math.max(350,trend.length*68+78)}}>
@@ -141,18 +141,18 @@ function CountTrend({trend,view}){
           {guides.map(value=><div key={value} aria-hidden="true" className="analytics-guide" style={{bottom:`${chartPercent(value,max)}%`}}/>)}
           <div className="analytics-month-bars" aria-hidden="true" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
             {trend.map(({month,totals})=><div className="analytics-month" key={month}
-              title={monthLabel(month)+' · '+series.map(([key,label])=>label+' '+count(totals[key])).join(' · ')}>
+              title={monthLabel(month)+' · '+(missingKey&&totals[missingKey]===0?'No saved records':series.map(([key,label])=>label+' '+count(totals[key])).join(' · '))}>
               <div className="analytics-bar-stack" style={{bottom:0,height:`${chartPercent(totals.total,max)}%`}}>
                 {series.map(([key],i)=><div key={key} style={{background:colors[i],flexGrow:chartPercent(totals[key],totals.total),flexBasis:0,minHeight:0}}/>)}
               </div>
-              {trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${chartPercent(totals.total,max)}%`}}>{count(totals.total)}</span>}
+              {missingKey&&totals[missingKey]===0?<span className="analytics-missing" style={{bottom:0}}>—</span>:trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${chartPercent(totals.total,max)}%`}}>{count(totals.total)}</span>}
               <small>{monthLabel(month)}</small>
             </div>)}
           </div>
         </div>
       </div>
     </div>
-    <div className="analytics-legend">{series.map(([key,label],i)=><span key={key}><i style={{background:colors[i]}}/>{label}</span>)}</div>
+    <div className="analytics-legend">{series.map(([key,label],i)=><span key={key}><i style={{background:colors[i]}}/>{label}</span>)}{missingKey&&<span className="muted">— No saved records</span>}</div>
     <details className="analytics-values"><summary>Monthly values</summary>
       <Table caption={trendTitle+' exact monthly values'} columns={columns} rows={trend.map(row=>({...row,id:row.month}))}/></details>
   </section>;

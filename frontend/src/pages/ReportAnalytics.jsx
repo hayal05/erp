@@ -4,6 +4,7 @@ import { get } from '../api/client.js';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Table from '../components/Table.jsx';
+import { OperationalResults, LeaveBalanceResults } from './OperationsAnalytics.jsx';
 import { WorkforceSnapshotResults, WorkforcePeriodResults } from './WorkforceAnalytics.jsx';
 import { ResourceState, useResource } from './payrollResource.jsx';
 import { comparisonOptions, periodOptions, rangeForPeriod, validateAnalyticsRange, monthLabel, minorMoney, compactMoney,
@@ -43,7 +44,7 @@ export default function ReportAnalytics({ items, today, onReport }) {
 }
 
 // Each new analysis registers its workspace here; the catalog/lookup shell is shared.
-const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost','workforce-overview','workforce-turnover','workforce-progress','workforce-recruitment'].map(id=>[id,AnalyticsWorkspace]));
+const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost','workforce-overview','workforce-turnover','workforce-progress','workforce-recruitment','attendance-intelligence','leave-intelligence','leave-balance-intelligence','appraisal-intelligence','training-intelligence'].map(id=>[id,AnalyticsWorkspace]));
 function AnalyticsSelection({analysis,picker,today,onReport}) {
   const Workspace=analyticsWorkspaces[analysis.id];
   const lookups=useResource(Workspace?`/reports/analytics/${analysis.id}/lookups`:null);
@@ -56,9 +57,11 @@ function AnalyticsSelection({analysis,picker,today,onReport}) {
 }
 function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
   const workforce=analysis.id.startsWith('workforce-'),snapshot=analysis.id==='workforce-overview';
+  const operational=analysis.id.endsWith('-intelligence'),annual=analysis.id==='leave-balance-intelligence',cycle=analysis.id==='appraisal-intelligence';
+  const countPeriod=workforce||operational,restrictFuture=workforce||analysis.id==='attendance-intelligence',periodBased=!snapshot&&!annual;
   const anchor=lookups.latestMonth??today.slice(0,7);
   const [period,setPeriod]=useState('6');
-  const [filters,setFilters]=useState(()=>snapshot?{departmentId:''}:{...rangeForPeriod('6',anchor),departmentId:'',comparison:workforce?'previous_period':'previous_month'});
+  const [filters,setFilters]=useState(()=>snapshot?{departmentId:''}:annual?{departmentId:'',year:Number(anchor.slice(0,4))}:{...rangeForPeriod('6',anchor),departmentId:'',comparison:countPeriod?'previous_period':'previous_month',...(cycle?{cycleId:''}:{})});
   const [submitted,setSubmitted]=useState(filters);
   const [currencyKey,setCurrencyKey]=useState('');
   const [error,setError]=useState('');
@@ -74,27 +77,30 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
   }
   function apply(event){
     event.preventDefault();
-    const problem=snapshot?'':validateAnalyticsRange(filters)||(workforce&&filters.toMonth>anchor?'Future months are not available':'');setError(problem);
+    const problem=annual?(Number.isInteger(Number(filters.year))&&Number(filters.year)>=2000&&Number(filters.year)<=2100?'':'Choose a leave year from 2000–2100'):snapshot?'':validateAnalyticsRange(filters)||(restrictFuture&&filters.toMonth>anchor?'Future months are not available':'');setError(problem);
     if(problem)return;
     setSubmitted({...filters});result.reload();
   }
   return <section className="stack analytics-page" aria-label={analysis.title}>
     <form className="card analytics-toolbar" onSubmit={apply}>
       {picker}
-      {!snapshot&&<Field label="Period" as="select" value={period} options={workforce?periodOptions.map(option=>option.value==='1'?{...option,label:'Current month'}:option):periodOptions} onChange={changePeriod}/>}
-      {!snapshot&&period==='custom'&&<>
+      {periodBased&&<Field label="Period" as="select" value={period} options={countPeriod?periodOptions.map(option=>option.value==='1'?{...option,label:'Current month'}:option):periodOptions} onChange={changePeriod}/>}
+      {periodBased&&period==='custom'&&<>
         <Field label="From month" type="month" required value={filters.fromMonth} max={filters.toMonth} onChange={change('fromMonth')}/>
-        <Field label="To month" type="month" required value={filters.toMonth} min={filters.fromMonth} max={workforce?anchor:undefined} onChange={change('toMonth')}/>
+        <Field label="To month" type="month" required value={filters.toMonth} min={filters.fromMonth} max={restrictFuture?anchor:undefined} onChange={change('toMonth')}/>
       </>}
+      {annual&&<Field label="Leave year" type="number" min={2000} max={2100} required value={filters.year} onChange={change('year')}/>}
+      {cycle&&<Field label="Cycle" as="select" placeholder="All opened cycles" options={(lookups.cycles??[]).map(c=>({value:c.id,label:c.name}))} value={filters.cycleId} onChange={change('cycleId')}/>}
       <Field label={analysis.id==='workforce-recruitment'?'Applicant department':'Department'} as="select" placeholder="All departments" options={(lookups.departments??[]).map(d=>({value:d.id,label:d.name}))}
         value={filters.departmentId} onChange={change('departmentId')}/>
-      {!snapshot&&<Field label="Compare" as="select" value={filters.comparison} options={workforce?[{value:'previous_period',label:'Previous period'},{value:'previous_year',label:'Same period last year'},{value:'none',label:'No comparison'}]:comparisonOptions} onChange={change('comparison')}/>}
+      {periodBased&&<Field label="Compare" as="select" value={filters.comparison} options={countPeriod?[{value:'previous_period',label:'Previous period'},{value:'previous_year',label:'Same period last year'},{value:'none',label:'No comparison'}]:comparisonOptions} onChange={change('comparison')}/>}
       <Button size="sm" variant="primary" type="submit" busy={result.loading}>Apply</Button>
     </form>
     {error&&<p role="alert" className="form-error">{error}</p>}
     {dirty&&<p className="report-filter-notice" role="status">Filters changed. Select Apply to update analytics.</p>}
     <ResourceState loading={result.loading} error={result.error} onRetry={result.reload}/>
-    {result.data&&!result.loading&&!result.error&&(workforce?(snapshot
+    {result.data&&!result.loading&&!result.error&&(operational?(annual?<LeaveBalanceResults data={result.data} dirty={dirty} onReport={onReport}/>
+      :<OperationalResults analysisId={analysis.id} data={result.data} dirty={dirty} onReport={onReport}/>):workforce?(snapshot
       ? <WorkforceSnapshotResults data={result.data} dirty={dirty} onReport={onReport}/>
       : <WorkforcePeriodResults analysisId={analysis.id} data={result.data} dirty={dirty} onReport={onReport}/>) : dataset
       ? <Results analysisId={analysis.id} dataset={dataset} datasets={result.data.datasets} fromMonth={result.data.fromMonth} toMonth={result.data.toMonth}

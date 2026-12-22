@@ -295,7 +295,7 @@ try{
  assert.match(reportPicker, /<option value="Attendance">Attendance<\/option>/);
  assert.match(reportPicker, /<option value="Payroll">Payroll<\/option>/);
  assert.match(reportPicker, /Choose a report/);
- fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'},{id:'payroll-earnings',group:'Payroll',title:'Earnings, allowances & benefits'},{id:'payroll-deductions',group:'Payroll',title:'Taxes, pension & deductions'},{id:'employer-cost',group:'Finance',title:'Employer cost analysis'},{id:'workforce-overview',group:'Workforce',title:'Workforce overview'}];
+ fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'},{id:'payroll-earnings',group:'Payroll',title:'Earnings, allowances & benefits'},{id:'payroll-deductions',group:'Payroll',title:'Taxes, pension & deductions'},{id:'employer-cost',group:'Finance',title:'Employer cost analysis'},{id:'workforce-overview',group:'Workforce',title:'Workforce overview'},{id:'attendance-intelligence',group:'Attendance',title:'Attendance & punctuality'}];
  fixtures['/reports/analytics/payroll-overview/lookups']={latestMonth:'2026-10',departments:[{id:1,name:'Operations'}]};
  const biTabs=await render('pages/Reports.jsx');
  for(const label of ['Analytics','Report table','Payroll overview','Earnings, allowances &amp; benefits','Taxes, pension &amp; deductions','Finance','Workforce','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
@@ -363,6 +363,41 @@ try{
  const workforceSeed=await render('pages/Reports.jsx','ReportTable',{reports:[employeeSeed],today:'2026-12-22',initialReportId:employeeSeed.id,initialFilters:{departmentId:1,status:''},search:''});
  assert.match(workforceSeed,/<option value="employee-directory" selected="">Employee directory<\/option>/);
  assert.match(workforceSeed,/<option value="1" selected="">Operations<\/option>/);
+ const operationalAnalyses=[{id:'attendance-intelligence',group:'Attendance',title:'Attendance & punctuality'},
+  {id:'leave-intelligence',group:'Leave',title:'Leave activity & utilization'},
+  {id:'leave-balance-intelligence',group:'Leave',title:'Annual leave balances'},
+  {id:'appraisal-intelligence',group:'Performance',title:'Performance appraisal'},
+  {id:'training-intelligence',group:'Training & HCD',title:'Training & HCD outcomes'}];
+ for(const item of operationalAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}],cycles:[{id:1,name:'Annual review'}]};
+ const operationalToolbar=await render('pages/ReportAnalytics.jsx','default',{items:operationalAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Attendance &amp; punctuality','Training &amp; HCD','Leave','Performance','Previous period','Current month'])assert.ok(operationalToolbar.includes(label),label);
+ const annualToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[operationalAnalyses[2]],today:'2026-12-22',onReport(){}});
+ assert.ok(annualToolbar.includes('Leave year'));assert.ok(!annualToolbar.includes('Previous period'));assert.match(annualToolbar,/value="2026"/);
+ const appraisalToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[operationalAnalyses[3]],today:'2026-12-22',onReport(){}});
+ assert.ok(appraisalToolbar.includes('Annual review'));assert.ok(appraisalToolbar.includes('All opened cycles'));
+ const operationsFixtures=[
+  {id:'attendance-intelligence',current:{present:800,late:100,absent:50,on_leave:35,incomplete:15,total:1000,worked:900,lateMinutes:2000,punctuality:88.89,absenceShare:5.18,averageLateMinutes:20},labels:['Saved attendance days','On-time share','Monthly attendance records','Absences by department','Attendance status','No saved records','View monthly report']},
+  {id:'leave-intelligence',current:{approved:12,pending:4,rejected:2,cancelled:1,total:19,approvedDays:60,pendingDays:16,requestedDays:76},labels:['Approved working days','Pending working days','Monthly approved and pending leave days','Current request outcomes','Leave types','View full-year requests']},
+  {id:'appraisal-intelligence',current:{not_started:10,draft:12,returned:5,submitted:20,approved:53,total:100,scored:53,averageScore:89.25,approvalRate:53},labels:['Assigned reviews','Average approved score','Opened appraisal cycle cohorts','Approved rating distribution','Appraisal cycles','View cycle results','View results']},
+  {id:'training-intelligence',current:{nominated:12,in_progress:8,completed:25,not_completed:5,cancelled:2,total:52,completedDays:125,completionRate:50,publishedCalls:3},labels:['Published targeted calls','Completed records','Completion share','Training start cohorts by month','Training types','Not recorded','Completed participant-days']},
+ ];
+ for(const {id,current,labels} of operationsFixtures){
+  const zero=Object.fromEntries(Object.keys(current).map(k=>[k,0]));
+  const data={asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12',departmentId:1,cycleId:1,current,comparison:current,comparisonRange:{fromMonth:'2026-11',toMonth:'2026-11'},
+   trend:[{month:'2026-11',totals:zero},{month:'2026-12',totals:current}],
+   departments:[{id:1,departmentName:'Operations',...current,comparison:current}],
+   types:[{id:'unrecorded',label:'Custom leave',...current,comparison:current}],
+   cycles:[{id:1,cycleId:1,label:'Annual review',...current,comparison:current}],
+   ratings:[{id:'excellent',label:'Excellent',value:53}]};
+  const markup=await render('pages/OperationsAnalytics.jsx','OperationalResults',{analysisId:id,data,dirty:false,onReport(){}});
+  for(const label of [...labels,'Department analysis','Monthly values','Selected period'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
+ const annualTotal={entitled:400,adjusted:-10,total:390,used:200,pending:50,remaining:140,utilization:51.28};
+ const annualMarkup=await render('pages/OperationsAnalytics.jsx','LeaveBalanceResults',{data:{asOf:'2026-12-22',year:2026,departmentId:1,current:annualTotal,
+   types:[{id:1,label:'Custom leave',...annualTotal}],departments:[{id:1,departmentName:'Operations',...annualTotal}]},dirty:true,onReport(){}});
+ for(const label of ['Adjusted entitlement','Remaining days','51.28%','Leave type balances','Department balances','Custom leave','View employee balances'])assert.ok(annualMarkup.includes(label),label);
+ assert.match(annualMarkup,/disabled=""[^>]*>View employee balances/);
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
  fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
