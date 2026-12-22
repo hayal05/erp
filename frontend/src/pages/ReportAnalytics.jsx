@@ -42,7 +42,7 @@ export default function ReportAnalytics({ items, today, onReport }) {
 }
 
 // Each new analysis registers its workspace here; the catalog/lookup shell is shared.
-const analyticsWorkspaces = { 'payroll-overview': PayrollWorkspace };
+const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost'].map(id=>[id,AnalyticsWorkspace]));
 function AnalyticsSelection({analysis,picker,today,onReport}) {
   const Workspace=analyticsWorkspaces[analysis.id];
   const lookups=useResource(Workspace?`/reports/analytics/${analysis.id}/lookups`:null);
@@ -53,7 +53,7 @@ function AnalyticsSelection({analysis,picker,today,onReport}) {
   </div>;
   return <Workspace analysis={analysis} picker={picker} lookups={lookups.data} today={today} onReport={onReport}/>;
 }
-function PayrollWorkspace({analysis,picker,lookups,today,onReport}) {
+function AnalyticsWorkspace({analysis,picker,lookups,today,onReport}) {
   const anchor=lookups.latestMonth??today.slice(0,7);
   const [period,setPeriod]=useState('6');
   const [filters,setFilters]=useState(()=>({...rangeForPeriod('6',anchor),departmentId:'',comparison:'previous_month'}));
@@ -62,6 +62,7 @@ function PayrollWorkspace({analysis,picker,lookups,today,onReport}) {
   const [error,setError]=useState('');
   const result=useAnalyticsResult(`/reports/analytics/${analysis.id}`,submitted);
   const dataset=selectDataset(result.data?.datasets??[],currencyKey);
+  const Results=analysis.id==='payroll-overview'?PayrollAnalyticsResults:FinancialAnalyticsResults;
   const dirty=Object.keys(filters).some(key=>filters[key]!==submitted[key]);
   const change=key=>event=>setFilters(current=>({...current,[key]:event.target.value}));
   function changePeriod(event){
@@ -75,7 +76,7 @@ function PayrollWorkspace({analysis,picker,lookups,today,onReport}) {
     if(problem)return;
     setSubmitted({...filters});result.reload();
   }
-  return <section className="stack analytics-page" aria-label="Payroll analytics">
+  return <section className="stack analytics-page" aria-label={analysis.title}>
     <form className="card analytics-toolbar" onSubmit={apply}>
       {picker}
       <Field label="Period" as="select" value={period} options={periodOptions} onChange={changePeriod}/>
@@ -92,7 +93,7 @@ function PayrollWorkspace({analysis,picker,lookups,today,onReport}) {
     {dirty&&<p className="report-filter-notice" role="status">Filters changed. Select Apply to update analytics.</p>}
     <ResourceState loading={result.loading} error={result.error} onRetry={result.reload}/>
     {result.data&&!result.loading&&!result.error&&(dataset
-      ? <PayrollAnalyticsResults dataset={dataset} datasets={result.data.datasets} fromMonth={result.data.fromMonth} toMonth={result.data.toMonth}
+      ? <Results analysisId={analysis.id} dataset={dataset} datasets={result.data.datasets} fromMonth={result.data.fromMonth} toMonth={result.data.toMonth}
         departmentId={result.data.departmentId} comparisonMode={result.data.comparison} dirty={dirty}
         onCurrency={setCurrencyKey} onReport={onReport}/>
       : <div className="card analytics-empty"><h2>No matching paid payroll</h2><p className="muted">Choose another period or department. Only paid payroll is included in analytics.</p></div>)}
@@ -172,15 +173,15 @@ export function PayrollTrend({trend,currency}){
       <Table caption="Payroll trend exact monthly values" columns={columns} rows={trend.map(row=>({...row,id:row.month}))}/></details>
   </section>;
 }
-export function DepartmentBars({departments,currency,total}){
-  const visible=departments.slice(0,8), max=BigInt(visible[0]?.grossMinor??0);
+export function DepartmentBars({departments,currency,total,totalKey="grossMinor",title="Gross payroll by department"}){
+  const visible=departments.slice(0,8), max=BigInt(visible[0]?.[totalKey]??0);
   return <section className="card analytics-chart analytics-departments">
-    <h2>Gross payroll by department</h2>
+    <h2>{title}</h2>
     <div className="analytics-department-bars">
       {visible.map(row=><div className="analytics-department-row" key={row.id}>
         <span title={row.departmentName}>{row.departmentName}</span>
-        <div className="analytics-horizontal-track" aria-hidden="true"><div style={{width:`${chartPercent(row.grossMinor,max)}%`}}/></div>
-        <strong title={minorMoney(row.grossMinor)}>{compactMoney(row.grossMinor)}</strong>
+        <div className="analytics-horizontal-track" aria-hidden="true"><div style={{width:`${chartPercent(row[totalKey],max)}%`}}/></div>
+        <strong title={minorMoney(row[totalKey])}>{compactMoney(row[totalKey])}</strong>
       </div>)}
     </div>
     {departments.length>visible.length&&<small className="muted">Top {visible.length} of {departments.length} departments</small>}
@@ -237,5 +238,140 @@ export function PayrollAnalyticsResults({dataset,datasets,fromMonth,toMonth,depa
       </section>
     </div>
     <small className="muted analytics-basis">{!currency&&"Employee-detail navigation is unavailable for an unrecorded currency. "}Paid payroll only. Department grouping uses current employee assignments. Currency follows the saved payroll snapshot; unrecorded currencies are not compared.</small>
+  </>;
+}
+
+const moneyMetric=(key,label)=>({key,label,money:true});
+const headcount={key:'employeeCount',label:'Employees paid',money:false};
+const gross=moneyMetric('grossMinor','Gross pay'), basic=moneyMetric('basicMinor','Basic pay'),
+  allowance=moneyMetric('allowanceMinor','Allowances'), benefit=moneyMetric('benefitMinor','Cash benefits'),
+  deductions=moneyMetric('deductionsMinor','Total deductions'), tax=moneyMetric('incomeTaxMinor','Income tax'),
+  otherTax=moneyMetric('otherTaxMinor','Other taxes'), pension=moneyMetric('pensionMinor','Employee pension'),
+  loan=moneyMetric('staffLoanMinor','Staff loan repayments'), otherDeduction=moneyMetric('otherDeductionMinor','Other deductions'),
+  employerPension=moneyMetric('employerPensionMinor','Employer pension'), employerCost=moneyMetric('employerCostMinor','Employer cost'),
+  net=moneyMetric('netMinor','Net pay disbursed');
+const financeViews={
+  'payroll-earnings':{
+    total:gross, kpis:[gross,basic,allowance,benefit], components:[basic,allowance,benefit],
+    trendTitle:'Monthly earnings composition', departmentTitle:'Gross pay by department',
+    breakdownTitle:'Earnings composition', detail:[basic,allowance,benefit,gross], reportId:'payroll-register',
+  },
+  'payroll-deductions':{
+    total:deductions, kpis:[deductions,tax,pension,loan], components:[tax,pension,loan,otherTax,otherDeduction],
+    trendTitle:'Monthly deduction composition', departmentTitle:'Deductions by department',
+    breakdownTitle:'Taxes, pension & other deductions', detail:[tax,otherTax,pension,loan,otherDeduction,deductions], reportId:'payroll-deductions',
+  },
+  'employer-cost':{
+    total:employerCost, kpis:[employerCost,gross,employerPension,headcount], components:[gross,employerPension],
+    trendTitle:'Monthly employer cost', departmentTitle:'Employer cost by department',
+    breakdownTitle:'Employer cost composition', detail:[gross,net,employerPension,employerCost], reportId:'employer-cost-detail',
+  },
+};
+const seriesColors=['var(--bi-income-tax)','var(--bi-pension)','var(--bi-loan)','var(--bi-other)','var(--bi-extra)'];
+const withIds=trend=>trend.map(row=>({...row,id:row.month}));
+
+function FinancialTrend({trend,currency,view}) {
+  const {components,total,trendTitle}=view;
+  const max=trend.reduce((largest,{totals})=>totals&&BigInt(totals[total.key])>largest?BigInt(totals[total.key]):largest,0n);
+  const chartable=trend.every(({totals})=>!totals||components.every(({key})=>BigInt(totals[key])>=0n)&&
+    components.reduce((sum,{key})=>sum+BigInt(totals[key]),0n)===BigInt(totals[total.key]));
+  const columns=[{key:'month',header:'Month',render:r=>monthLabel(r.month)},
+    ...[...components,total].map(({key,label})=>({key,header:label,align:'num',render:r=>r.totals?minorMoney(r.totals[key]):'—'}))];
+  return <section className="card analytics-chart"><h2>{trendTitle}</h2>
+    {chartable?<><div className="analytics-trend-scroll" tabIndex={0} role="region" aria-label={trendTitle+' (scroll to view all months)'}>
+      <div className="analytics-trend-layout" style={{minWidth:Math.max(350,trend.length*68+78)}}>
+        <div className="analytics-trend-axis">
+          {[...new Set(max>0n?[0n,max/2n,max]:[0n])].map(value=><span key={String(value)} style={{bottom:`${chartPercent(value,max)}%`}}>{compactMoney(value)}</span>)}
+        </div>
+        <div className="analytics-trend-plot">
+          {[...new Set(max>0n?[0n,max/2n,max]:[0n])].map(value=><div aria-hidden="true" className="analytics-guide" key={String(value)} style={{bottom:`${chartPercent(value,max)}%`}}/>)}
+          <div className="analytics-month-bars" aria-hidden="true" style={{gridTemplateColumns:`repeat(${trend.length},minmax(0,1fr))`}}>
+            {trend.map(({month,totals})=><div className="analytics-month" key={month}
+              title={totals?`${monthLabel(month)} · ${[total,...components].map(({key,label})=>label+' '+minorMoney(totals[key])).join(' · ')}`:monthLabel(month)+' · No data'}>
+              {totals?<><div className="analytics-bar-stack" style={{bottom:0,height:`${chartPercent(totals[total.key],max)}%`}}>
+                {components.map(({key},i)=><div key={key} style={{background:seriesColors[i],flexGrow:chartPercent(totals[key],totals[total.key]),flexBasis:0,minHeight:0}}/>)}
+              </div>{trend.length<=12&&<span className="analytics-gross-label" style={{bottom:`${chartPercent(totals[total.key],max)}%`}}>{compactMoney(totals[total.key])}</span>}</>
+                :<span className="analytics-missing" style={{bottom:0}}>—</span>}
+              <small>{monthLabel(month)}</small>
+            </div>)}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div className="analytics-legend">{components.map(({key,label},i)=><span key={key}><i style={{background:seriesColors[i]}}/>{label}</span>)}<span className="muted">{currencyLabel(currency)} · — No data</span></div>
+    <details className="analytics-values"><summary>Monthly values</summary><Table caption={trendTitle+' exact monthly values'} columns={columns} rows={withIds(trend)}/></details></>
+    :<><small className="muted">Saved amounts cannot be represented as a positive stacked chart.</small><Table caption={trendTitle+' exact monthly values'} columns={columns} rows={withIds(trend)}/></>}
+  </section>;
+}
+function FinancialComposition({current,currency,view}){
+  const total=BigInt(current[view.total.key]);
+  const chartable=total>0n&&view.components.every(({key})=>BigInt(current[key])>=0n)&&
+    view.components.reduce((sum,{key})=>sum+BigInt(current[key]),0n)===total;
+  let cumulative=0;
+  const stops=view.components.map(({key},i)=>{
+    const start=cumulative;cumulative+=chartPercent(current[key],total);
+    return `${seriesColors[i]} ${start}% ${i===view.components.length-1?100:cumulative}%`;
+  });
+  return <section className="card analytics-chart"><h2>{view.breakdownTitle}</h2>
+    <div className="analytics-donut-body">
+      <div aria-hidden="true" className="analytics-donut" style={{background:chartable?`conic-gradient(${stops.join(',')})`:undefined}}>
+        <div className="analytics-donut-center"><small>{currencyLabel(currency)}</small><strong title={minorMoney(total)}>{compactMoney(total)}</strong></div>
+      </div>
+      <dl className="analytics-deduction-legend">{view.components.map(({key,label},i)=><div key={key}><dt><i style={{background:seriesColors[i]}}/>{label}</dt><dd>{minorMoney(current[key])}</dd></div>)}</dl>
+    </div>
+    {!chartable&&<small className="muted">{total===0n?'No amounts in this month':'Saved amounts cannot be represented as a positive-share chart.'}</small>}
+  </section>;
+}
+function EarningsTypes({items,currency}){
+  const columns=[
+    {key:'label',header:'Type'},
+    {key:'taxable',header:'Taxability',render:r=>r.taxable==null?'Not recorded':r.taxable?'Taxable':'Non-taxable'},
+    {key:'amountMinor',header:'Amount',align:'num',render:r=>minorMoney(r.amountMinor)},
+  ];
+  return <div className="analytics-top-grid analytics-types-grid">
+    {[['allowance','Allowance types'],['benefit','Benefit types']].map(([kind,title])=>{
+      const rows=items.filter(item=>item.kind===kind).map((item,i)=>({...item,id:i}));
+      const total=rows.reduce((sum,row)=>sum+BigInt(row.amountMinor),0n);
+      const taxGroups=[['Taxable',true],['Non-taxable',false],['Not recorded',null]].map(([label,flag])=>({
+        label,amount:rows.filter(row=>row.taxable===flag).reduce((sum,row)=>sum+BigInt(row.amountMinor),0n),
+      }));
+      return <section className="card analytics-analysis-table" key={kind}>
+        <header className="row between"><h2>{title}</h2><strong>{withCurrency(currency,minorMoney(total))}</strong></header>
+        <div className="analytics-tax-groups">{taxGroups.map(({label,amount})=><div key={label}><span className="muted">{label}</span><strong>{minorMoney(amount)}</strong></div>)}</div>
+        <Table caption={title+' from saved payroll'} columns={columns} rows={rows} empty="No recorded items"/>
+        <small className="muted">Taxability follows the saved item flags, not the effective tax base or current settings.</small>
+      </section>;
+    })}
+  </div>;
+}
+export function FinancialAnalyticsResults({analysisId,dataset,datasets,fromMonth,toMonth,departmentId,comparisonMode,dirty,onCurrency,onReport}){
+  const view=financeViews[analysisId];
+  const {currency,latestMonth,current,comparison,comparisonMonth,trend,departments}=dataset;
+  const columns=[{key:'departmentName',header:'Department'},{key:'employeeCount',header:'Employees',align:'num',render:r=>count(r.employeeCount)},
+    ...view.detail.map(({key,label})=>({key,header:label,align:'num',render:r=>minorMoney(r[key])})),
+    ...(comparisonMode!=='none'?[{key:'change',header:comparisonMonth?`vs ${monthLabel(comparisonMonth)}`:'Comparison',align:'num',
+      render:r=>percentChange(r[view.total.key],r.comparisonTotalMinor)??'—'}]:[])];
+  return <>
+    <div className="row between analytics-context">
+      <span className="muted">Latest paid month · <strong>{monthLabel(latestMonth,true)}</strong> · {monthLabel(fromMonth)} – {monthLabel(toMonth)} · {count(current.employeeCount)} employees paid</span>
+      {datasets.length>1?<Field label="Currency" as="select" value={dataset.key} options={datasets.map(d=>({value:d.key,label:d.currency??`Unrecorded · ${monthLabel(d.latestMonth)}`}))} onChange={e=>onCurrency(e.target.value)}/>
+        :<span className="muted">{currencyLabel(currency)}</span>}
+    </div>
+    <AnalyticsKpis current={current} comparison={comparison} comparisonMonth={comparisonMonth} comparisonMode={comparisonMode} currency={currency} definitions={view.kpis}/>
+    <div className="analytics-top-grid">
+      <FinancialTrend trend={trend} currency={currency} view={view}/>
+      <DepartmentBars departments={departments} currency={currency} total={current[view.total.key]} totalKey={view.total.key} title={view.departmentTitle}/>
+    </div>
+    <div className="analytics-bottom-grid">
+      <FinancialComposition current={current} currency={currency} view={view}/>
+      <section className="card analytics-analysis-table"><header className="row between"><h2>Department analysis</h2>
+        <Button size="sm" disabled={dirty||!currency} onClick={()=>onReport({month:latestMonth,departmentId:departmentId??''},view.reportId)}>View employee details</Button>
+      </header><Table caption="Department analysis for latest paid month" columns={columns} rows={departments}/></section>
+    </div>
+    {analysisId==='payroll-earnings'&&<EarningsTypes items={dataset.earningsTypes??[]} currency={currency}/>}
+    <small className="muted analytics-basis">{!currency&&'Employee-detail navigation is unavailable for an unrecorded currency. '}
+      Paid payroll only. Department grouping uses current employee assignments. Currency follows the saved payroll snapshot; unrecorded currencies are not compared.
+      {analysisId==='payroll-deductions'&&' Staff loan repayments are payroll deductions only; settlement transfers are excluded. Manual legacy loan deductions remain in other deductions.'}
+      {analysisId==='employer-cost'&&' Employer cost is gross pay plus employer pension; no other operating expenses are included.'}</small>
   </>;
 }

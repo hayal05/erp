@@ -1251,3 +1251,12 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   .analytics-donut-body { grid-template-columns: minmax(0,1fr); }
   .analytics-department-row { grid-template-columns: minmax(64px,1fr) minmax(40px,1.4fr) max-content; }
 }
+/* Financial intelligence uses the existing theme and chart layout. */
+.analytics-page { --bi-extra: #947ac8; }
+.analytics-legend > span > i { width: 10px; height: 10px; display: inline-block; border-radius: 2px; flex-shrink: 0; }
+.analytics-types-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.analytics-types-grid .analytics-analysis-table { gap: var(--space-sm); }
+.analytics-types-grid .analytics-analysis-table > small { display: block; padding: var(--space-sm) var(--card-padding); }
+.analytics-tax-groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-sm); padding: 0 var(--card-padding) var(--space-sm); }
+.analytics-tax-groups > div { display: grid; gap: 4px; background: var(--surface-2); padding: 8px; border-radius: var(--radius-sm); font-size: .8rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .analytics-types-grid { grid-template-columns: minmax(0,1fr); } }

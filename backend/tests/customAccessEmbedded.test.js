@@ -363,6 +363,10 @@ test('salary profiles and deductions enforce department scope on reads, mutation
 test('payroll entries, snapshots and exports are scoped; department managers edit entries but cannot regenerate company payroll',async()=>{
  await q('DELETE FROM income_tax_brackets');await q('INSERT INTO income_tax_brackets(from_minor,rate,fixed_deduction_minor) VALUES(0,10,0)');
  await q('UPDATE payroll_settings SET absence_deduction_enabled=false,unpaid_leave_deduction_enabled=false');
+ // Typed data stays on the paid snapshot; outside employee retains a legacy allowance.
+ await q("UPDATE salary_profiles SET allowances=$2::jsonb,benefits=$3::jsonb WHERE employee_id=$1",[inside.id,
+  JSON.stringify([{type:'Transport',amountMinor:6000,taxable:false},{type:'Housing',amountMinor:4000,taxable:true}]),
+  JSON.stringify([{type:'Meals',amountMinor:3500,taxable:true}])]);
  const month=companyDate().slice(0,7);
  scopeStatus(await leader.post('/api/payroll/periods').send({month}),403);
  const draft=await admin.post('/api/payroll/periods').send({month});scopeStatus(draft,201);flexPeriod=draft.body.id;
@@ -408,6 +412,56 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  assert.deepEqual((await leader.get(analyticsPath+analyticsQuery+'&departmentId='+depB)).body.datasets,[]);
  assert.ok((await admin.get(analyticsPath+analyticsQuery)).body.datasets[0].departments.some(row=>row.departmentId===depB));
  for(const bad of ['?fromMonth=2020-01&toMonth=2026-01','?fromMonth=2026-12&toMonth=2026-01','?fromMonth=2026-13&toMonth=2026-12',analyticsQuery.replace('none','invalid')])scopeStatus(await leader.get(analyticsPath+bad),400);
+ const financialPaths=['payroll-earnings','payroll-deductions','employer-cost'];
+ const financial={};
+ for(const id of financialPaths){
+  const path=reportsPath+'/analytics/'+id;
+  assert.ok((await leader.get(reportsPath)).body.analytics.some(item=>item.id===id));
+  const lookup=await leader.get(path+'/lookups');scopeStatus(lookup);assert.deepEqual(lookup.body,lookups.body);
+  const response=await leader.get(path+analyticsQuery);scopeStatus(response);
+  financial[id]=response.body;
+  assert.deepEqual(response.body.datasets[0].departments.map(row=>row.departmentId),[depA]);
+  assert.deepEqual((await leader.get(path+analyticsQuery+'&departmentId='+depB)).body.datasets,[]);
+  scopeStatus(await plain.get(path+'/lookups'),403);scopeStatus(await plain.get(path+analyticsQuery),403);
+  scopeStatus(await leader.get(path+'?fromMonth=2020-01&toMonth=2026-01'),400);
+ }
+ const earnings=financial['payroll-earnings'].datasets[0];
+ for(const key of ['basicMinor','allowanceMinor','grossMinor'])assert.equal(earnings.current[key],sum(key));
+ assert.equal(earnings.current.benefitMinor,visible.reduce((n,row)=>n+BigInt(row.benefitMinor??0),0n).toString());
+ assert.equal(BigInt(earnings.current.grossMinor),BigInt(earnings.current.basicMinor)+BigInt(earnings.current.allowanceMinor)+BigInt(earnings.current.benefitMinor));
+ assert.deepEqual(earnings.earningsTypes,[{kind:'allowance',label:'Housing',taxable:true,amountMinor:'4000'},
+  {kind:'allowance',label:'Legacy / unclassified',taxable:null,amountMinor:(BigInt(earnings.current.allowanceMinor)-10000n).toString()},
+  {kind:'allowance',label:'Transport',taxable:false,amountMinor:'6000'},
+  {kind:'benefit',label:'Meals',taxable:true,amountMinor:'3500'}]);
+ const companyEarnings=await admin.get(reportsPath+'/analytics/payroll-earnings'+analyticsQuery);scopeStatus(companyEarnings);
+ assert.ok(companyEarnings.body.datasets[0].earningsTypes.some(row=>row.taxable===null&&row.label==='Legacy / unclassified'));
+ const taxes=financial['payroll-deductions'].datasets[0].current;
+ assert.equal(taxes.deductionsMinor,dataset.current.deductionsMinor);
+ assert.equal(taxes.otherTaxMinor,sum('otherTaxMinor'));
+ assert.equal(taxes.otherDeductionMinor,sum('otherDeductionsMinor'));
+ assert.equal(taxes.staffLoanMinor,'0');
+ const employer=financial['employer-cost'].datasets[0].current;
+ assert.deepEqual(Object.keys(employer).sort(),['employeeCount','employerCostMinor','employerPensionMinor','grossMinor','netMinor'].sort());
+ assert.equal(employer.employerCostMinor,sum('employerCostMinor'));
+ assert.equal(employer.employerPensionMinor,sum('employerPensionMinor'));
+ // A payroll-only grant must not silently acquire the separate company-cost activity.
+ const payrollReader=outside;
+ const readRole=await newRole('Analytics payroll reader',['payroll.read']);
+ const readGrant=await assign(payrollReader.id,readRole.id,'departments',[depA]);
+ const readerCatalog=(await payrollReader.client.get(reportsPath)).body.analytics;
+ assert.ok(readerCatalog.some(item=>item.id==='payroll-earnings'));assert.ok(!readerCatalog.some(item=>item.id==='employer-cost'));
+ scopeStatus(await payrollReader.client.get(reportsPath+'/analytics/employer-cost/lookups'),403);
+ scopeStatus(await payrollReader.client.get(reportsPath+'/analytics/employer-cost'+analyticsQuery),403);
+ // The existing dependency grants payroll.read, but employer cost scope must still be only dept B.
+ const costRole=await newRole('Analytics company cost reader',['company_costs.read']);
+ const costGrant=await assign(payrollReader.id,costRole.id,'departments',[depB]);
+ const limitedCost=await payrollReader.client.get(reportsPath+'/analytics/employer-cost'+analyticsQuery);scopeStatus(limitedCost);
+ assert.deepEqual(limitedCost.body.datasets[0].departments.map(row=>row.departmentId),[depB]);
+ const limitedCostLookups=await payrollReader.client.get(reportsPath+'/analytics/employer-cost/lookups');scopeStatus(limitedCostLookups);
+ assert.deepEqual(limitedCostLookups.body.departments,[{id:depB,name:'B'}]);
+ const widerPayroll=await payrollReader.client.get(reportsPath+'/analytics/payroll-earnings'+analyticsQuery);scopeStatus(widerPayroll);
+ assert.deepEqual(widerPayroll.body.datasets[0].departments.map(row=>row.departmentId).sort(),[depA,depB].sort());
+ for(const grant of [readGrant,costGrant])scopeStatus(await admin.post('/api/custom-access/employees/'+payrollReader.id+'/custom-grants/'+grant.id+'/revoke').send({reason:'Analytics permission test complete'}),204);
  const stored=visible.find(row=>row.employeeId===inside.id);
  const registerResponse=await leader.get(register+'/preview'+monthQuery);
  scopeStatus(registerResponse);
@@ -443,6 +497,7 @@ test('payroll entries, snapshots and exports are scoped; department managers edi
  await q('UPDATE salary_profiles SET basic_minor=basic_minor+100 WHERE employee_id=$1',[inside.id]);
  assert.deepEqual((await leader.get(register+'/preview'+monthQuery)).body,registerResponse.body);
  assert.deepEqual((await leader.get(analyticsPath+analyticsQuery)).body,bi.body);
+ for(const id of financialPaths)assert.deepEqual((await leader.get(reportsPath+'/analytics/'+id+analyticsQuery)).body,financial[id]);
  assert.deepEqual((await leader.get(payslip+'/preview'+ownQuery)).body,slip.body);
  await q('UPDATE salary_profiles SET basic_minor=basic_minor-100 WHERE employee_id=$1',[inside.id]);
  const cost=costs.body.items.find(c=>c.id===flexPeriod);assert.equal(cost.employeeCount,visible.length);assert.equal(cost.salaryPaidMinor,visible.reduce((sum,e)=>sum+e.netMinor,0));

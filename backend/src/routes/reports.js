@@ -25,7 +25,7 @@ import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
-import { analyticsCatalog, payrollAnalyticsLookups, payrollAnalyticsSchema, readPayrollAnalytics } from '../services/reportAnalytics.js';
+import { analyticsCatalog, payrollAnalyticsLookups, payrollAnalyticsSchema, readPayrollAnalytics, financialAnalyticsDefinitions, readFinancialAnalytics } from '../services/reportAnalytics.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -235,6 +235,15 @@ router.get('/analytics/payroll-overview/lookups', requirePermission('payroll.rea
 router.get('/analytics/payroll-overview', requirePermission('payroll.read'), validate(payrollAnalyticsSchema, 'query'), wrap(async (req, res) => {
   res.json(await readPayrollAnalytics(req.user, req.query));
 }));
+
+for (const definition of financialAnalyticsDefinitions) {
+  router.get(`/analytics/${definition.id}/lookups`, requirePermission(definition.permission), wrap(async (req, res) => {
+    res.json(await payrollAnalyticsLookups(req.user, definition.permission));
+  }));
+  router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(payrollAnalyticsSchema, 'query'), wrap(async (req, res) => {
+    res.json(await readFinancialAnalytics(req.user, req.query, definition));
+  }));
+}
 
 const MAX_EXPORT_ROWS = 5000;
 const contentTypes = {

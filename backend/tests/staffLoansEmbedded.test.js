@@ -686,6 +686,12 @@ test('BI paid payroll deductions count staff loan payroll items once, excluding 
   assert.equal(BigInt(dataset.current.deductionsMinor),BigInt(actual.gross)-BigInt(actual.net));
   assert.equal(BigInt(dataset.current.otherMinor),BigInt(dataset.current.deductionsMinor)-BigInt(actual.tax)-BigInt(actual.pension)-60000n);
   assert.equal(BigInt(dataset.current.otherMinor),10000n); // legacy manual loan remains other
+  const deductions=await reply(admin.get('/api/reports/analytics/payroll-deductions?fromMonth='+month+'&toMonth='+month+'&comparison=none'));
+  const current=deductions.datasets.find(d=>d.currency==='ETB').current;
+  assert.equal(current.staffLoanMinor,'60000');
+  assert.equal(current.otherDeductionMinor,'10000');
+  assert.equal(current.deductionsMinor,dataset.current.deductionsMinor);
+  assert.equal(BigInt(current.deductionsMinor),['incomeTaxMinor','otherTaxMinor','pensionMinor','staffLoanMinor','otherDeductionMinor'].reduce((sum,key)=>sum+BigInt(current[key]),0n));
   const legacy=await reply(admin.get(base+'?fromMonth=2026-01&toMonth=2026-01&comparison=previous_month'));
   assert.equal(legacy.datasets[0].currency,null);
   assert.equal(legacy.datasets[0].comparison,null);

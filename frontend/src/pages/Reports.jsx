@@ -30,9 +30,9 @@ export default function Reports() {
   const id = useId();
   const active = analytics.length && tab === 'analytics' ? 'analytics' : 'table';
   const tabLabels = [['analytics','Analytics'],['table','Report table']];
-  function openPayrollDetails(filters) {
+  function openPayrollDetails(filters, reportId = 'payroll-register') {
     setSearch('');
-    setOpening(current=>({ revision: current.revision + 1, filters }));
+    setOpening(current=>({ revision: current.revision + 1, filters, reportId }));
     setTab('table');
     document.getElementById(`${id}-tab-table`)?.focus();
   }
@@ -60,14 +60,14 @@ export default function Reports() {
     </div>}
     {!!reports.length && <div id={`${id}-panel-table`} role={analytics.length?'tabpanel':undefined}
       aria-labelledby={analytics.length?`${id}-tab-table`:undefined} hidden={active!=='table'}>
-      <ReportTable key={opening.revision} reports={reports} today={catalog.data.today} initialFilters={opening.filters} search={search}/>
+      <ReportTable key={opening.revision} reports={reports} today={catalog.data.today} initialFilters={opening.filters} initialReportId={opening.reportId} search={search}/>
     </div>}
   </section>;
 }
 
-function ReportTable({reports,today,initialFilters,search}) {
-  const [category, setCategory] = useState(initialFilters ? 'Payroll' : '');
-  const [selected, setSelected] = useState(initialFilters ? 'payroll-register' : '');
+function ReportTable({reports,today,initialFilters,initialReportId='payroll-register',search}) {
+  const [category, setCategory] = useState(initialFilters ? reports.find(report=>report.id===initialReportId)?.group??'' : '');
+  const [selected, setSelected] = useState(initialFilters ? initialReportId : '');
   useEffect(()=>{if(search.trim())setCategory('');},[search]);
   const { categories, matches, choices, report } = reportCatalog(reports, category, search, selected);
   const picker = <div className="reports-picker">
@@ -87,7 +87,7 @@ function ReportTable({reports,today,initialFilters,search}) {
   return <section className="stack report-table-view" aria-label="Report table">
     {report
       ? <Preview key={report.id} report={report} today={today} picker={picker}
-        initialFilters={report.id==='payroll-register'?seed:null} onSeedConsumed={()=>setSeed(null)}/>
+        initialFilters={report.id===initialReportId?seed:null} onSeedConsumed={()=>setSeed(null)}/>
       : <div className="card reports-controls">{picker}</div>}
   </section>;
 }
