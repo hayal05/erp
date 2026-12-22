@@ -17,7 +17,6 @@ import DepartmentDetail from './pages/DepartmentDetail.jsx';
 import Approvals from './pages/Approvals.jsx';
 import AccessManagement from './pages/AccessManagement.jsx';
 import Announcements from './pages/Announcements.jsx';
-import Reports from './pages/Reports.jsx';
 import Attendance from './pages/Attendance.jsx';
 import HrLeave from './pages/Leave.jsx';
 import Settings from './pages/Settings.jsx';
@@ -38,6 +37,8 @@ import PortalLayout, { PortalHome } from './pages/portal/PortalLayout.jsx';
 // Placeholder pages: replaced task by task (Dashboard, Attendance, ...).
 const Placeholder = ({ title }) => <section><h1>{title}</h1></section>;
 
+const Reports = lazy(() => import('./pages/Reports.jsx'));
+const reportsPage = <Suspense fallback={<Skeleton variant="table" />}><Reports /></Suspense>;
 const TrainingDevelopment = lazy(() => import('./pages/TrainingDevelopment.jsx'));
 const trainingPage = <Suspense fallback={<Skeleton variant="table" />}><TrainingDevelopment /></Suspense>;
 const StaffLoans = lazy(() => import('./pages/StaffLoans.jsx'));
@@ -115,7 +116,7 @@ export default function App() {
           <Route path="departments/:id" element={<DepartmentDetail />} />
           <Route path="attendance" element={<Attendance />} />
           <Route path="appraisals" element={appraisalPage} />
-          <Route path="reports" element={<Reports />} />
+          <Route path="reports" element={reportsPage} />
           <Route path="qr" element={<QrAttendance />} />
           <Route path="leave" element={<HrLeave />} />
           <Route path="payroll" element={<Payroll />} />
@@ -142,7 +143,7 @@ export default function App() {
           <Route path="departments/:id" element={<DepartmentDetail />} />
           <Route path="attendance" element={<Attendance />} />
           <Route path="appraisals" element={appraisalPage} />
-          <Route path="reports" element={<Reports />} />
+          <Route path="reports" element={reportsPage} />
           <Route path="qr" element={<QrAttendance />} />
           <Route path="leave" element={<HrLeave />} />
           <Route path="payroll" element={<Payroll />} />

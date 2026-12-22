@@ -2,7 +2,7 @@ import { v } from '../middleware/validate.js';
 import { HttpError } from '../middleware/error.js';
 import { hasPermission } from './permissions.js';
 import { scopeSql } from './accessScope.js';
-import { withTransaction } from '../db/pool.js';
+import { withAnalyticsRead } from './analyticsRead.js';
 import { companyDate } from './attendance.js';
 import { config } from '../config.js';
 import { analyticsMonths, shiftMonth, monthSpan, MONTH_PATTERN } from '../../../shared/analyticsPeriods.mjs';
@@ -36,8 +36,7 @@ function scopedWhere(user,def,args){
 }
 export async function workforceAnalyticsLookups(user,def){
   checkAccess(user,def);
-  return withTransaction(async db=>{
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return withAnalyticsRead(async db=>{
     const args=[],scope=scopedWhere(user,def,args);
     const {rows}=await db.query(`SELECT DISTINCT e.department_id AS id,d.name FROM employees e
       JOIN departments d ON d.id=e.department_id WHERE ${scope} ORDER BY d.name,e.department_id`,args);
@@ -189,8 +188,7 @@ async function readEvents(db,user,def,filters){
 
 export async function readWorkforceAnalytics(user,def,filters){
   checkAccess(user,def);
-  return withTransaction(async db=>{
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return withAnalyticsRead(async db=>{
     return def.snapshot?readSnapshot(db,user,def,filters):readEvents(db,user,def,filters);
   });
 }

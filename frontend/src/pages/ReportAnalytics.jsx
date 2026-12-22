@@ -14,13 +14,14 @@ import { comparisonOptions, periodOptions, rangeForPeriod, validateAnalyticsRang
   percentChange, sharePercent, currencyLabel, chartPercent, trendBounds, selectDataset } from './analyticsView.js';
 
 // Associate results with the exact submitted query and refresh revision.
-function useAnalyticsResult(path, submitted) {
+function useAnalyticsResult(path, submitted, active) {
   const refresh = usePageRefresh();
   const [revision,setRevision] = useState(0);
   const query = JSON.stringify(submitted);
   const key = JSON.stringify([path,query,revision,refresh]);
   const [result,setResult] = useState(null);
   useEffect(() => {
+    if(!active){setResult(null);return;}
     const controller = new AbortController();
     get(path,JSON.parse(query),{signal:controller.signal}).then(data => {
       if(!controller.signal.aborted)setResult({key,data,error:''});
@@ -28,12 +29,12 @@ function useAnalyticsResult(path, submitted) {
       if(!controller.signal.aborted)setResult({key,data:null,error:error.message||'Could not load analytics'});
     });
     return () => controller.abort();
-  },[key,query,path]);
-  const current = result?.key === key ? result : null;
-  return {data:current?.data??null,loading:!current,error:current?.error??'',reload:()=>setRevision(n=>n+1)};
+  },[key,query,path,active]);
+  const current = active && result?.key === key ? result : null;
+  return {data:current?.data??null,loading:active&&!current,error:current?.error??'',reload:()=>setRevision(n=>n+1)};
 }
 
-export default function ReportAnalytics({ items, today, onReport }) {
+export default function ReportAnalytics({ items, today, onReport, active=true }) {
   const [selected,setSelected] = useState(items[0]?.id ?? '');
   const [opening,setOpening]=useState({revision:0,preset:null,id:null});
   const [selectedView,setSelectedView]=useState(null);
@@ -56,14 +57,14 @@ export default function ReportAnalytics({ items, today, onReport }) {
     <Field label="Analysis" as="select" value={analysis.id} options={items.filter(item=>item.group===analysis.group).map(item=>({label:item.title,value:item.id}))}
       onChange={e=>choose(e.target.value)} />
   </>;
-  return <AnalyticsSelection key={analysis.id+':'+opening.revision} analysis={analysis} picker={picker} today={today} onReport={onReport}
+  return <AnalyticsSelection key={analysis.id+':'+opening.revision} analysis={analysis} picker={picker} today={today} onReport={onReport} active={active}
     controls={controls} savedView={savedView} preset={opening.id===analysis.id?opening.preset:null}
     onSaved={view=>{setSelectedView(view.id);saved.reload();}}/>;
 }
 
 // Each new analysis registers its workspace here; the catalog/lookup shell is shared.
 const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost','workforce-overview','workforce-turnover','workforce-progress','workforce-recruitment','attendance-intelligence','leave-intelligence','leave-balance-intelligence','appraisal-intelligence','training-intelligence','loan-portfolio','loan-ledger','settlement-liabilities','settlement-transfers'].map(id=>[id,AnalyticsWorkspace]));
-function AnalyticsSelection({analysis,picker,today,onReport,controls,savedView,preset,onSaved}) {
+function AnalyticsSelection({analysis,picker,today,onReport,controls,savedView,preset,onSaved,active}) {
   const Workspace=analyticsWorkspaces[analysis.id];
   const lookups=useResource(Workspace?`/reports/analytics/${analysis.id}/lookups`:null);
   if(!Workspace)return <div className="card analytics-empty" role="alert">This analysis is unavailable.</div>;
@@ -71,9 +72,9 @@ function AnalyticsSelection({analysis,picker,today,onReport,controls,savedView,p
     <div className="card analytics-toolbar">{picker}</div><div className="card analytics-advanced-bar">{controls}</div>
     <ResourceState loading={lookups.loading} error={lookups.error} onRetry={lookups.reload}/>
   </div>;
-  return <Workspace {...{analysis,picker,today,onReport,controls,savedView,preset,onSaved}} lookups={lookups.data}/>;
+  return <Workspace {...{analysis,picker,today,onReport,controls,savedView,preset,onSaved,active}} lookups={lookups.data}/>;
 }
-function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,savedView,preset,onSaved}) {
+function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,savedView,preset,onSaved,active}) {
   const workforce=analysis.id.startsWith('workforce-'),portfolio=analysis.id==='loan-portfolio',snapshot=analysis.id==='workforce-overview'||portfolio;
   const loan=analysis.id.startsWith('loan-'),settlement=analysis.id.startsWith('settlement-'),loanFinance=loan||settlement;
   const operational=analysis.id.endsWith('-intelligence'),annual=analysis.id==='leave-balance-intelligence',cycle=analysis.id==='appraisal-intelligence';
@@ -86,7 +87,7 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,sav
   const [drillHistory,setDrillHistory]=useState([]);
   const [saveDialog,setSaveDialog]=useState(false);
   const [error,setError]=useState('');
-  const result=useAnalyticsResult(`/reports/analytics/${analysis.id}`,submitted);
+  const result=useAnalyticsResult(`/reports/analytics/${analysis.id}`,submitted,active);
   const dataset=selectDataset(result.data?.datasets??[],currencyKey);
   const Results=analysis.id==='payroll-overview'?PayrollAnalyticsResults:FinancialAnalyticsResults;
   const dirty=Object.keys(filters).some(key=>filters[key]!==submitted[key]);

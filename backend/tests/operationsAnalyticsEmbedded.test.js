@@ -259,3 +259,41 @@ test('BI Excel and PDF export fresh scoped aggregates, including comparison and 
   const audit=await q("SELECT details FROM audit_logs WHERE action='report.export' AND entity_id='attendance-intelligence'");
   assert.ok(audit.rows.some(r=>r.details.analytics===true&&r.details.format==='xlsx'&&r.details.rowCount===rows.length));
 });
+
+test('BI read guard uses transaction-local timeout settings and releases the transaction on failure',async()=>{
+  const {withAnalyticsRead}=await import('../src/services/analyticsRead.js');
+  const settings=`SELECT current_setting('statement_timeout') AS statement,
+    current_setting('lock_timeout') AS lock,current_setting('transaction_read_only') AS read_only,
+    current_setting('transaction_isolation') AS isolation`;
+  const before=(await q(settings)).rows[0];
+  const inside=await withAnalyticsRead(async connection=>(await connection.query(settings)).rows[0]);
+  assert.equal(inside.statement,'30s');assert.equal(inside.lock,'5s');
+  assert.equal(inside.read_only,'on');assert.equal(inside.isolation,'repeatable read');
+  assert.deepEqual((await q(settings)).rows[0],before);
+  await assert.rejects(withAnalyticsRead(async connection=>{
+    await connection.query("UPDATE departments SET name=name WHERE id=$1",[depA]);
+  }),{code:'25006'});
+  assert.deepEqual((await q(settings)).rows[0],before);
+  await assert.rejects(withAnalyticsRead(()=>{throw Object.assign(new Error('private SQL details'),{code:'57014'});}),
+    {status:503,code:'analytics_timeout'});
+  assert.deepEqual((await q(settings)).rows[0],before);
+  assert.equal((await withAnalyticsRead(connection=>connection.query('SELECT 1 AS n'))).rows[0].n,1);
+});
+
+test('BI indexes migrate on the complete schema and timeout response does not leak SQL details',async()=>{
+  const indexes=(await q("SELECT indexname FROM pg_indexes WHERE indexname LIKE '%_analytics_idx' OR indexname='payroll_entry_items_staff_loan_entry_cover_idx'")).rows.map(r=>r.indexname);
+  for(const name of ['payroll_entry_items_staff_loan_entry_cover_idx','leave_requests_start_date_analytics_idx',
+    'training_records_start_on_analytics_idx','vacancy_applications_applied_at_analytics_idx',
+    'payroll_settlements_payment_date_analytics_idx','audit_logs_employee_departure_analytics_idx'])assert.ok(indexes.includes(name),name);
+  const connect=pool.connect;
+  pool.connect=async()=>({query:async(sql,args)=>{
+    if(sql.includes('set_config'))throw Object.assign(new Error('private SQL details'),{code:'57014'});
+    return q(sql,args);
+  },release(){}});
+  try{
+    const body=await expect(admin.get(base+'attendance-intelligence'+range),503);
+    assert.equal(body.error.code,'analytics_timeout');
+    assert.match(body.error.message,/Narrow the filters or retry/);
+    assert.ok(!JSON.stringify(body).includes('private SQL details'));
+  }finally{pool.connect=connect;}
+});

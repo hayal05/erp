@@ -2,7 +2,7 @@ import { v } from '../middleware/validate.js';
 import { HttpError } from '../middleware/error.js';
 import { hasPermission } from './permissions.js';
 import { scopeSql } from './accessScope.js';
-import { withTransaction } from '../db/pool.js';
+import { withAnalyticsRead } from './analyticsRead.js';
 import { analyticsMonths, MONTH_PATTERN, comparisonMonth } from '../../../shared/analyticsPeriods.mjs';
 
 const payrollPermission = 'payroll.read';
@@ -36,16 +36,20 @@ export const payrollAnalyticsSchema = {
   comparison: v.enum({ values: ['previous_month', 'previous_year', 'none'], default: 'previous_month' }),
 };
 
-const loanJoin = `LEFT JOIN LATERAL (SELECT sum(i.amount_minor) AS amount FROM payroll_entry_items i
-  WHERE i.entry_id=pe.id AND i.kind='staff_loan_repayment') loan ON TRUE`;
+const loanJoin = `LEFT JOIN (
+  SELECT i.entry_id,sum(i.amount_minor) AS amount FROM payroll_entry_items i
+    JOIN payroll_entries le ON le.id=i.entry_id JOIN payroll_periods lp ON lp.id=le.period_id
+  WHERE i.kind='staff_loan_repayment' AND lp.status='paid'
+    AND lp.period_month >= $1::date AND lp.period_month <= $2::date
+  GROUP BY i.entry_id
+) loan ON loan.entry_id=pe.id`;
 const paidJoin = `FROM payroll_periods p JOIN payroll_entries pe ON pe.period_id=p.id
   JOIN employees e ON e.id=pe.employee_id LEFT JOIN departments d ON d.id=e.department_id`;
 const currencySql = "NULLIF(p.config_snapshot->'settings'->>'currencyCode','')";
 
 // Only departments and months containing paid entries the caller can see.
 export async function payrollAnalyticsLookups(user, permission = payrollPermission) {
-  return withTransaction(async db => {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return withAnalyticsRead(async db => {
     const args = [], scope = scopeSql(user, permission, 'e', args);
     const { rows } = await db.query(`SELECT e.department_id AS id, d.name,
       to_char(max(p.period_month),'YYYY-MM') AS latest_month ${paidJoin}
@@ -147,8 +151,7 @@ export async function readPayrollAnalytics(user, filters) {
   }
   // At most 24 requested months plus comparison lookback. Scope is applied
   // before any grouping or totals; the source fields are saved paid payroll.
-  return withTransaction(async db => {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return withAnalyticsRead(async db => {
     const args = [earliest + '-01', filters.toMonth + '-01', filters.departmentId ?? null];
     const scope = scopeSql(user, payrollPermission, 'e', args);
     const { rows } = await db.query(`SELECT to_char(p.period_month,'YYYY-MM') AS month, ${currencySql} AS currency,
@@ -187,8 +190,7 @@ export async function readFinancialAnalytics(user, filters, definition) {
   } catch (err) {
     throw new HttpError(400, err.message, 'validation');
   }
-  return withTransaction(async db => {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return withAnalyticsRead(async db => {
     const args = [earliest+'-01', filters.toMonth+'-01', filters.departmentId ?? null];
     const scope = scopeSql(user, definition.permission, 'e', args);
     const where = `WHERE p.status='paid' AND p.period_month >= $1::date AND p.period_month <= $2::date

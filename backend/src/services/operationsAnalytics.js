@@ -2,7 +2,7 @@ import {v} from '../middleware/validate.js';
 import {HttpError} from '../middleware/error.js';
 import {hasPermission} from './permissions.js';
 import {scopeSql} from './accessScope.js';
-import {withTransaction} from '../db/pool.js';
+import {withAnalyticsRead} from './analyticsRead.js';
 import {companyDate} from './attendance.js';
 import {workforcePeriodSchema,workforceRange} from './workforceAnalytics.js';
 import {leaveDefaultJoin,leaveYearAvailable} from './leaveTypes.js';
@@ -21,12 +21,7 @@ export const operationsSchema=def=>def.annual?{departmentId:v.int({min:1}),year:
 function access(user,def){
   if(!operationsDefinitions.includes(def)||!hasPermission(user,def.permission))throw new HttpError(403,'This activity is not allowed','forbidden');
 }
-async function transaction(work){
-  return withTransaction(async db=>{
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    return work(db);
-  });
-}
+const transaction=withAnalyticsRead;
 export async function operationsLookups(user,def){
   access(user,def);
   return transaction(async db=>{
@@ -133,7 +128,8 @@ async function readPeriod(db,user,def,filters){
   if(def.id==='attendance-intelligence')args.push(today);
   if(def.cycle)args.push(filters.cycleId??null);
   const scope=scopeSql(user,def.permission,'e',args);
-  const scoped=`SELECT e.id,e.department_id,d.name AS department_name FROM employees e LEFT JOIN departments d ON d.id=e.department_id
+  const attendance=def.id==='attendance-intelligence';
+  const scoped=`SELECT e.id,e.department_id${attendance?'':',d.name AS department_name'} FROM employees e ${attendance?'':'LEFT JOIN departments d ON d.id=e.department_id'}
     WHERE ($3::bigint IS NULL OR e.department_id=$3) AND ${scope}`;
   const dateWhere=col=>`${col}>=$1::date AND ${col}<$2::date`;
   const identity='s.department_id,s.department_name';
@@ -141,11 +137,14 @@ async function readPeriod(db,user,def,filters){
   let sql;
   if(def.id==='attendance-intelligence'){
     // Read-only: never fill missing attendance or reinterpret missing days as absences.
-    sql=`SELECT ${month('a.work_date')} AS month,${identity},a.status AS kind,
-      count(*)::int AS n,sum(a.late_minutes)::text AS minutes
-      FROM scoped s JOIN attendance_records a ON a.employee_id=s.id
-      WHERE ${dateWhere('a.work_date')} AND a.work_date<=$4::date
-      GROUP BY month,${identity},a.status`;
+    sql=`SELECT to_char(g.month_start,'YYYY-MM') AS month,g.department_id,d.name AS department_name,g.kind,g.n,g.minutes
+      FROM (
+        SELECT date_trunc('month',a.work_date::timestamp)::date AS month_start,s.department_id,a.status AS kind,
+          count(*)::int AS n,sum(a.late_minutes)::text AS minutes
+        FROM scoped s JOIN attendance_records a ON a.employee_id=s.id
+        WHERE ${dateWhere('a.work_date')} AND a.work_date<=$4::date
+        GROUP BY month_start,s.department_id,a.status
+      ) g LEFT JOIN departments d ON d.id=g.department_id`;
   }else if(def.id==='leave-intelligence'){
     sql=`SELECT ${month('r.start_date')} AS month,${identity},r.status AS kind,t.id AS type_id,
       COALESCE(r.leave_type_name,t.name) AS type_name,count(*)::int AS n,sum(r.days)::text AS days

@@ -56,7 +56,7 @@ export default function Reports() {
         onClick={()=>setTab(value)} onKeyDown={event=>moveTab(event,value)}>{label}</button>)}
     </div>}
     {!!analytics.length && <div id={`${id}-panel-analytics`} role="tabpanel" aria-labelledby={`${id}-tab-analytics`} hidden={active!=='analytics'}>
-      <ReportAnalytics items={analytics} today={catalog.data.today} onReport={openPayrollDetails}/>
+      <ReportAnalytics active={active==='analytics'} items={analytics} today={catalog.data.today} onReport={openPayrollDetails}/>
     </div>}
     {!!reports.length && <div id={`${id}-panel-table`} role={analytics.length?'tabpanel':undefined}
       aria-labelledby={analytics.length?`${id}-tab-table`:undefined} hidden={active!=='table'}>

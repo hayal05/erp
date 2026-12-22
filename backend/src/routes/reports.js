@@ -28,6 +28,7 @@ import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanR
 import { analyticsRegistry, availableAnalytics, authorizedAnalysis } from '../services/analyticsRegistry.js';
 import { listSavedViews, storeSavedView, deleteSavedView } from '../services/analyticsSavedViews.js';
 import { renderAnalyticsExport } from '../services/analyticsExport.js';
+import { withAnalyticsExport } from '../services/analyticsRead.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -266,7 +267,7 @@ for(const definition of analyticsRegistry){
       const def=authorizedAnalysis(req.user,definition.id);
       const {datasetKey,...filters}=req.query;
       const result=await def.read(req.user,filters);
-      const {buffer,rowCount}=await renderAnalyticsExport(def,result,filters,datasetKey,format);
+      const {buffer,rowCount}=await withAnalyticsExport(()=>renderAnalyticsExport(def,result,filters,datasetKey,format));
       await audit({query},{actorId:req.user.id,action:'report.export',entityType:'report',entityId:def.id,
         details:{report:def.id,format,filters,datasetKey:datasetKey??null,rowCount,analytics:true}});
       const stamp=filters.fromMonth?filters.fromMonth+'-to-'+filters.toMonth:filters.year??result.asOf??companyDate();

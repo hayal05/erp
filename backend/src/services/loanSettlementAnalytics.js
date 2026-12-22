@@ -2,11 +2,11 @@ import {v} from '../middleware/validate.js';
 import {HttpError} from '../middleware/error.js';
 import {hasPermission} from './permissions.js';
 import {permissionScope,scopeSql} from './accessScope.js';
-import {withTransaction} from '../db/pool.js';
+import {withAnalyticsRead} from './analyticsRead.js';
 import {companyDate} from './attendance.js';
 import {staffLoanReportLookups} from './staffLoanReports.js';
 import {staffLoanMonitoringColumns,staffLoanMonitorJoin} from './staffLoans.js';
-import {LIABILITY_CTE,SETTLEMENT_KINDS} from './settlements.js';
+import {BOUNDED_LIABILITY_CTE,SETTLEMENT_KINDS} from './settlements.js';
 import {workforcePeriodSchema,workforceRange} from './workforceAnalytics.js';
 
 const loanRead='staff_loans.read',settlementRead='settlements.read';
@@ -27,14 +27,11 @@ export const loanSettlementSchema=def=>def.snapshot
 function access(user,def){
   if(!loanSettlementDefinitions.includes(def)||!permitted(user,def))throw new HttpError(403,'This activity is not allowed','forbidden');
 }
-const tx=work=>withTransaction(async db=>{
-  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  return work(db);
-});
+const tx=withAnalyticsRead;
 export async function loanSettlementLookups(user,def){
   access(user,def);
   const today=companyDate();
-  if(def.loan)return {...await staffLoanReportLookups(user),latestMonth:today.slice(0,7)};
+  if(def.loan)return {...await staffLoanReportLookups(user,{analytics:true}),latestMonth:today.slice(0,7)};
   // Settlement payments are company-wide; never expose a department selector
   // or use a payroll-reader's broader/narrower employee scope.
   return {latestMonth:today.slice(0,7)};
@@ -176,7 +173,7 @@ export function buildSettlementLiabilities(rows,filters,today){
 async function readLiabilities(db,filters){
   const today=companyDate(),range=workforceRange(filters,today,{allowFuture:true});
   // Reuse the exact existing settlement liability and payment aggregate.
-  const {rows}=await db.query(`${LIABILITY_CTE}
+  const {rows}=await db.query(`${BOUNDED_LIABILITY_CTE}
     SELECT to_char(period_month,'YYYY-MM') AS month,to_char(paid_on,'YYYY-MM-DD') AS paid_on,NULLIF(currency,'') AS currency,
     tax_due::text AS "taxDueMinor",tax_settled::text AS "taxSettledMinor",
     (employee_pension+employer_pension)::text AS "pensionDueMinor",pension_settled::text AS "pensionSettledMinor",
