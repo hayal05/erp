@@ -19,7 +19,7 @@ export const departmentChanged = (f, d) => buildDepartment(f).name !== d.name;
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export const departmentRow = (d) => ({ id: d.id, name: d.name, employees: d.employeeCount ?? 0, positions: d.positionCount ?? 0 });
+export const departmentRow = (d) => ({ id: d.id, code: d.code ?? '—', name: d.name, employees: d.employeeCount ?? 0, positions: d.positionCount ?? 0 });
 
 // What the delete dialog should say. `blocked` is true when the counts already show the server will refuse; the server stays the
 // authority (counts can be stale), and its own message is shown if it refuses anyway. Positions are named first, like the server does.

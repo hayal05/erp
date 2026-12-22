@@ -18,9 +18,9 @@ router.use((req,res,next)=>['GET','HEAD'].includes(req.method)?next():requirePer
 router.param('id',(req,res,next,id)=>{if(!['GET','HEAD'].includes(req.method))return next();assertDepartmentReadScope({query},req.user,'organization.read',id).then(()=>next(),next);});
 router.use('/:id/positions', departmentPositions); // list + create positions of one department (task 6.3)
 
-const toDepartment = (r) => ({ id: Number(r.id), name: r.name, employeeCount: r.employee_count, positionCount: r.position_count });
+const toDepartment = (r) => ({ id: Number(r.id), code: r.code, name: r.name, employeeCount: r.employee_count, positionCount: r.position_count });
 // One column list for the list, the detail and every write response, so they always carry the same counts (task 6.4).
-const SELECT = `SELECT d.id, d.name, (SELECT count(*)::int FROM employees e WHERE e.department_id = d.id) AS employee_count,
+const SELECT = `SELECT d.id, d.code, d.name, (SELECT count(*)::int FROM employees e WHERE e.department_id = d.id) AS employee_count,
   (SELECT count(*)::int FROM positions p WHERE p.department_id = d.id) AS position_count FROM departments d`;
 async function findDepartment(db, id) {
   const { rows: [r] } = await db.query(`${SELECT} WHERE d.id = $1`, [id]);
@@ -32,7 +32,7 @@ router.get('/', validate(departmentListQuery, 'query'), wrap(async (req, res) =>
   const q = req.query;
   const params = q.search ? [likePattern(q.search)] : [];
   const scope=departmentScopeSql(req.user,'organization.read','d.id',params);
-  const where = `WHERE ${scope}`+(q.search ? ` AND d.name ILIKE $1 ESCAPE '\\'` : '');
+  const where = `WHERE ${scope}`+(q.search ? ` AND (d.name ILIKE $1 ESCAPE '\\' OR d.code ILIKE $1 ESCAPE '\\')` : '');
   const [{ rows }, { rows: [{ n: total }] }] = await Promise.all([
     query(`${SELECT} ${where} ORDER BY lower(d.name), d.id
             LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, q.pageSize, pageOffset(q)]),
@@ -54,8 +54,8 @@ router.get('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
 
 router.post('/', validate(departmentBody), wrap(async (req, res) => {
   const created = await withTransaction(async (db) => {
-    const { rows: [row] } = await db.query('INSERT INTO departments (name) VALUES ($1) RETURNING id', [req.body.name]);
-    await audit(db, { actorId: req.user.id, action: 'department.create', entityType: 'department', entityId: row.id, details: { name: req.body.name } });
+    const { rows: [row] } = await db.query('INSERT INTO departments (name) VALUES ($1) RETURNING id, code', [req.body.name]);
+    await audit(db, { actorId: req.user.id, action: 'department.create', entityType: 'department', entityId: row.id, details: { name: req.body.name, code: row.code } });
     return findDepartment(db, row.id);
   }).catch((err) => { throw translateDbError(err); });
   res.status(201).json(created);
@@ -64,12 +64,12 @@ router.post('/', validate(departmentBody), wrap(async (req, res) => {
 router.patch('/:id', validate(idParams, 'params'), validate(departmentBody), wrap(async (req, res) => {
   const { id } = req.params;
   const updated = await withTransaction(async (db) => {
-    const { rows: [cur] } = await db.query('SELECT name FROM departments WHERE id = $1 FOR UPDATE', [id]);
+    const { rows: [cur] } = await db.query('SELECT name, code FROM departments WHERE id = $1 FOR UPDATE', [id]);
     if (!cur) throw notFound();
     if (cur.name !== req.body.name) {
       await db.query('UPDATE departments SET name = $2 WHERE id = $1', [id, req.body.name]);
       await audit(db, { actorId: req.user.id, action: 'department.update', entityType: 'department', entityId: id,
-        details: { changes: { name: { from: cur.name, to: req.body.name } } } });
+        details: { code: cur.code, changes: { name: { from: cur.name, to: req.body.name } } } });
     }
     return findDepartment(db, id);
   }).catch((err) => { throw translateDbError(err); });
@@ -82,7 +82,7 @@ router.patch('/:id', validate(idParams, 'params'), validate(departmentBody), wra
 router.delete('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
   const { id } = req.params;
   await withTransaction(async (db) => {
-    const { rows: [cur] } = await db.query('SELECT name FROM departments WHERE id = $1 FOR UPDATE', [id]);
+    const { rows: [cur] } = await db.query('SELECT name, code FROM departments WHERE id = $1 FOR UPDATE', [id]);
     if (!cur) throw notFound();
     if ((await db.query('SELECT 1 FROM positions WHERE department_id = $1 LIMIT 1', [id])).rowCount) {
       throw new HttpError(409, 'Department still has positions. Delete its positions first.', 'in_use');
@@ -94,7 +94,7 @@ router.delete('/:id', validate(idParams, 'params'), wrap(async (req, res) => {
       if (isFkViolation(err)) throw new HttpError(409, 'Department still has employees. Move them first.', 'in_use');
       throw err;
     }
-    await audit(db, { actorId: req.user.id, action: 'department.delete', entityType: 'department', entityId: id, details: { name: cur.name } });
+    await audit(db, { actorId: req.user.id, action: 'department.delete', entityType: 'department', entityId: id, details: { name: cur.name, code: cur.code } });
   });
   res.sendStatus(204);
 }));

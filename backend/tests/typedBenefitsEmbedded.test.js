@@ -33,6 +33,7 @@ before(async()=>{
  priorFingerprint=await fingerprint({query:q},policy);
  await db.exec(await fs.readFile(new URL(files.find(f=>f.startsWith('035_')),dir),'utf8'));
  afterFingerprint=await fingerprint({query:q},policy);
+ await db.exec(await fs.readFile(new URL('049_department_codes.sql',dir),'utf8'));
 });
 after(()=>db.close());
 

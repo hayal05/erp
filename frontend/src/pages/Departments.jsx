@@ -62,6 +62,7 @@ export default function Departments() {
   }
 
   const columns = [
+    { key: 'code', header: 'Department code', className: 'nowrap' },
     { key: 'name', header: 'Department', render: (r) => <strong><WorkspaceLink to={`/hr/departments/${r.id}`}>{r.name}</WorkspaceLink></strong> },
     { key: 'positions', header: 'Positions', align: 'num' },
     { key: 'employees', header: 'Employees', align: 'num' },
@@ -83,7 +84,7 @@ export default function Departments() {
       <div className="row between organization-heading">
         <h1>Departments</h1>
         <div className="organization-controls">
-          <Field label="Search departments" type="search" placeholder="Department name" value={searchText} maxLength={100}
+          <Field label="Search departments" type="search" placeholder="Department name or code" value={searchText} maxLength={100}
             onChange={(e) => { setSearchText(e.target.value); setPage(1); }} />
           {canManage && <Button size="sm" variant="primary" onClick={() => setDialog({ department: null })}><Plus size={16} aria-hidden="true" /> Add department</Button>}
         </div>

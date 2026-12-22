@@ -23,6 +23,7 @@ const day=(offset=0,y=year)=>{const d=new Date(Date.UTC(y,6,1));while(d.getUTCDa
 before(async()=>{
  const dir=new URL('../../database/migrations/',import.meta.url),files=(await fs.readdir(dir)).filter(f=>f.endsWith('.sql')).sort();
  for(const f of files.filter(f=>f<'037_'))await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
+ await db.exec(await fs.readFile(new URL('049_department_codes.sql',dir),'utf8'));
  root=(await seedAdmin({username:'root',password})).id;admin=await signIn(app,{username:'root',password});
  shift=(await q("INSERT INTO shifts(name,start_time,end_time) VALUES('Day','08:00','17:00') RETURNING id")).rows[0].id;
  dept=await reply(admin.post('/api/departments').send({name:'Operations'}),201);

@@ -211,6 +211,8 @@ natra-erp/
 
 HR sidebar: **Departments**, right after Employees. Add a department there, then open it to manage its **positions**.
 
+- **Department codes:** migration 049 assigns existing departments unique codes in ID order starting at `000` (`001`, `002`, …). New departments receive their code when created/approved; it is read-only, searchable by name or code, preserved on rename, and never reused after deletion. Sequence allocation may leave gaps after a failed/rolled-back create; it grows beyond three digits when needed. Employee and position relationships keep their existing internal department IDs.
+
 - **A position** is a job inside one department with a default monthly salary: basic salary, named monthly allowances with individual taxable checkboxes, and package pension flags. Position allowance defaults can be overridden by matching job grade types. Departments do not have allowances. The resolved package is copied into the employee salary profile.
 - **New employee:** choose the department, then a position. The form shows the salary the position gives; saving the employee also saves that salary, in one step (if either fails, neither is saved). The job title becomes the position name. With no position, nothing changes from before: no salary is created until HR sets one with the **Salary** button.
 - **Changing an employee's position:** the form shows the **current salary beside the new position's salary** and a checkbox, **Apply new position salary**, checked by default. Unchecking it keeps the current salary (for exceptional cases). Removing a position keeps the salary and the last job title.
