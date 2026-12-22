@@ -26,6 +26,7 @@ import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
 import { analyticsCatalog, payrollAnalyticsLookups, payrollAnalyticsSchema, readPayrollAnalytics, financialAnalyticsDefinitions, readFinancialAnalytics } from '../services/reportAnalytics.js';
+import { workforceAnalyticsCatalog, workforceAnalyticsDefinitions, workforceAnalyticsLookups, workforceSnapshotSchema, workforcePeriodSchema, readWorkforceAnalytics } from '../services/workforceAnalytics.js';
 import { pageSchema } from '../services/sql.js';
 import { companyDate } from '../services/attendance.js';
 import { readAttendanceRecords } from './attendanceRecords.js';
@@ -198,7 +199,7 @@ router.get('/', (req, res) => {
       (!report.companyWide || permissionScope(req.user, report.permission) === null) &&
       (!report.additionalPermission || hasPermission(req.user, report.additionalPermission)))
     .map(([id, report]) => metadata(id, report));
-  res.json({ items, analytics: analyticsCatalog(req.user), today: companyDate() });
+  res.json({ items, analytics: [...analyticsCatalog(req.user), ...workforceAnalyticsCatalog(req.user)], today: companyDate() });
 });
 
 router.get('/employee-lookups', requirePermission('employees.read'), wrap(async (req, res) => {
@@ -242,6 +243,16 @@ for (const definition of financialAnalyticsDefinitions) {
   }));
   router.get(`/analytics/${definition.id}`, requirePermission(definition.permission), validate(payrollAnalyticsSchema, 'query'), wrap(async (req, res) => {
     res.json(await readFinancialAnalytics(req.user, req.query, definition));
+  }));
+}
+
+for (const definition of workforceAnalyticsDefinitions) {
+  const guards=definition.permissions.map(permission=>requirePermission(permission));
+  router.get(`/analytics/${definition.id}/lookups`, ...guards, wrap(async (req,res)=>{
+    res.json(await workforceAnalyticsLookups(req.user,definition));
+  }));
+  router.get(`/analytics/${definition.id}`, ...guards, validate(definition.snapshot?workforceSnapshotSchema:workforcePeriodSchema,'query'), wrap(async (req,res)=>{
+    res.json(await readWorkforceAnalytics(req.user,definition,req.query));
   }));
 }
 

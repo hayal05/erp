@@ -295,10 +295,10 @@ try{
  assert.match(reportPicker, /<option value="Attendance">Attendance<\/option>/);
  assert.match(reportPicker, /<option value="Payroll">Payroll<\/option>/);
  assert.match(reportPicker, /Choose a report/);
- fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'},{id:'payroll-earnings',group:'Payroll',title:'Earnings, allowances & benefits'},{id:'payroll-deductions',group:'Payroll',title:'Taxes, pension & deductions'},{id:'employer-cost',group:'Finance',title:'Employer cost analysis'}];
+ fixtures['/reports'].analytics=[{id:'payroll-overview',group:'Payroll',title:'Payroll overview'},{id:'payroll-earnings',group:'Payroll',title:'Earnings, allowances & benefits'},{id:'payroll-deductions',group:'Payroll',title:'Taxes, pension & deductions'},{id:'employer-cost',group:'Finance',title:'Employer cost analysis'},{id:'workforce-overview',group:'Workforce',title:'Workforce overview'}];
  fixtures['/reports/analytics/payroll-overview/lookups']={latestMonth:'2026-10',departments:[{id:1,name:'Operations'}]};
  const biTabs=await render('pages/Reports.jsx');
- for(const label of ['Analytics','Report table','Payroll overview','Earnings, allowances &amp; benefits','Taxes, pension &amp; deductions','Finance','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
+ for(const label of ['Analytics','Report table','Payroll overview','Earnings, allowances &amp; benefits','Taxes, pension &amp; deductions','Finance','Workforce','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
  assert.match(biTabs,/role="tab"[^>]*aria-selected="true"/);
  assert.match(biTabs,/role="tabpanel"[^>]*hidden=""/);
  delete fixtures['/reports'].analytics;
@@ -323,6 +323,46 @@ try{
   for(const label of [...labels,'Department analysis','View employee details','Monthly values','No data'])assert.ok(markup.includes(label),id+' '+label);
   assert.match(markup,/conic-gradient/);
  }
+ const workforceAnalyses=[{id:'workforce-overview',group:'Workforce',title:'Workforce overview'},
+  {id:'workforce-turnover',group:'Workforce',title:'Hiring & recorded departures'},
+  {id:'workforce-progress',group:'Workforce',title:'Career progression'},
+  {id:'workforce-recruitment',group:'Workforce',title:'Internal recruitment'}];
+ for(const item of workforceAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}]};
+ const snapshotToolbar=await render('pages/ReportAnalytics.jsx','default',{items:workforceAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Workforce overview','Hiring &amp; recorded departures','Career progression','Internal recruitment','Department','Apply'])assert.ok(snapshotToolbar.includes(label),label);
+ assert.ok(!snapshotToolbar.includes('Last 6 months'));
+ assert.ok(!snapshotToolbar.includes('Previous period'));
+ const periodToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[workforceAnalyses[3]],today:'2026-12-22',onReport(){}});
+ for(const label of ['Current month','Last 6 months','Applicant department','Previous period','Same period last year'])assert.ok(periodToolbar.includes(label),label);
+ const snapshot={asOf:'2026-12-22',departmentId:1,
+  current:{registered:1000,active:900,suspended:10,terminated:20,resigned:60,unclassified:10},
+  gender:{male:450,female:445,unrecorded:5},employment:{full_time:700,part_time:50,contract:100,intern:50},
+  age:{under_25:100,'25_34':350,'35_44':300,'45_54':100,'55_plus':50,unrecorded:0},
+  tenure:{under_1:90,'1_4':400,'5_9':300,'10_plus':110,not_started:0},departments:[]};
+ snapshot.departments=Array.from({length:13},(_,i)=>({id:i+1,departmentId:i+1,departmentName:'Operations '+(i+1),...snapshot.current}));
+ const snapshotMarkup=await render('pages/WorkforceAnalytics.jsx','WorkforceSnapshotResults',{data:snapshot,dirty:true,onReport(){}});
+ for(const label of ['Registered employees','1,000','Active employees','Active headcount by department','Gender distribution','Age distribution','Tenure','Employment status','Department headcount','View employee directory','1–12 of 13'])assert.ok(snapshotMarkup.includes(label),label);
+ assert.match(snapshotMarkup,/disabled=""[^>]*>View employee directory/);
+ const workforceFixtures=[
+  {id:'workforce-turnover',current:{hires:30,departures:8,terminated:2,resigned:6,total:38},labels:['Monthly starts and departures','Recorded starts','Recorded departures','historical turnover rate']},
+  {id:'workforce-progress',current:{promotion:15,demotion:3,lateral_transfer:10,total:28},labels:['Monthly career movements','Promotions','Demotions','Lateral transfers','Movement composition']},
+  {id:'workforce-recruitment',current:{applied:10,shortlisted:15,selected:5,rejected:2,total:32,vacancies:2},labels:['Application cohorts by month','Applications received','Vacancies with applications','Currently selected','Current application outcomes','All applications']},
+ ];
+ for(const {id,current,labels} of workforceFixtures){
+  const data={asOf:'2026-12-22',fromMonth:'2026-10',toMonth:'2026-12',current,comparison:current,comparisonRange:{fromMonth:'2026-07',toMonth:'2026-09'},
+   trend:[{month:'2026-10',totals:current},{month:'2026-11',totals:Object.fromEntries(Object.keys(current).map(k=>[k,0]))},{month:'2026-12',totals:current}],
+   items:[{id:1,departmentName:'Operations',vacancyId:1,vacancyTitle:'Analyst',...current,comparison:current}]};
+  const markup=await render('pages/WorkforceAnalytics.jsx','WorkforcePeriodResults',{analysisId:id,data,dirty:false,onReport(){}});
+  for(const label of [...labels,'Monthly values','Selected period','Current month may be incomplete','Comparison uses complete calendar months'])assert.ok(markup.includes(label),id+' '+label);
+  assert.match(markup,/conic-gradient/);
+ }
+ const employeeSeed={...report,id:'employee-directory',group:'Employees',title:'Employee directory',filters:[
+   {key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'},
+   {key:'status',label:'Employment status',type:'select',placeholder:'All statuses',options:[{value:'active',label:'Active'}]}]};
+ fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
+ const workforceSeed=await render('pages/Reports.jsx','ReportTable',{reports:[employeeSeed],today:'2026-12-22',initialReportId:employeeSeed.id,initialFilters:{departmentId:1,status:''},search:''});
+ assert.match(workforceSeed,/<option value="employee-directory" selected="">Employee directory<\/option>/);
+ assert.match(workforceSeed,/<option value="1" selected="">Operations<\/option>/);
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
  fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
