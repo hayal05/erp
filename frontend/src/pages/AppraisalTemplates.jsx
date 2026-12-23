@@ -1,3 +1,4 @@
+import { PageToolbar } from '../components/PageLayout.jsx';
 import { useState } from 'react';
 import { del, patch, post } from '../api/client.js';
 import AppraisalPublications from './AppraisalPublications.jsx';
@@ -53,10 +54,10 @@ export default function AppraisalTemplates() {
   }
 
   return <div className="stack">
-    <div className="row between">
+    <PageToolbar label="Template drafts actions">
       <h2>Template drafts</h2>
       <Button size="sm" variant="primary" onClick={() => setEditing(emptyTemplate)}>New template</Button>
-    </div>
+    </PageToolbar>
     <Table caption="Appraisal templates" rows={templates.loading ? [] : templates.data?.items} loading={templates.loading}
       error={templates.error} onRetry={templates.reload} empty="No templates yet" columns={[
         { key: 'name', header: 'Template' },

@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
@@ -118,14 +119,12 @@ function Detail({ id }) {
   return (
     <section className="stack organization-page positions-page">
       <div className="row between organization-meta"><Back />{dept && <span className="muted">{dept.code && <>Department code: {dept.code} · </>}{plural(dept.positionCount, 'position')} · {plural(dept.employeeCount, 'employee')}</span>}</div>
-      <div className="row between organization-heading">
-        <h1>{dept ? dept.name : 'Department'}</h1>
-        <div className="organization-controls">
+      <PageHeading title={dept ? dept.name : 'Department'}/>
+        <PageToolbar label="Search positions and actions">
           <Field label="Search positions" type="search" placeholder="Position name" value={searchText} maxLength={100}
             onChange={(e) => { setSearchText(e.target.value); setPage(1); }} />
           {canManage && <Button size="sm" variant="primary" onClick={() => setDialog({ position: null })} disabled={!dept}><Plus size={16} aria-hidden="true" /> Add position</Button>}
-        </div>
-      </div>
+        </PageToolbar>
 
       <Table caption="Positions and salary" columns={columns} rows={data.items.map(positionRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty={search ? 'No positions match this search' : 'No positions yet. Add the first one.'} />

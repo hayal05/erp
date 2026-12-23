@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
 import {useState} from 'react';
@@ -53,20 +54,18 @@ export default function Letters(){
  ];
  const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
  return <section className="stack">
-  <div className="row between wrap"><h1>Letters</h1><div className="row wrap" role="group" aria-label="Letter sections">
-   {read&&<Button size="sm" variant={tab==='letters'?'primary':'default'} aria-pressed={tab==='letters'} onClick={()=>setTab('letters')}>Letters</Button>}
-   {configure&&<><Button size="sm" variant={tab==='templates'?'primary':'default'} aria-pressed={tab==='templates'} onClick={()=>setTab('templates')}>Templates</Button><Button size="sm" variant={tab==='settings'?'primary':'default'} aria-pressed={tab==='settings'} onClick={()=>setTab('settings')}>Letterhead</Button></>}
-  </div></div>
+  <PageHeading title="Letters" actions={<SectionTabs label="Letter sections"
+   items={[read&&['letters','Letters'],configure&&['templates','Templates'],configure&&['settings','Letterhead']]} value={tab} onChange={setTab}/>}/>
   {tab==='letters'&&read&&<>
-   <div className={manage?'toolbar letters-toolbar':'toolbar'}><Field type="search" label="Search letters" placeholder="Employee, subject or reference" value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+   <PageToolbar label="Letter filters and actions"><Field type="search" label="Search letters" placeholder="Employee, subject or reference" value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
     <Field as="select" hideLabel label="Letter type" placeholder="All types" options={kinds} value={kind} onChange={e=>{setKind(e.target.value);setPage(1);}}/>
     <Field as="select" hideLabel label="Letter status" placeholder="All statuses" options={statuses} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>
     {manage&&<Button variant="primary" size="sm" onClick={()=>setDialog({type:'new'})}><Plus size={16}/> New letter</Button>}
-   </div>
+   </PageToolbar>
    <Table caption="Employee letters" columns={columns} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No letters found."/>
    <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} disabled={list.loading}/>
   </>}
-  {tab==='templates'&&configure&&<><div className="row between wrap"><h2>Letter templates</h2><Button variant="primary" size="sm" onClick={()=>setDialog({type:'template'})}><Plus size={16}/> Add template</Button></div><Table caption="Letter templates" columns={templateColumns} rows={templates.data?.items??[]} loading={templates.loading} error={templates.error} onRetry={templates.reload} empty="No letter templates."/></>}
+  {tab==='templates'&&configure&&<><PageToolbar label="Letter template actions"><h2>Letter templates</h2><Button variant="primary" size="sm" onClick={()=>setDialog({type:'template'})}><Plus size={16}/> Add template</Button></PageToolbar><Table caption="Letter templates" columns={templateColumns} rows={templates.data?.items??[]} loading={templates.loading} error={templates.error} onRetry={templates.reload} empty="No letter templates."/></>}
   {tab==='settings'&&configure&&<><ResourceState {...settings} onRetry={settings.reload}/>{!settings.loading&&!settings.error&&settings.data?.version&&<SettingsForm key={settings.data.version} settings={settings.data} onSaved={settings.reload}/>}</>}
   {dialog?.type==='new'&&<NewLetter templates={templates} onClose={()=>setDialog(null)} onSaved={l=>{list.reload();setPage(1);setDialog({type:'detail',id:l.id});}}/>}
   {dialog?.type==='detail'&&<Detail id={dialog.id} onClose={()=>setDialog(null)} onChanged={list.reload}/>}

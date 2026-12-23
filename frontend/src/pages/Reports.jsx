@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { get, getFile } from '../api/client.js';
@@ -28,49 +29,35 @@ export default function Reports() {
   const [search,setSearch]=useState('');
   const [opening, setOpening] = useState({ revision: 0, filters: null });
   const id = useId();
-  const active = analytics.length && tab === 'analytics' ? 'analytics' : 'table';
-  const tabLabels = [['analytics','Analytics'],['table','Report table']];
+  const active = analytics.length && (tab === 'analytics' || !reports.length) ? 'analytics' : 'table';
+  const tabLabels = [['analytics','Analytics'],reports.length>0&&['table','Report table']];
   function openPayrollDetails(filters, reportId = 'payroll-register') {
     setSearch('');
     setOpening(current=>({ revision: current.revision + 1, filters, reportId }));
     setTab('table');
     document.getElementById(`${id}-tab-table`)?.focus();
   }
-  function moveTab(event, value) {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? 'analytics' : event.key === 'End' ? 'table' : value === 'analytics' ? 'table' : 'analytics';
-    setTab(next);
-    document.getElementById(`${id}-tab-${next}`)?.focus();
-  }
   return <section className="stack reports-page">
-    <div className="row between reports-heading"><h1>Reports</h1>
-      {active==='table'&&!!reports.length&&<Field label="Search reports" type="search" placeholder="Search reports"
-        value={search} onChange={event=>setSearch(event.target.value)}/>}
-    </div>
+    <PageHeading title="Reports" actions={analytics.length>0&&<SectionTabs label="Reports views" items={tabLabels} value={active} onChange={setTab} idPrefix={id}/>}/>
     <ResourceState loading={catalog.loading && !catalog.data} error={catalog.error} onRetry={catalog.reload} />
     {catalog.data && !reports.length && !analytics.length && <p className="muted">No reports available</p>}
-    {!!analytics.length && <div className="report-view-tabs" role="tablist" aria-label="Reports views">
-      {tabLabels.map(([value,label])=><button key={value} type="button" role="tab" id={`${id}-tab-${value}`}
-        aria-controls={`${id}-panel-${value}`} aria-selected={active===value} tabIndex={active===value?0:-1}
-        onClick={()=>setTab(value)} onKeyDown={event=>moveTab(event,value)}>{label}</button>)}
-    </div>}
     {!!analytics.length && <div id={`${id}-panel-analytics`} role="tabpanel" aria-labelledby={`${id}-tab-analytics`} hidden={active!=='analytics'}>
       <ReportAnalytics active={active==='analytics'} items={analytics} today={catalog.data.today} onReport={openPayrollDetails}/>
     </div>}
     {!!reports.length && <div id={`${id}-panel-table`} role={analytics.length?'tabpanel':undefined}
       aria-labelledby={analytics.length?`${id}-tab-table`:undefined} hidden={active!=='table'}>
-      <ReportTable key={opening.revision} reports={reports} today={catalog.data.today} initialFilters={opening.filters} initialReportId={opening.reportId} search={search}/>
+      <ReportTable key={opening.revision} reports={reports} today={catalog.data.today} initialFilters={opening.filters} initialReportId={opening.reportId} search={search} onSearch={setSearch}/>
     </div>}
   </section>;
 }
 
-function ReportTable({reports,today,initialFilters,initialReportId='payroll-register',search}) {
+function ReportTable({reports,today,initialFilters,initialReportId='payroll-register',search,onSearch}) {
   const [category, setCategory] = useState(initialFilters ? reports.find(report=>report.id===initialReportId)?.group??'' : '');
   const [selected, setSelected] = useState(initialFilters ? initialReportId : '');
   useEffect(()=>{if(search.trim())setCategory('');},[search]);
   const { categories, matches, choices, report } = reportCatalog(reports, category, search, selected);
-  const picker = <div className="reports-picker">
+  const picker = <PageToolbar label="Report selection filters" className="reports-picker">
+    <Field label="Search reports" type="search" placeholder="Search reports" value={search} onChange={event=>onSearch(event.target.value)}/>
     <Field label="Category" as="select" placeholder="All categories" value={categories.includes(category) ? category : ''}
       options={categories.map(group => ({ value: group, label: group }))}
       onChange={e => {
@@ -81,14 +68,15 @@ function ReportTable({reports,today,initialFilters,initialReportId='payroll-regi
       value={report?.id ?? ''} options={choices.map(item => ({ value: item.id, label: item.title }))}
       disabled={!choices.length} onChange={e => setSelected(e.target.value)} />
     {!matches.length && search.trim() && <p className="muted reports-no-match" role="status">No reports match your search.</p>}
-  </div>;
+  </PageToolbar>;
   // Consume the drill-down seed once. Ordinary report selection never reuses it.
   const [seed,setSeed]=useState(initialFilters);
   return <section className="stack report-table-view" aria-label="Report table">
-    {report
-      ? <Preview key={report.id} report={report} today={today} picker={picker}
-        initialFilters={report.id===initialReportId?seed:null} onSeedConsumed={()=>setSeed(null)}/>
-      : <div className="card reports-controls">{picker}</div>}
+    {/* Keep the selection row mounted independently of the keyed report preview,
+        so filtering or selecting a report cannot steal search focus. */}
+    <div className="card reports-controls">{picker}</div>
+    {report && <Preview key={report.id} report={report} today={today}
+      initialFilters={report.id===initialReportId?seed:null} onSeedConsumed={()=>setSeed(null)}/>}
   </section>;
 }
 

@@ -1,3 +1,4 @@
+import { PageHeading } from '../components/PageLayout.jsx';
 import {ContactRound,Briefcase,FileText,History} from 'lucide-react';
 import {ProfileFacts,ProfileIdentity} from './EmployeeProfileSummary.jsx';
 import EmployeePersonalData from './EmployeePersonalData.jsx';
@@ -17,7 +18,7 @@ export default function EmployeeProfile(){
  const page=paging.id===id?paging.page:1,setPage=page=>setPaging({id,page});
  const r=useResource(`/employees/${id}/profile`,{page,pageSize:SIZE});
  return <section className="stack admin-employee-profile">
-  <div className="row between"><h1>Employee profile</h1><Link className="btn sm" to={workspacePath('/hr/employees',pathname)}>Back to employees</Link></div>
+    <PageHeading title="Employee profile" actions={<Link className="btn sm" to={workspacePath('/hr/employees',pathname)}>Back to employees</Link>}/>
   {r.error?<ResourceState error={r.error} onRetry={r.reload}/>:!r.data||r.data.id!==Number(id)?<ResourceState variant="profile" loading={r.loading}/>:<EmployeeProfileDetails key={id} profile={r.data} page={page} onPage={setPage} loading={r.loading}/>}
  </section>;
 }

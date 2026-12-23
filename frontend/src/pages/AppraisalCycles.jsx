@@ -1,3 +1,4 @@
+import { PageToolbar } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
 import { useState } from 'react';
@@ -23,9 +24,9 @@ export default function AppraisalCycles() {
   const [assigning, setAssigning] = useState(()=>cycleId?{id:cycleId}:null);
   const cycles = useResource(base, { page, pageSize: PAGE_SIZE });
   return <div className="stack">
-    <div className="row between"><h2>Appraisal cycles</h2>
+    <PageToolbar label="Appraisal cycles actions"><h2>Appraisal cycles</h2>
       <Button size="sm" variant="primary" onClick={() => setEditing(emptyCycle)}>New cycle</Button>
-    </div>
+    </PageToolbar>
     <Table caption="Appraisal cycles" rows={cycles.loading ? [] : cycles.data?.items} loading={cycles.loading}
       error={cycles.error} onRetry={cycles.reload} empty="No appraisal cycles" columns={[
         { key: 'name', header: 'Cycle' },

@@ -1,3 +1,4 @@
+import { PageToolbar } from '../components/PageLayout.jsx';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -20,7 +21,7 @@ export default function LeaveTypes(){
     {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>setEditor({type:r})} aria-label={`Edit ${r.name}`}>Edit</Button>},
   ];
   return <section className="stack">
-    <div className="row between"><h2>Leave types</h2><Button variant="primary" size="sm" onClick={()=>setEditor({type:null})}><Plus size={16} aria-hidden="true"/> Add leave type</Button></div>
+    <PageToolbar label="Leave type actions"><h2>Leave types</h2><Button variant="primary" size="sm" onClick={()=>setEditor({type:null})}><Plus size={16} aria-hidden="true"/> Add leave type</Button></PageToolbar>
     <p className="muted">Default entitlements apply to {result.data?.year??'the current year'} and future years. Individual employee entitlements and existing approved or pending requests are preserved.</p>
     <Table caption="Leave types" columns={columns} rows={result.data?.items??[]} loading={result.loading} error={result.error} onRetry={result.reload} empty="No leave types configured."/>
     {editor&&<LeaveTypeDialog key={editor.type?.id??'new'} type={editor.type} onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);result.reload();}}/>}

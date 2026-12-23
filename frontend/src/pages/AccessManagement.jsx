@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import CustomAccessRoles,{CustomAssignments} from './CustomAccessRoles.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {useEffect,useState} from 'react';
@@ -16,13 +17,8 @@ export default function AccessManagement(){
  const [tab,setTab]=useState('employees');
  if(!user?.permissions?.includes('access.read'))return <section><h1>Access Management</h1><p role="alert">You do not have access to this page.</p></section>;
  return <section className="stack access-management">
-  <div className="row between access-heading">
-   <h1>Access Management</h1>
-   {user.permissions.includes('access.manage')&&<nav className="tabs" aria-label="Access management sections">
-    <button type="button" className={tab==='employees'?'active':''} aria-pressed={tab==='employees'} onClick={()=>setTab('employees')}>Employees</button>
-    <button type="button" className={tab==='roles'?'active':''} aria-pressed={tab==='roles'} onClick={()=>setTab('roles')}>Custom roles</button>
-   </nav>}
-  </div>
+  <PageHeading title="Access Management" actions={user.permissions.includes('access.manage')&&<SectionTabs label="Access management sections"
+    items={[[ 'employees','Employees' ],[ 'roles','Custom roles' ]]} value={tab} onChange={setTab}/>}/>
   {tab==='roles'?<CustomAccessRoles/>:<AccessList/>}
  </section>;
 }
@@ -38,8 +34,8 @@ function AccessList(){
    .then(r=>{if(!ctrl.signal.aborted)setData({...r,loading:false,error:''});})
    .catch(e=>{if(!ctrl.signal.aborted)setData({items:[],total:0,loading:false,error:e.message});});return()=>ctrl.abort();
  },[page,query,reload, pageRefresh]);
- return <section className="stack access-management-page"><div className="access-toolbar">
-  <Field label="Search employees" type="search" placeholder="Name, username, email or ID" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)} /></div>
+ return <section className="stack access-management-page"><PageToolbar label="Employee access filters">
+  <Field label="Search employees" type="search" placeholder="Name, username, email or ID" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)} /></PageToolbar>
   <Table caption="Employee access" columns={[
    {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Name'},{key:'username',header:'Username'},{key:'department',header:'Department'},{key:'position',header:'Position'},
    {key:'active',header:'Account',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},

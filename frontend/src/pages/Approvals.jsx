@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
 import AttachmentDownload from '../components/AttachmentDownload.jsx';
@@ -58,7 +59,8 @@ export default function Approvals(){
   {key:'review',header:'Review',render:r=><Button size="sm" disabled={busy||loading} onClick={()=>openDetail(r)}>Details</Button>},
  ];
  return <section className="stack approvals-page">
-  <div className="row between approval-heading"><h1>Approvals</h1><Field as="select" hideLabel label="Request view" value={view} onChange={e=>{setView(e.target.value);setPage(1);}} disabled={busy} options={[{value:'pending',label:'Pending'},{value:'mine',label:'My requests'},{value:'all',label:'All requests'}]}/></div>
+  <PageHeading title="Approvals"/>
+    <PageToolbar label="Approval filters"><Field as="select" hideLabel label="Request view" value={view} onChange={e=>{setView(e.target.value);setPage(1);}} disabled={busy} options={[{value:'pending',label:'Pending'},{value:'mine',label:'My requests'},{value:'all',label:'All requests'}]}/></PageToolbar>
   {notice&&<p role="status">{notice}</p>}
   <Table caption="Change requests" columns={columns} rows={data?.items??[]} loading={loading} error={!selected?error:''} onRetry={()=>setVersion(v=>v+1)} empty="No requests found."/>
   {data&&<Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} disabled={busy||loading}/>}

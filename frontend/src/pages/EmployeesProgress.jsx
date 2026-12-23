@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -32,11 +33,12 @@ export default function EmployeesProgress(){
   ];
   function saved(){setEmployee(null);setPage(1);history.reload();}
   return <section className="stack employees-progress-page">
-    <div className="row between"><h1>Employees Progress</h1>{canManage&&<Button variant="primary" size="sm" onClick={()=>setSelecting(true)}><Plus size={16} aria-hidden="true"/> Record progress</Button>}</div>
-    <div className="toolbar">
+    <PageHeading title="Employees Progress"/>
+    <PageToolbar label="Employee progress filters and actions">
       <Field label="Search progress history" type="search" placeholder="Employee name or ID" value={search} maxLength={100} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
       <Field as="select" label="Progress type" hideLabel placeholder="All progress types" options={PROGRESS_OPTIONS} value={kind} onChange={e=>{setKind(e.target.value);setPage(1);}}/>
-    </div>
+      {canManage&&<Button variant="primary" size="sm" onClick={()=>setSelecting(true)}><Plus size={16} aria-hidden="true"/> Record progress</Button>}
+    </PageToolbar>
     <Table caption="Employee progress history" rows={history.data?.items??[]} columns={columns} loading={history.loading} error={history.error} onRetry={history.reload} empty="No progress records found."/>
     <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total??0} onPage={setPage} disabled={history.loading}/>
     {canManage&&selecting&&<ChooseProgressEmployee onClose={()=>setSelecting(false)} onChoose={e=>{setSelecting(false);setEmployee(e);}}/>}

@@ -1,3 +1,4 @@
+import { PageHeading } from '../../components/PageLayout.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../components/Button.jsx';
@@ -17,7 +18,7 @@ export default function MyAppraisals() {
   const result = details.loading ? null : details.data;
 
   return <section className="stack">
-    <div className="row between"><h1>My appraisals</h1><Link className="btn sm" to="/portal/profile">My profile</Link></div>
+    <PageHeading title="My appraisals" actions={<Link className="btn sm" to="/portal/profile">My profile</Link>}/>
     <Table caption="Approved appraisal results" rows={list.loading ? [] : list.data?.items} loading={list.loading}
       error={list.error} onRetry={list.reload} empty="No approved appraisals yet" columns={[
         { key: 'cycle', header: 'Cycle' },

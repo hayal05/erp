@@ -349,8 +349,7 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .salary-detail-total { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
 
 .salary-sheet { gap: 10px; }
-.payroll-heading .row { gap: 6px; }
-.payroll-toolbar, .reports-toolbar, .retirement-toolbar, .access-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.reports-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
 .payroll-period, .payroll-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .payroll-period .field { width: 168px; min-width: 0; }
 .payroll-period input { min-height: var(--tap); padding: 5px 8px; font-size: .9rem; }
@@ -358,18 +357,14 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .payroll-actions { margin-left: auto; }
 .payroll-actions .btn { min-height: var(--tap); padding: 5px 12px; font-size: .9rem; }
 @media (max-width: 700px) {
-  .payroll-toolbar { padding: 8px; }
   .payroll-actions { width: 100%; margin-left: 0; }
   .payroll-period input, .payroll-actions .btn { min-height: var(--tap); }
 }
 
 /* Reports uses the existing shared controls and theme tokens in both modes. */
 .reports-page, .reports-preview { gap: 12px; min-width: 0; }
-.reports-heading > .field { width: min(100%,300px); flex: 0 1 300px; }
 .reports-controls { display: grid; gap: 12px; min-width: 0; }
 .reports-picker, .reports-toolbar, .reports-filters, .reports-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-width: 0; }
-.reports-picker > .field:first-child { flex: 0 1 230px; }
-.reports-picker > .field:nth-child(2) { flex: 0 1 390px; }
 .reports-no-match { margin: 0; font-size: .85rem; align-self: center; }
 .reports-controls:has(.reports-picker) .reports-toolbar { border-top: 1px solid var(--border); padding-top: 12px; }
 .reports-filters { flex: 1 1 450px; }
@@ -397,7 +392,6 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .report-results .table th { color: var(--text); font-weight: 600; }
 .report-results .table td.num { white-space: nowrap; }
 @media (max-width: 700px) {
-  .reports-heading > .field, .reports-picker > .field:first-child, .reports-picker > .field:nth-child(2) { flex: 1 1 150px; }
   .reports-filters { flex: 1 1 100%; }
   .reports-filters .field { max-width: none; }
   .reports-actions { margin-left: 0; width: 100%; justify-content: flex-end; }
@@ -640,20 +634,12 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .field input[type="search"]::-webkit-search-results-decoration { display: none; }
 
 /* Compact employee directory: independent ID column, one action menu and aligned toolbar. */
-.employees-heading h1 { margin: 0; }
 .employees-total { border-left: 1px solid var(--border); padding-left: var(--space-sm); font-size: .9rem; }
-.employees-page > .employees-toolbar { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); align-items: end; }
-.employees-page > .employees-toolbar-with-action { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) max-content; }
 .employees-page .employees-add-button { min-height: var(--tap); white-space: nowrap; }
 .employees-page .employee-search input { min-height: var(--tap); font-size: .875rem; }
 .employees-page .pager-page { min-width: var(--control-sm); padding-inline: var(--space-xs); }
 .employees-page .pager-gap { padding-inline: var(--space-xs); }
-@media (max-width: 1000px) {
-  .employees-page > .employees-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .employees-page > .employees-toolbar:not(.employees-toolbar-with-action) .employee-search { grid-column: 1 / -1; }
-}
 @media (max-width: 480px) {
-  .employees-page > .employees-toolbar { grid-template-columns: minmax(0, 1fr); }
   .employees-page .employees-add-button { justify-self: start; }
 }
 
@@ -681,9 +667,6 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .salary-profile-flags input { margin: 0; }
 
 /* Department and position lists share a compact search/action header. */
-.organization-heading h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.organization-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); min-width: 0; }
-.organization-controls .field { width: 260px; max-width: 100%; }
 .organization-meta { font-size: .85rem; }
 .organization-back { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); }
 .organization-page .table { min-width: 560px; }
@@ -691,32 +674,17 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .organization-page .table .row { flex-wrap: nowrap; }
 .position-allowance { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .position-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm); padding-block: var(--space-sm); border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) {
-  .organization-controls { width: 100%; }
-  .organization-controls .field { flex: 1 1 180px; }
-}
 
 /* Attendance filters use space only for controls relevant to the selected view. */
-.attendance-heading h1 { margin: 0; }
-.attendance-heading time { font-size: .85rem; }
-.attendance-filters { display: grid; grid-template-columns: repeat(3,minmax(0,220px)); align-items: end; gap: var(--space-sm); }
-.attendance-filters.archive { grid-template-columns: repeat(5,minmax(0,1fr)); }
 .attendance-page .table { min-width: 1060px; }
 .attendance-page .table .row, .attendance-person, .attendance-status { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
 .attendance-correction > p { margin: 0; }
 .qr-countdown:empty { display: none; }
 .qr-stage.qr-readonly { justify-items: start; }
 .qr-readonly .qr-countdown { font-size: 1rem; overflow-wrap: anywhere; }
-@media (max-width: 1100px) { .attendance-filters.archive { grid-template-columns: repeat(3,minmax(0,1fr)); } }
-@media (max-width: 700px) { .attendance-filters, .attendance-filters.archive { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 400px) { .attendance-filters, .attendance-filters.archive { grid-template-columns: minmax(0,1fr); } }
 
 /* Compact leave queues and decision summaries; long notes expand in place. */
 .leave-page > .row h1 { margin: 0; }
-.leave-filters { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-sm); }
-.leave-filters .field { flex: 1 1 150px; max-width: 260px; }
-.leave-entitlement-filters .field:first-child { flex-basis: 260px; }
-.leave-entitlement-filters .field + .field { flex: 0 1 120px; }
 .leave-page .table { min-width: 900px; }
 .leave-page .table .row { flex-wrap: nowrap; }
 .leave-person { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
@@ -774,8 +742,7 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 }
 
 /* Settlement totals stay separated by currency; detail tabs reduce stacked tables. */
-.settlement-heading h1, .settlement-payment h3 { margin: 0; }
-.settlement-heading .field { width: 240px; max-width: 100%; }
+.settlement-payment h3 { margin: 0; }
 .settlement-summary-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: var(--space-sm); }
 .settlement-currency { display: grid; gap: var(--space-sm); }
 .settlement-currency > strong { font-size: .85rem; }
@@ -794,8 +761,7 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .settlement-payment { border-block: 1px solid var(--border); padding-block: var(--space-md); }
 
 /* Approval review uses shared tables/dialogs and compact field/value rows. */
-.approval-heading h1, .approval-proposal h3 { margin: 0; }
-.approval-heading .field { width: 200px; max-width: 100%; }
+.approval-proposal h3 { margin: 0; }
 .approvals-page .table { min-width: 1020px; }
 .approvals-page .table th, .approvals-page .table td { white-space: nowrap; }
 .approval-meta { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-sm); margin: 0; }
@@ -812,14 +778,8 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 @media (max-width: 400px) { .approval-meta, .approval-values > div { grid-template-columns: minmax(0,1fr); } }
 
 /* Compact access directory and role controls retain single-line history rows. */
-.access-heading h1, .access-details h2, .access-revoke h3 { margin: 0; }
+.access-details h2, .access-revoke h3 { margin: 0; }
 .access-management, .access-management-page, .access-role-page { gap: 10px; }
-.access-heading .tabs { max-width: 100%; }
-.access-toolbar .field { width: min(100%, 260px); }
-.access-toolbar h2 { margin: 0; font-size: 1rem; }
-@media (max-width: 700px) {
-  .access-toolbar { padding: 8px; }
-}
 .access-identity { font-size: .85rem; overflow-wrap: anywhere; }
 .access-role-list { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
 .access-details > .access-role-list { flex-wrap: wrap; }
@@ -834,9 +794,7 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .access-reason p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Compact posting lists, feeds and applicant snapshots. */
-.posting-heading h1, .announcement-feed h2, .applicant-review h2 { margin: 0; }
-.posting-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); min-width: 0; }
-.posting-controls .field { width: 180px; max-width: 100%; }
+.announcement-feed h2, .applicant-review h2 { margin: 0; }
 .announcements-page .table { min-width: 800px; }
 .announcements-page .table .row { flex-wrap: nowrap; }
 .announcement-text { min-width: 180px; max-width: 360px; }
@@ -898,11 +856,6 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 
 /* Settings actions align with the table's right edge, with a tight shared gap. */
 .settings-table-section { gap: var(--space-sm); }
-.settings-section-actions { width: 100%; flex-wrap: nowrap; overflow-x: auto; }
-.settings-section-actions > .settings-row-actions { justify-content: flex-end; flex-wrap: nowrap; margin-left: auto; flex-shrink: 0; }
-.settings-section-tabs { flex-wrap: nowrap; flex-shrink: 0; }
-.settings-section-actions > .btn { margin-left: auto; flex-shrink: 0; }
-.settings-section-actions .field { width: 100px; }
 
 /* Management logout belongs to the top-right account disclosure. */
 .management-account { position: relative; min-width: 0; max-width: 220px; flex-shrink: 0; }
@@ -995,8 +948,6 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 
 /* Employee leave keeps balances and requests visible; the form opens only when needed. */
 .portal-leave-page { gap: var(--space-sm); }
-.portal-leave-controls { margin-left: auto; flex-wrap: nowrap; }
-.portal-leave-controls .field { width: 96px; }
 .portal-leave-page .leave-balances { grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); }
 .portal-leave-page .leave-balances .card { gap: 6px; }
 .leave-balance-heading { gap: 4px 8px; }
@@ -1009,21 +960,14 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 @media (max-width: 360px) { .portal-leave-page .leave-balances { grid-template-columns: minmax(0,1fr); } }
 
 .retirement-page { gap: 10px; }
-.retirement-toolbar { align-items: end; }
-.retirement-heading time, .retirement-setting > .muted { font-size: .85rem; }
-.retirement-filters, .retirement-age { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.retirement-filters { flex: 1 1 420px; }
-.retirement-filters .field { flex: 0 1 170px; }
-.retirement-filters .field:first-child { flex-basis: 230px; }
+.retirement-setting > .muted { font-size: .85rem; }
+.retirement-age { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .retirement-setting { margin-left: auto; }
 .retirement-setting > .muted { display: block; padding-block: 8px; }
 .retirement-age .field { width: 150px; }
 .retirement-age .btn { min-height: var(--tap); }
 .retirement-setting p { margin: 4px 0 0; }
 @media (max-width: 700px) {
-  .retirement-toolbar { padding: 8px; }
-  .retirement-filters .field { flex: 1 1 145px; }
-  .retirement-filters .field:first-child { flex-basis: 100%; }
   .retirement-setting { margin-left: 0; }
 }
 .retirement-page .table { min-width: 1100px; }
@@ -1142,12 +1086,6 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 }
 
 /* Training calls: the post action occupies the fourth toolbar column, not a new row. */
-.toolbar.training-calls-toolbar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.3fr) max-content; }
-.training-calls-toolbar > .btn { min-height: var(--tap); min-width: 0; }
-.training-calls-toolbar > .btn svg { flex-shrink: 0; }
-@media (max-width: 700px) {
- .toolbar.training-calls-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* Training details: compact key/value rows, with wrapping for participant names and notes. */
 .training-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 6px 14px; margin: 0; font-size: .9rem; }
@@ -1163,9 +1101,6 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .training-selection input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 
 /* Keep letter creation alongside the search and status filters. */
-.toolbar.letters-toolbar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) max-content; }
-.letters-toolbar > .btn { min-height: var(--tap); min-width: 0; }
-@media (max-width: 700px) { .toolbar.letters-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Staff loans: compact, theme-neutral cards and a single toolbar row. */
 .loan-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-md); }
@@ -1173,9 +1108,6 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .loan-metric strong { font-size:1.25rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .loan-preview-metrics { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
 .loan-preview-metrics .loan-metric strong { font-size:1rem; }
-.toolbar.staff-loans-toolbar { grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)); }
-.toolbar.staff-loans-toolbar.has-create { grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)) max-content; }
-.staff-loans-toolbar > .btn { min-height:var(--tap); min-width:0; }
 .staff-loans-page > .table-wrap .table { min-width:860px; }
 .loan-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-md); margin:0; }
 .loan-detail-grid .full { grid-column:1/-1; }
@@ -1183,16 +1115,10 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .loan-detail-grid dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:700px) {
   .loan-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .toolbar.staff-loans-toolbar,.toolbar.staff-loans-toolbar.has-create { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
 /* Reports business intelligence: uses the same geometry and theme in both modes. */
 .reports-page > [hidden] { display: none !important; }
-.report-view-tabs { display: inline-flex; justify-self: start; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
-.report-view-tabs button { background: transparent; color: var(--text); border: 0; min-height: var(--tap); padding: 5px 18px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.report-view-tabs button + button { border-left: 1px solid var(--border); }
-.report-view-tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
-.report-view-tabs button:focus-visible { outline-offset: -3px; }
 .analytics-page { --bi-net: var(--accent); --bi-deductions: #59aaa0; --bi-income-tax: var(--accent); --bi-pension: #59aaa0; --bi-loan: #8296ab; --bi-other: #d2a342; min-width: 0; gap: var(--space-md); }
 .analytics-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm); }
 .analytics-toolbar > .field { flex: 1 1 130px; min-width: 0; }
@@ -1303,4 +1229,65 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 @media(max-width:700px) {
   .analytics-advanced-bar > .field:first-child { max-width:none; }
   .analytics-advanced-spacer { display:none; }
+}
+
+/* Phase 2 — shared management/portal page layout. Specialized print and chart
+   layouts retain their existing geometry. Controls wrap according to available
+   content width rather than the viewport width (which includes the sidebar). */
+@media screen {
+  .page-heading {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: var(--space-sm); min-height: var(--tap); min-width: 0;
+  }
+  .page-heading-title, .page-heading-actions {
+    display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); min-width: 0; max-width: 100%;
+  }
+  .page-heading h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .page-heading-actions { margin-inline-start: auto; }
+  .payroll-settings-page > [hidden] { display: none !important; }
+  .page-heading-title > :is(.muted, time) { font-size: var(--type-control); }
+  .page-toolbar {
+    display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-sm);
+    min-width: 0; max-width: 100%;
+  }
+  .page-toolbar > .field {
+    flex: 1 1 128px; min-width: min(100%, 124px); max-width: 280px;
+  }
+  .page-toolbar > .field:has(input[type="search"]) {
+    flex: 2 1 200px; min-width: min(100%, 180px); max-width: 520px;
+  }
+  .page-toolbar > .btn {
+    flex: 0 0 auto; min-height: var(--tap); max-width: 100%;
+  }
+  .page-toolbar > .btn:last-child, .page-toolbar > .page-toolbar-actions {
+    margin-inline-start: auto;
+  }
+  .page-toolbar-actions { display:flex; gap:var(--space-sm); align-items:center; flex-wrap:wrap; min-width:0; max-width:100%; }
+  .page-toolbar-actions > .btn { min-height:var(--tap); max-width:100%; }
+  .page-toolbar > h2 { margin:0; align-self:center; }
+  .page-toolbar > .reports-no-match { flex: 1 1 100%; }
+  .page-toolbar > .payroll-period, .page-toolbar > .retirement-setting { align-self: center; }
+
+  /* Shared segmented sections, not sidebar navigation or ordinary filters. */
+  .section-tabs {
+    display: inline-flex; align-items: center; gap: var(--space-xs); justify-self: start;
+    min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin;
+    padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  .section-tabs > button {
+    flex: 0 0 auto; border: 1px solid transparent; border-radius: calc(var(--radius-sm) - 2px);
+    background: transparent; color: var(--muted); cursor: pointer;
+    min-height: var(--control-sm); padding: var(--space-xs) var(--control-compact-inline);
+    font: inherit; font-size: var(--type-control); line-height: var(--control-line-height, 1.4);
+    font-weight: var(--weight-control); white-space: nowrap;
+  }
+  .section-tabs > button:hover { background: var(--surface); color: var(--text); }
+  .section-tabs > button:is([aria-selected="true"], [aria-pressed="true"]) {
+    background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+  }
+  .section-tabs > button:focus-visible { outline-offset: -3px; }
+  .section-tabs > button:is([aria-selected="true"], [aria-pressed="true"]):focus-visible {
+    outline-color: var(--on-accent);
+  }
 }

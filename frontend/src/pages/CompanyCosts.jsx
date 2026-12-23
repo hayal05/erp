@@ -1,3 +1,4 @@
+import { PageHeading } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath,workspaceArea} from '../api/workspaces.js';
 import { useEffect, useState } from 'react';
@@ -23,7 +24,7 @@ export default function CompanyCosts() {
   const totalButton = (r, kind) => <button type="button" className="salary-cell" onClick={() => setDetail({ period: r, kind })}
     aria-label={`View ${kind === 'salary' ? 'salary paid' : 'company pension'} details for ${r.month}`}>{formatMoney(kind === 'salary' ? r.salaryPaidMinor : r.companyPensionMinor)}</button>;
   return <section className="stack company-costs-page" aria-labelledby="company-costs-title">
-    <div className="row between"><div className="row"><h1 id="company-costs-title">Company costs</h1><span className="muted cost-scope">Paid payrolls</span></div><Link className="btn sm" to={workspacePath('/hr/payroll',pathname)}>Back to payroll</Link></div>
+    <PageHeading title="Company costs" titleId="company-costs-title" meta={<span className="muted cost-scope">Paid payrolls</span>} actions={<Link className="btn sm" to={workspacePath('/hr/payroll',pathname)}>Back to payroll</Link>}/>
     <Table caption="Monthly company payroll costs" columns={[
       { key: 'month', header: 'Month' }, { key: 'paidOn', header: 'Paid on' }, { key: 'currency', header: 'Currency' },
       { key: 'employeeCount', header: 'Employees', align: 'num' },

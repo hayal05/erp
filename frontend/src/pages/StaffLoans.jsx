@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useState} from 'react';
 import {Plus} from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -56,23 +57,20 @@ export default function StaffLoans(){
   ];
   function saved(loan){list.reload();setPage(1);setDialog({kind:'detail',id:loan.id});}
   return <section className="stack staff-loans-page">
-    <div className="row between wrap"><h1>Staff Loans</h1><div className="row wrap" role="group" aria-label="Staff loan sections">
-      <Button size="sm" variant={tab==='loans'?'primary':'default'} aria-pressed={tab==='loans'} onClick={()=>setTab('loans')}>Loans</Button>
-      <Button size="sm" variant={tab==='types'?'primary':'default'} aria-pressed={tab==='types'} onClick={()=>setTab('types')}>Loan types</Button>
-    </div></div>
+    <PageHeading title="Staff Loans" actions={<SectionTabs label="Staff loan sections" items={[[ 'loans','Loans' ],[ 'types','Loan types' ]]} value={tab} onChange={setTab}/>}/>
     {tab==='loans'?<>
       <LoanSummary summary={list.data?.summary} loading={list.loading}/>
-      <div className={'toolbar staff-loans-toolbar'+(manage?' has-create':'')}>
+      <PageToolbar label="Staff loan filters and actions">
         <Field label="Search staff loans" type="search" placeholder="Loan ID, employee ID or name" value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
         <Field as="select" hideLabel label="Loan type" placeholder="All loan types" options={typeOptions} value={typeId} onChange={e=>{setTypeId(e.target.value);setPage(1);}}/>
         <Field as="select" hideLabel label="Loan status" placeholder="All statuses" options={loanStatusOptions} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>
         <Field as="select" hideLabel label="Repayment monitoring" placeholder="All repayment states" options={[{value:'overdue',label:'Overdue installments'},{value:'reserved',label:'Approved unpaid payroll'}]} value={monitor} onChange={e=>{setMonitor(e.target.value);setPage(1);}}/>
         {manage&&<Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16}/> New loan</Button>}
-      </div>
+      </PageToolbar>
       <Table caption="Staff loans" columns={columns} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No staff loans found."/>
       <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} disabled={list.loading}/>
     </>:<>
-      {types.data?.canManage&&<div className="row between wrap"><h2>Loan types</h2><Button variant="primary" size="sm" onClick={()=>setDialog({kind:'type',type:null})}><Plus size={16}/> Add loan type</Button></div>}
+      {types.data?.canManage&&<PageToolbar label="Loan type actions"><h2>Loan types</h2><Button variant="primary" size="sm" onClick={()=>setDialog({kind:'type',type:null})}><Plus size={16}/> Add loan type</Button></PageToolbar>}
       <Table caption="Loan types" columns={typeColumns} rows={items} loading={types.loading} error={types.error} onRetry={types.reload} empty="No loan types configured."/>
     </>}
     {dialog?.kind==='new'&&<LoanEditor types={types} onClose={()=>setDialog(null)} onSaved={saved}/>}

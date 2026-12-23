@@ -1,3 +1,4 @@
+import { PageHeading } from '../components/PageLayout.jsx';
 import {useState,useEffect} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {useAuth} from '../api/auth.jsx';
@@ -25,7 +26,7 @@ function IssueRecords({issue}){
   {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Link to={workspacePath(recordHref(issue.key,r),pathname)}>Open</Link>},
  ];
  return <section className="stack">
-  <div className="row between"><h1>{issue.label}</h1><div className="row"><Link to={workspacePath('/hr',pathname)}>Dashboard</Link><Link to={pathname}>All records</Link></div></div>
+  <PageHeading title={issue.label} actions={<div className="row"><Link to={workspacePath('/hr',pathname)}>Dashboard</Link><Link to={pathname}>All records</Link></div>}/>
   {data&&<div className="row between"><span>{data.total} matching {data.total===1?'record':'records'}</span><time className="muted" dateTime={data.date}>{data.date}</time></div>}
   {data?.unavailable?<p className="muted">Retirement age not set</p>:!data?<ResourceState {...result} onRetry={result.reload} variant="table"/>:<>
    <Table caption={issue.label} columns={columns} rows={data.items} empty="No matching records." loading={result.loading} error={result.error} onRetry={result.reload}/>

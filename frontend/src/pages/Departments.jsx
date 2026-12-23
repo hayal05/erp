@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
@@ -81,14 +82,12 @@ export default function Departments() {
 
   return (
     <section className="stack organization-page departments-page">
-      <div className="row between organization-heading">
-        <h1>Departments</h1>
-        <div className="organization-controls">
+      <PageHeading title="Departments"/>
+        <PageToolbar label="Search departments and actions">
           <Field label="Search departments" type="search" placeholder="Department name or code" value={searchText} maxLength={100}
             onChange={(e) => { setSearchText(e.target.value); setPage(1); }} />
           {canManage && <Button size="sm" variant="primary" onClick={() => setDialog({ department: null })}><Plus size={16} aria-hidden="true" /> Add department</Button>}
-        </div>
-      </div>
+        </PageToolbar>
 
       <Table caption="Departments" columns={columns.filter(c=>canManage||c.key!=='actions')} rows={data.items.map(departmentRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty={search ? 'No departments match this search' : 'No departments yet. Add the first one.'} />
