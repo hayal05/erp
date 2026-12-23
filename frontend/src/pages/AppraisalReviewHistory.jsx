@@ -19,7 +19,7 @@ export default function AppraisalReviewHistory({ path, initiallyOpen = false }) 
           { key: 'at', header: 'Date', render: row => new Date(row.at).toLocaleString() },
           { key: 'reason', header: 'Note', render: row => row.reason || '—' },
         ]} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total ?? 0} onPage={setPage} disabled={history.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total ?? 0} onPage={setPage} loading={history.loading} error={history.error} />
     </>}
   </details>;
 }

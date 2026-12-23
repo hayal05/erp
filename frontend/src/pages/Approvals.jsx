@@ -63,7 +63,7 @@ export default function Approvals(){
     <PageToolbar label="Approval filters"><Field as="select" hideLabel label="Request view" value={view} onChange={e=>{setView(e.target.value);setPage(1);}} disabled={busy} options={[{value:'pending',label:'Pending'},{value:'mine',label:'My requests'},{value:'all',label:'All requests'}]}/></PageToolbar>
   {notice&&<p role="status">{notice}</p>}
   <Table caption="Change requests" columns={columns} rows={data?.items??[]} loading={loading} error={!selected?error:''} onRetry={()=>setVersion(v=>v+1)} empty="No requests found."/>
-  {data&&<Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} disabled={busy||loading}/>}
+  {data&&<Pager page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} loading={loading} error={!selected?error:''} disabled={busy}/>}
   {selected&&<Modal open wide title={`Request #${selected.id}`} dismissible={!busy} onClose={()=>!busy&&setSelected(null)} footer={<>
    {selected.canReview&&<><Button variant="primary" busy={busy} onClick={()=>decide('approve')}>Approve and apply</Button><Button variant="danger" disabled={busy||!reason.trim()} onClick={()=>decide('reject')}>Reject</Button></>}
    {selected.canCancel&&<Button disabled={busy} onClick={()=>decide('cancel')}>Withdraw request</Button>}

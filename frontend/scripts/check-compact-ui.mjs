@@ -218,7 +218,7 @@ try{
   try{
    globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:true,error:''}};
    const loading=await render('pages/Dashboard.jsx');
-   assert.match(loading,/<div class="dashboard-panes" role="status" aria-busy="true">/);
+   assert.match(loading,/<span class="sr-only" role="status">Loading dashboard…<\/span><div class="dashboard-panes" aria-busy="true">/);
    assert.ok(loading.includes('Loading dashboard…')&&loading.includes('dashboard-workforce" aria-hidden="true"')&&loading.includes('dashboard-issues" aria-hidden="true"'),'Both loading panes should mirror the responsive loaded layout');
    for(const label of ['Workforce overview','Gender share','Employees by department','Recent attendance','Essential issues','Urgent','Pending','Upcoming','Pending leave requests'])assert.ok(loading.includes(label),`Missing loading section: ${label}`);
    assert.equal((loading.match(/class="card dashboard-stat(?: |")/g)||[]).length,3);
@@ -693,8 +693,8 @@ try{
  assertCompactFacts(own);
  await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,editing:true},'/portal/profile');
  await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,profile:{...ownProfile,fullName:'A very long employee name that must wrap in the identity header',email:null,phone:null},history:{items:[],total:0,loading:false,error:''}},'/portal/profile');
- const historyError=await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,history:{items:[],total:0,loading:false,error:'History unavailable'}},'/portal/profile');
- assert.ok(historyError.includes('History unavailable')&&historyError.includes('Retry'),'Position history error recovery disappeared');
+ const historyError=await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,onRetry(){},history:{items:[],total:0,loading:false,error:'History unavailable'}},'/portal/profile');
+ assert.ok(historyError.includes('History unavailable')&&historyError.includes('Try again'),'Position history error recovery disappeared');
  const html=await render('pages/SalaryDetailDialog.jsx','SalaryDetails',{data:salary});
  for(const label of ['Basic salary','Allowance','Gross salary','Taxable income','Income tax','Employee pension','Net salary','Total employer cost'])assert.ok(html.includes(label),`Salary detail lost ${label}`);
  assert.ok(html.includes('1,010.00')&&html.includes('1,310.00'),'Saved net/employer totals changed');
@@ -800,6 +800,37 @@ try{
  assert.ok(!confirmDialog.includes('aria-label="Close"'),'Mandatory confirmation became dismissible');
  const section=await render('components/FormSection.jsx','default',{title:'Loan details',grid:true,children:'Fields'});
  assert.match(section,/<fieldset class="form-section"><legend>Loan details<\/legend><div class="form-grid">Fields<\/div><\/fieldset>/);
+ const sample={caption:'Example records',columns:[{key:'id',header:'ID'}],empty:'No matching employees'};
+ const noRows=await render('components/Table.jsx','default',sample);
+ assert.match(noRows,/class="state ".*class="feedback-state feedback-empty feedback-table" role="status".*No matching employees/);
+ const pendingRows=await render('components/Table.jsx','default',{...sample,loading:true});
+ assert.match(pendingRows,/role="status">Loading Example records…<\/span><div class="table-wrap".*aria-busy="true"/);
+ assert.equal((pendingRows.match(/class="skeleton-table-row"/g)||[]).length,5);
+ assert.ok(!pendingRows.includes(sample.empty)&&!pendingRows.includes('Updating…'),'Do not present loading as an empty result or background refresh');
+ const refreshedRows=await render('components/Table.jsx','default',{...sample,loading:true,rows:[{id:'ERP-001'}]});
+ assert.ok(refreshedRows.includes('Updating Example records…')&&refreshedRows.includes('ERP-001')&&refreshedRows.includes('class="table-refresh"')&&!refreshedRows.includes('skeleton-table-row'),'Refresh keeps existing rows');
+ const failedRows=await render('components/Table.jsx','default',{...sample,loading:true,error:'Could not load employees',onRetry(){}});
+ assert.match(failedRows,/class="feedback-state feedback-error feedback-table"><span class="feedback-message" role="alert">Could not load employees<\/span><button[^>]*>Try again<\/button>/);
+ assert.ok(!failedRows.includes('skeleton-table-row')&&!failedRows.includes('table-refresh'),'Error takes priority in table');
+ const unavailable=await render('components/FeedbackState.jsx','ErrorState',{children:'Not available'});
+ assert.ok(unavailable.includes('Not available')&&!unavailable.includes('Try again'),'No false retry action');
+ const resourceError=await render('pages/payrollResource.jsx','ResourceState',{error:'Could not load data',onRetry(){}});
+ assert.match(resourceError,/class="feedback-state feedback-error form-error"><span class="feedback-message" role="alert">Could not load data/);
+ const resourceLoading=await render('pages/payrollResource.jsx','ResourceState',{loading:true,error:'Old error',label:'Loading settings…'});
+ assert.ok(resourceLoading.includes('Loading settings…')&&!resourceLoading.includes('Old error'),'Preserve loading precedence in resource blocks');
+ const loadingPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:0,loading:true});
+ assert.ok(loadingPager.includes('Loading results…')&&!loadingPager.includes('No results'),'Loading is not an empty pagination result');
+ const errorPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:0,error:'Network failure'});
+ assert.ok(errorPager.includes('Results unavailable')&&!errorPager.includes('No results'),'Failed request is not an empty result');
+ const updatingPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:200,loading:true});
+ assert.ok(updatingPager.includes('Updating results…')&&updatingPager.includes('aria-label="Page 2"'),'Refresh keeps pagination controls');
+ const disabledPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:0,disabled:true});
+ assert.ok(disabledPager.includes('No results')&&!disabledPager.includes('Loading results…'),'Action busy state is not a fetch state');
+ const toasts=await render('components/Toast.jsx','ToastList',{list:[{id:1,type:'success',message:'Saved'},{id:2,type:'error',message:'Request failed'}]});
+ assert.match(toasts,/role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions text"><span>Success: Saved<\/span>/);
+ assert.match(toasts,/role="alert" aria-atomic="false" aria-relevant="additions text"><span>Error: Request failed<\/span>/);
+ assert.equal((toasts.match(/aria-label="Dismiss"/g)||[]).length,2);
+ assert.ok(toasts.includes('class="toast-kind">Success')&&toasts.includes('class="toast-kind">Error'),'Visible feedback type is not color-only');
  console.log(`Passed ${checks} offline render cases plus salary/profile/permission/accessibility assertions.`);
  console.log('Uses local fixtures and inline portals. Does not execute effects, network mutations or browser interactions.');
 }finally{await server.close();delete globalThis.__compactReview;delete globalThis.document;}

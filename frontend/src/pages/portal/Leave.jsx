@@ -113,7 +113,7 @@ export default function Leave() {
       <h2>Requests</h2>
       <Table caption="My leave requests" columns={columns} rows={list.items.map(requestRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty="No leave requests yet" />
-      {(list.total>PAGE_SIZE||page>1)&&<Pager page={page} pageSize={PAGE_SIZE} total={list.total} onPage={setPage} disabled={state.loading} />}
+      {(list.total>PAGE_SIZE||page>1)&&<Pager page={page} pageSize={PAGE_SIZE} total={list.total} onPage={setPage} loading={state.loading} error={state.error} />}
 
       <Modal confirmation open={!!confirm} title="Cancel leave request?" onClose={() => !confirm?.busy && setConfirm(null)}
         footer={<>

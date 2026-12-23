@@ -43,7 +43,7 @@ export default function AuditBottomBar({scope}){
     {key:'action',header:'Action',render:r=>auditLabel(r.action)},
     {key:'changes',header:'Changes',render:r=>r.changes.length?<ul>{r.changes.map(c=><li key={c.field}>{auditLabel(c.field)}: {Object.hasOwn(c,'value')?value(c.field,c.value):`${value(c.field,c.from)} → ${value(c.field,c.to)}`}</li>)}</ul>:'No field values recorded'},
     {key:'reason',header:'Reason',render:r=>r.reason||'—'}]}/>
-   <Pager page={page} pageSize={10} total={data?.total??0} onPage={setPage} disabled={busy}/>
+   <Pager page={page} pageSize={10} total={data?.total??0} onPage={setPage} loading={busy} error={error}/>
   </section>}
   <div className="audit-bottom-summary">
    <dl className="audit-bottom-facts" aria-busy={busy||undefined}>

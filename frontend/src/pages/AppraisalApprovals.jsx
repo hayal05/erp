@@ -31,7 +31,7 @@ export default function AppraisalApprovals() {
         { key: 'reviewer', header: 'Reviewer' }, { key: 'submittedAt', header: 'Submitted', render: row => stamp(row.submittedAt) },
         { key: 'action', align: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>View</Button> },
       ]} />
-    <Pager page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} disabled={list.loading} />
+    <Pager page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} loading={list.loading} error={list.error} />
     {selected && <ApprovalDetail key={selected.id} assignment={selected} onClose={() => setSelected(null)}
       onSaved={() => { setSelected(null); setPage(1); list.reload(); }} />}
   </div>;

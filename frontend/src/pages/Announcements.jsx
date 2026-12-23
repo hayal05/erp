@@ -1,3 +1,4 @@
+import { ErrorState, EmptyState } from '../components/FeedbackState.jsx';
 import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
@@ -29,12 +30,12 @@ export function AnnouncementFeed() {
   const data=useAnnouncements(5);
   return <section className="stack announcement-feed" aria-labelledby="employee-announcements-title">
     <div className="row between"><h2 id="employee-announcements-title">Announcements</h2></div>
-    {data.loading && !data.items.length ? <Skeleton variant="cards" label="Loading announcements…" /> : data.error ? <p role="alert" className="form-error">{data.error}</p> : !data.total ? <p className="muted">No active announcements.</p>
+    {data.loading && !data.items.length ? <Skeleton variant="cards" label="Loading announcements…" /> : data.error ? <ErrorState>{data.error}</ErrorState> : !data.total ? <EmptyState>No active announcements.</EmptyState>
       : data.items.map(item=><article className="announcement-feed-item" key={item.id}>
         <details><summary><strong>{item.title}</strong></summary><p>{item.body}</p></details>
         <small className="muted">Published {item.publishedAt}{item.expiresOn ? ` · Through ${item.expiresOn}` : ''}</small>
       </article>)}
-    {data.total>5&&<Pager page={data.page} pageSize={5} total={data.total} onPage={data.setPage} disabled={data.loading} />}
+    {data.total>5&&<Pager page={data.page} pageSize={5} total={data.total} onPage={data.setPage} loading={data.loading} error={data.error} />}
   </section>;
 }
 export default function Announcements() {
@@ -59,7 +60,7 @@ export default function Announcements() {
        r.status!=='archived'&&{label:'Archive',busy:busy===r.id,disabled:busy!==null,onClick:()=>archive(r)}
       ]}/>},
     ] .filter(c=>canManage||c.key!=='actions')} rows={data.items} loading={data.loading} error={data.error} onRetry={data.refresh} empty="No announcements found" />
-    <Pager page={data.page} pageSize={10} total={data.total} onPage={data.setPage} disabled={data.loading} />
+    <Pager page={data.page} pageSize={10} total={data.total} onPage={data.setPage} loading={data.loading} error={data.error} />
     {canManage&&editing&&<AnnouncementEditor key={editing.id || 'new'} item={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);data.refresh();}} onRefresh={data.refresh} />}
   </section>;
 }

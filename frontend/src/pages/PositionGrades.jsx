@@ -1,3 +1,4 @@
+import { ErrorState } from '../components/FeedbackState.jsx';
 import { useState } from 'react';
 import AllowanceEditor from './AllowanceEditor.jsx';
 import { editableAllowanceRows } from './allowanceForm.js';
@@ -33,9 +34,9 @@ export function JobGradePicker({ positionId, value, current, onChange, disabled,
     <Field as="select" label="Job grade" required={required} placeholder={required ? 'Choose a grade' : 'Position default'} options={options} value={value}
       disabled={disabled || grades.loading || !!grades.error} error={error}
       onChange={e => onChange(e.target.value, grades.data?.items.find(grade => String(grade.id) === e.target.value))} />
-    {grades.error && <p className="form-error" role="alert">{grades.error} <Button size="sm" onClick={grades.reload}>Try again</Button></p>}
+    {grades.error && <ErrorState onRetry={grades.reload}>{grades.error}</ErrorState>}
     {(grades.data?.total > PAGE_SIZE || grades.page > 1) && <Pager page={grades.page} pageSize={PAGE_SIZE}
-      total={grades.data?.total ?? 0} onPage={grades.setPage} disabled={grades.loading || disabled} />}
+      total={grades.data?.total ?? 0} onPage={grades.setPage} loading={grades.loading} error={grades.error} disabled={disabled} />}
   </div>;
 }
 
@@ -68,7 +69,7 @@ export function PositionGradeList({ positionId, canManage, startAdding = false, 
             onClick={() => setEditing(row)}>Edit</Button> }] : []),
         ]} />
       {(grades.data?.total > PAGE_SIZE || grades.page > 1) && <Pager page={grades.page} pageSize={PAGE_SIZE}
-        total={grades.data?.total ?? 0} onPage={grades.setPage} disabled={grades.loading} />}
+        total={grades.data?.total ?? 0} onPage={grades.setPage} loading={grades.loading} error={grades.error} />}
     </div>
   );
 }

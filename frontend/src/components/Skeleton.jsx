@@ -33,7 +33,7 @@ export default function Skeleton({ variant = 'form', label = 'Loading…', colum
     </div>)}</div>
     {variant === 'profile' && <SkeletonBlock className="skeleton-image" />}
   </div>;
-  return <Tag className={`skeleton skeleton-${variant}`} role="status" aria-busy="true">
+  return <Tag className={`skeleton skeleton-${variant}`} role="status">
     <span className="sr-only">{label}</span>{content}
   </Tag>;
 }

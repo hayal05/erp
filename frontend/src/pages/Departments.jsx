@@ -92,7 +92,7 @@ export default function Departments() {
 
       <Table caption="Departments" columns={columns.filter(c=>canManage||c.key!=='actions')} rows={data.items.map(departmentRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty={search ? 'No departments match this search' : 'No departments yet. Add the first one.'} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} loading={state.loading} error={state.error} />
 
       {canManage && dialog && (
         <DepartmentDialog key={dialog.department?.id ?? 'new'} department={dialog.department}

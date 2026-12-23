@@ -1,3 +1,4 @@
+import { EmptyState } from '../components/FeedbackState.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
@@ -63,7 +64,7 @@ export default function Letters(){
     {manage&&<Button variant="primary" size="sm" onClick={()=>setDialog({type:'new'})}><Plus size={16}/> New letter</Button>}
    </PageToolbar>
    <Table caption="Employee letters" columns={columns} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No letters found."/>
-   <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} disabled={list.loading}/>
+   <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} loading={list.loading} error={list.error}/>
   </>}
   {tab==='templates'&&configure&&<><PageToolbar label="Letter template actions"><h2>Letter templates</h2><Button variant="primary" size="sm" onClick={()=>setDialog({type:'template'})}><Plus size={16}/> Add template</Button></PageToolbar><Table caption="Letter templates" columns={templateColumns} rows={templates.data?.items??[]} loading={templates.loading} error={templates.error} onRetry={templates.reload} empty="No letter templates."/></>}
   {tab==='settings'&&configure&&<><ResourceState {...settings} onRetry={settings.reload}/>{!settings.loading&&!settings.error&&settings.data?.version&&<SettingsForm key={settings.data.version} settings={settings.data} onSaved={settings.reload}/>}</>}
@@ -89,7 +90,7 @@ function EmployeeMatches({search,page,onPage,onChoose,disabled}){
  if(result.error)return <ResourceState {...result} onRetry={result.reload}/>;
  return <>{items.length?<Field as="select" label="Matching employees" placeholder="Select employee" value="" disabled={disabled}
   options={items.map(r=>({value:r.id,label:[r.employeeCode,r.employeeName,r.position].filter(Boolean).join(' · ')}))}
-  onChange={e=>{const match=items.find(r=>String(r.id)===e.target.value);if(match)onChoose(match);}}/>:<p className="muted" role="status">No employees match your search.</p>}
+  onChange={e=>{const match=items.find(r=>String(r.id)===e.target.value);if(match)onChoose(match);}}/>:<EmptyState>No employees match your search.</EmptyState>}
   {(total>PAGE||page>1)&&<Pager page={page} pageSize={PAGE} total={total} onPage={onPage} disabled={disabled}/>}
  </>;
 }

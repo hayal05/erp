@@ -1,3 +1,4 @@
+import { EmptyState } from '../components/FeedbackState.jsx';
 import { useEffect, useState } from 'react';
 import { usePageRefresh } from '../api/pageRefresh.jsx';
 import { get } from '../api/client.js';
@@ -159,14 +160,14 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,sav
     <ResourceState loading={result.loading} error={result.error} onRetry={result.reload}/>
     <AnalyticsDrillContext.Provider value={{can:canDrill,open:openDrill}}>
     {result.data&&!result.loading&&!result.error&&(loanFinance?(dataset?<LoanSettlementResults analysisId={analysis.id} data={result.data} dataset={dataset} dirty={dirty} onCurrency={setCurrencyKey} onReport={onReport}/>
-      :<div className="card analytics-empty"><h2>No matching {loan?'funded loan activity':'settlement data'}</h2><p className="muted">Choose another {loan?'loan filter or period':'period'}.</p></div>):operational?(annual?<LeaveBalanceResults data={result.data} dirty={dirty} onReport={onReport}/>
+      :<EmptyState className="card analytics-empty" title={`No matching ${loan?'funded loan activity':'settlement data'}`} description={`Choose another ${loan?'loan filter or period':'period'}.`}/>):operational?(annual?<LeaveBalanceResults data={result.data} dirty={dirty} onReport={onReport}/>
       :<OperationalResults analysisId={analysis.id} data={result.data} dirty={dirty} onReport={onReport}/>):workforce?(snapshot
       ? <WorkforceSnapshotResults data={result.data} dirty={dirty} onReport={onReport}/>
       : <WorkforcePeriodResults analysisId={analysis.id} data={result.data} dirty={dirty} onReport={onReport}/>) : dataset
       ? <Results analysisId={analysis.id} dataset={dataset} datasets={result.data.datasets} fromMonth={result.data.fromMonth} toMonth={result.data.toMonth}
         departmentId={result.data.departmentId} comparisonMode={result.data.comparison} dirty={dirty}
         onCurrency={setCurrencyKey} onReport={onReport}/>
-      : <div className="card analytics-empty"><h2>No matching paid payroll</h2><p className="muted">Choose another period or department. Only paid payroll is included in analytics.</p></div>)}
+      : <EmptyState className="card analytics-empty" title="No matching paid payroll" description="Choose another period or department. Only paid payroll is included in analytics."/>)}
     </AnalyticsDrillContext.Provider>
   </section>;
 }

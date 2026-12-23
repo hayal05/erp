@@ -1,3 +1,4 @@
+import { ErrorState } from '../components/FeedbackState.jsx';
 import RowActions from '../components/RowActions.jsx';
 import { PageToolbar } from '../components/PageLayout.jsx';
 import { useState } from 'react';
@@ -73,7 +74,7 @@ export default function AppraisalTemplates() {
             !row.publishedVersion&&{label:'Delete',danger:true,onClick:()=>{setRemoving(row);setError('');}}
           ]}/> },
       ]} />
-    <Pager page={page} pageSize={PAGE_SIZE} total={templates.data?.total ?? 0} onPage={setPage} disabled={templates.loading} />
+    <Pager page={page} pageSize={PAGE_SIZE} total={templates.data?.total ?? 0} onPage={setPage} loading={templates.loading} error={templates.error} />
     {editing && <TemplateEditor key={editing.id ?? 'new'} template={editing} onSaved={saved} onClose={() => setEditing(null)} />}
     {weightTemplate && <AppraisalWeights key={weightTemplate.id} template={weightTemplate}
       onClose={() => setWeightTemplate(null)} onSaved={() => { setWeightTemplate(null); templates.reload(); }} />}
@@ -147,8 +148,8 @@ function TemplateTarget({ scope, target, onChange, disabled }) {
       value={target?.id ?? ''} options={options.map(item => ({ value: item.id, label: item.name }))}
       disabled={disabled || result.loading || !!result.error}
       onChange={event => onChange(options.find(item => String(item.id) === event.target.value) ?? null)} />
-    {result.error && <p className="form-error" role="alert">{result.error} <Button size="sm" onClick={result.reload}>Try again</Button></p>}
+    {result.error && <ErrorState onRetry={result.reload}>{result.error}</ErrorState>}
     {(result.data?.total > PAGE_SIZE || page > 1) && <Pager page={page} pageSize={PAGE_SIZE} total={result.data?.total ?? 0}
-      onPage={setPage} disabled={disabled || result.loading} />}
+      onPage={setPage} loading={result.loading} error={result.error} disabled={disabled} />}
   </>;
 }

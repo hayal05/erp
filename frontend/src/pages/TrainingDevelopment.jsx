@@ -70,7 +70,7 @@ function ManagementTraining(){
       {canCalls&&<Button size="sm" variant="primary" onClick={()=>setCallEdit({call:null})}><Plus size={16}/> Post training call</Button>}
     </PageToolbar>
     <Table caption="Training calls" rows={calls.data?.items??[]} columns={callColumns} loading={calls.loading} error={calls.error} onRetry={calls.reload} empty="No training calls found."/>
-    <Pager page={callPage} pageSize={PAGE} total={calls.data?.total??0} onPage={setCallPage} disabled={calls.loading}/>
+    <Pager page={callPage} pageSize={PAGE} total={calls.data?.total??0} onPage={setCallPage} loading={calls.loading} error={calls.error}/>
   </>:<>
     <PageToolbar label="Training record filters and actions"><Field type="search" label="Search training records" placeholder="Employee, title or provider" value={recordSearch} onChange={e=>{setRecordSearch(e.target.value);setRecordPage(1);}}/>
       <Field as="select" hideLabel label="Training status" placeholder="All statuses" options={RECORD_OPTIONS} value={recordStatus} onChange={e=>{setRecordStatus(e.target.value);setRecordPage(1);}}/>
@@ -78,7 +78,7 @@ function ManagementTraining(){
     </PageToolbar>
     {callFilter&&<div className="row wrap"><strong>Participants: {callFilter.title}</strong><Button size="sm" onClick={()=>{setCallFilter(null);setRecordPage(1);}}>Show all records</Button></div>}
     <Table caption="Employee training records" rows={records.data?.items??[]} columns={recordColumns} loading={records.loading} error={records.error} onRetry={records.reload} empty="No training records found."/>
-    <Pager page={recordPage} pageSize={PAGE} total={records.data?.total??0} onPage={setRecordPage} disabled={records.loading}/>
+    <Pager page={recordPage} pageSize={PAGE} total={records.data?.total??0} onPage={setRecordPage} loading={records.loading} error={records.error}/>
   </>}
   {callEdit&&<TrainingCallDialog call={callEdit.call} today={today} onClose={()=>setCallEdit(null)} onSaved={()=>{setCallEdit(null);calls.reload();}}/>}
   {picker&&<ChooseParticipant call={picker.call} onClose={()=>setPicker(null)} onChoose={employee=>{setRecordEdit({employee,call:picker.call});setPicker(null);}}/>}
@@ -93,7 +93,7 @@ function ChooseParticipant({call,onChoose,onClose}){
  return <Modal open wide title={call?'Choose employee to nominate':'Choose employee'} onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
   <div className="stack">{call&&<strong>{call.title}</strong>}<Field type="search" label="Search employees" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
    <Table caption="Eligible employees" rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty="No employees found."/>
-   <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} disabled={result.loading}/></div>
+   <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} loading={result.loading} error={result.error}/></div>
  </Modal>;
 }
 function CourseFields({form,fields,change,busy,fixed}){
@@ -129,7 +129,7 @@ export function TrainingEmployeeSelector({selected,onChange,disabled=false,error
   </ul>:<p className="muted">No employees selected.</p>}
   {!disabled&&<><Field type="search" label="Search active employees" placeholder="Name, employee ID or department" maxLength={100} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
    <Table caption="Choose employees for the training call" columns={columns} rows={result.data?.items??[]} loading={result.loading} error={result.error} onRetry={result.reload} empty="No active employees found."/>
-   <Pager page={page} pageSize={10} total={result.data?.total??0} onPage={setPage} disabled={result.loading}/>
+   <Pager page={page} pageSize={10} total={result.data?.total??0} onPage={setPage} loading={result.loading} error={result.error}/>
   </>}
  </fieldset>;
 }
@@ -184,6 +184,6 @@ function EmployeeTraining(){
   {key:'actions', align: 'action',header:<span className="sr-only">Details</span>,render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
  return <section className="stack"><PageHeading title="Training and HCD" actions={<SectionTabs label="Training sections" items={[[ 'calls','Training calls' ],[ 'records','My training records' ]]} value={tab} onChange={next=>{setTab(next);setPage(1);}}/>}/>{tab==='calls'&&<p className="muted">These are the training calls for which HR has selected you.</p>}
  <Table caption={tab==='calls'?'Open training calls':'My training records'} rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty={tab==='calls'?'No open training calls.':'No training records yet.'}/>
- <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} disabled={result.loading}/>
+ <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} loading={result.loading} error={result.error}/>
  {detail&&<TrainingDetail {...detail} onClose={()=>setDetail(null)}/>}</section>;
 }

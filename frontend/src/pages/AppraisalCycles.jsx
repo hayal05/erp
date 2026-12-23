@@ -38,7 +38,7 @@ export default function AppraisalCycles() {
           primary={{label:'Assignments',onClick:()=>setAssigning(row)}}
           actions={[!row.openedAt&&{label:'Edit',onClick:()=>setEditing(row)}]}/> },
       ]} />
-    <Pager page={page} pageSize={PAGE_SIZE} total={cycles.data?.total ?? 0} onPage={setPage} disabled={cycles.loading} />
+    <Pager page={page} pageSize={PAGE_SIZE} total={cycles.data?.total ?? 0} onPage={setPage} loading={cycles.loading} error={cycles.error} />
     {editing && <CycleEditor cycle={editing} onClose={() => setEditing(null)}
       onSaved={() => { setEditing(null); setPage(1); cycles.reload(); }} />}
     {assigning && <CycleAssignments key={assigning.id} id={assigning.id}
@@ -164,7 +164,7 @@ function AssignmentChoice({ path, label, value, onChange, disabled }) {
       onChange={event => onChange(options.find(item => String(item.id) === event.target.value) ?? null)} />
     {result.error && <ResourceState error={result.error} onRetry={result.reload} />}
     {(page > 1 || result.data?.total > PAGE_SIZE) && <Pager page={page} pageSize={PAGE_SIZE} total={result.data?.total ?? 0} onPage={setPage}
-      disabled={disabled || result.loading} />}
+      loading={result.loading} error={result.error} disabled={disabled} />}
   </div>;
 }
 
@@ -183,7 +183,7 @@ export function MyAppraisalAssignments() {
           {['Submitted','Approved'].includes(row.status) ? 'View' : 'Review'}
         </Button> },
       ]} />
-    <Pager page={page} pageSize={PAGE_SIZE} total={assignments.data?.total ?? 0} onPage={setPage} disabled={assignments.loading} />
+    <Pager page={page} pageSize={PAGE_SIZE} total={assignments.data?.total ?? 0} onPage={setPage} loading={assignments.loading} error={assignments.error} />
     {selected && <AppraisalReview key={selected.id} assignment={selected} onClose={() => setSelected(null)} onChanged={assignments.reload} />}
   </div>;
 }

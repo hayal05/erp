@@ -1,3 +1,4 @@
+import { ErrorState } from '../components/FeedbackState.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
@@ -40,7 +41,7 @@ export default function Settlements(){
       money('staffLoanRepaymentMinor','Loan fund due'),money('staffLoanSettledMinor','Loan fund settled'),balance(LOAN_FUND_KIND,'staffLoanBalanceMinor','Loan fund outstanding'),
       {key:'status',header:'Status',render:r=><Badge tone={isPeriodSettled(r)?'ok':'warn'}>{isPeriodSettled(r)?'Settled':'Unsettled'}</Badge>},
     ]} rows={data.items} loading={data.loading} error={data.error} onRetry={refresh} empty={view==='unsettled'?'No outstanding payables from paid payrolls':view==='loans'?'No paid payrolls with staff loan deductions':'No paid payrolls yet'} />
-    <Pager page={page} pageSize={SIZE} total={data.total} onPage={setPage} disabled={data.loading} />
+    <Pager page={page} pageSize={SIZE} total={data.total} onPage={setPage} loading={data.loading} error={data.error} />
     {selected&&<SettlementDetails key={`${selected.period.id}-${selected.kind}`} {...selected} onClose={()=>setSelected(null)} onRecorded={()=>{setPage(1);refresh();}} />}
   </section>;
 }
@@ -64,7 +65,7 @@ function SettlementDetails({period,kind,onClose,onRecorded}){
     :[money('pensionableMinor','Pensionable salary'),money('employeePensionMinor','Employee pension'),money('employerPensionMinor','Company pension'),{key:'combined',header:'Total pension',align:'num',render:r=>formatMoney(r.employeePensionMinor+r.employerPensionMinor)}])];
   return <Modal open wide title={`${label} payable · ${period.month}`} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>} dismissible={!busy}>
     <div className="stack settlement-details">
-      {error?<p className="form-error" role="alert">{error} <Button onClick={refresh}>Retry</Button></p>:!current?<Skeleton label="Loading balance…" />:<>
+      {error?<ErrorState onRetry={refresh}>{error}</ErrorState>:!current?<Skeleton label="Loading balance…" />:<>
         <div className="row between settlement-meta"><span>{current.currency} · {current.employeeCount} employees · Paid {current.paidOn}</span>{canManage&&amounts.balance>0&&!recording&&<Button size="sm" variant="primary" onClick={()=>setRecording(true)}>{loanFund?'Record fund transfer':'Record payment'}</Button>}</div>
         <dl className="settlement-totals settlement-period-totals">{[['Due',amounts.due],['Settled',amounts.paid],['Outstanding',amounts.balance]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{formatMoney(value)}</dd></div>)}</dl>
         {loanFund&&<small className="muted">Only loan deductions from paid payroll are payable to the fund. Recording a transfer settles this payable; employee loan balances were already updated when payroll was paid.</small>}
@@ -73,10 +74,10 @@ function SettlementDetails({period,kind,onClose,onRecorded}){
       </>}
       <div className="row" role="group" aria-label="Settlement details">{canReadPayroll&&<Button size="sm" disabled={busy} variant={detailTab==='employees'?'primary':'default'} aria-pressed={detailTab==='employees'} onClick={()=>setDetailTab('employees')}>Employees</Button>}<Button size="sm" disabled={busy} variant={detailTab==='history'?'primary':'default'} aria-pressed={detailTab==='history'} onClick={()=>setDetailTab('history')}>{loanFund?'Fund transfers':'Payments'}</Button></div>
       {detailTab==='employees'?<><Table caption={`${label} employee breakdown`} columns={cols} rows={employees.items} loading={employees.loading} error={employees.error} onRetry={refresh} empty="No employee entries" />
-      <Pager page={page} pageSize={DETAIL_SIZE} total={employees.total} onPage={setPage} disabled={employees.loading||busy} />
+      <Pager page={page} pageSize={DETAIL_SIZE} total={employees.total} onPage={setPage} loading={employees.loading} error={employees.error} disabled={busy} />
       </>:<><Table caption={`${label} settlement history`} columns={[{key:'paymentDate',header:'Payment date'},money('amountMinor','Amount'),{key:'reference',header:'Reference'},{key:'notes',header:'Notes',render:r=>r.notes?<details className="settlement-note"><summary>View notes</summary><p>{r.notes}</p></details>:'—'}, {key:'recordedBy',header:'Recorded by'}]}
         rows={history.items} loading={history.loading} error={history.error} onRetry={refresh} empty="No payments recorded" />
-      <Pager page={historyPage} pageSize={DETAIL_SIZE} total={history.total} onPage={setHistoryPage} disabled={history.loading||busy} /></>}
+      <Pager page={historyPage} pageSize={DETAIL_SIZE} total={history.total} onPage={setHistoryPage} loading={history.loading} error={history.error} disabled={busy} /></>}
     </div>
   </Modal>;
 }
