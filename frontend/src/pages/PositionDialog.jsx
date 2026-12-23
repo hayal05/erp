@@ -116,7 +116,7 @@ export default function PositionDialog({ departmentId, position, onClose, onSave
         { key: 'basicMinor', header: 'Basic salary', align: 'num', render: grade => formatMoney(grade.basicMinor) },
         { key: 'allowanceMinor', header: 'Allowance', align: 'num', render: grade => formatMoney(grade.allowanceMinor) },
         { key: 'benefits', header: 'Benefits', align: 'num', render: grade => formatMoney((grade.benefits??[]).reduce((sum,b)=>sum+b.amountMinor,0)) },
-        { key: 'actions', header: 'Actions', render: grade => <div className="row">
+        { key: 'actions', align: 'action', header: 'Actions', render: grade => <div className="row">
           <Button size="sm" disabled={busy || draftIndex !== null} onClick={() => setDraftIndex(grades.indexOf(grade))}>Edit</Button>
           <Button size="sm" disabled={busy || draftIndex !== null} onClick={() => setGrades(items => items.filter(item => item !== grade))}>Remove</Button>
         </div> },

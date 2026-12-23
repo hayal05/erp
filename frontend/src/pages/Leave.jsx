@@ -82,7 +82,7 @@ function Requests({ lookups }) {
         {r.remarks && <details className="leave-text"><summary>Decision note</summary><p>{r.remarks}</p></details>}
       </div>
     ) },
-    { key: 'act', header: <span className="sr-only">Decide</span>, className: 'nowrap', render: (r) => canManage && r.canManage!==false && r.canDecide && (
+    { key: 'act', align: 'action', header: <span className="sr-only">Decide</span>, className: 'nowrap', render: (r) => canManage && r.canManage!==false && r.canDecide && (
       <span className="row">
         <Button size="sm" variant="primary" onClick={() => setDeciding({ request: r, decision: 'approve' })} aria-label={`Approve leave of ${r.employee}, ${r.dates}`}>Approve</Button>
         <Button size="sm" onClick={() => setDeciding({ request: r, decision: 'reject' })} aria-label={`Reject leave of ${r.employee}, ${r.dates}`}>Reject</Button>
@@ -142,7 +142,7 @@ function Entitlements({ employees }) {
     { key: 'used', header: 'Used', align: 'num' },
     { key: 'pending', header: 'Pending', align: 'num' },
     { key: 'remaining', header: 'Left', align: 'num', render: (b) => (b.hasBalance ? b.remaining : 'No limit') },
-    { key: 'act', header: <span className="sr-only">Change</span>, render: (b) => canManage && data.canManage!==false && b.hasBalance && (
+    { key: 'act', align: 'action', header: <span className="sr-only">Change</span>, render: (b) => canManage && data.canManage!==false && b.hasBalance && (
       <Button size="sm" onClick={() => setEditing(b)} aria-label={`Change ${b.name.toLowerCase()} balance of ${employee?.fullName}`}>Change</Button>
     ) },
   ];

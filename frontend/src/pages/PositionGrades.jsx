@@ -64,7 +64,7 @@ export function PositionGradeList({ positionId, canManage, startAdding = false, 
           { key: 'basicMinor', header: 'Basic salary', align: 'num', render: row => formatMoney(row.basicMinor) },
           { key: 'allowanceMinor', header: 'Allowance', align: 'num', render: row => formatMoney(row.allowanceMinor) },
           { key: 'benefits', header: 'Benefits', align: 'num', render: row => formatMoney((row.benefits??[]).reduce((sum,b)=>sum+b.amountMinor,0)) },
-          ...(canManage ? [{ key: 'actions', header: 'Actions', render: row => <Button size="sm" aria-label={`Edit ${row.name}`}
+          ...(canManage ? [{ key: 'actions', align: 'action', header: 'Actions', render: row => <Button size="sm" aria-label={`Edit ${row.name}`}
             onClick={() => setEditing(row)}>Edit</Button> }] : []),
         ]} />
       {(grades.data?.total > PAGE_SIZE || grades.page > 1) && <Pager page={grades.page} pageSize={PAGE_SIZE}

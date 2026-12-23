@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath} from '../api/workspaces.js';
@@ -67,13 +68,13 @@ export default function Departments() {
     { key: 'name', header: 'Department', render: (r) => <strong><WorkspaceLink to={`/hr/departments/${r.id}`}>{r.name}</WorkspaceLink></strong> },
     { key: 'positions', header: 'Positions', align: 'num' },
     { key: 'employees', header: 'Employees', align: 'num' },
-    { key: 'actions', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
+    { key: 'actions', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
       const dept = data.items.find((d) => d.id === r.id);
       return (
-        <span className="row">
-          <Button size="sm" onClick={() => setDialog({ department: dept })} aria-label={`Rename ${r.name}`}>Rename</Button>
-          <Button size="sm" variant="danger" onClick={() => setConfirm({ department: dept, busy: false, error: '' })} aria-label={`Delete ${r.name}`}>Delete</Button>
-        </span>
+        <RowActions label={`Actions for ${r.name}`} actions={[
+          {label:'Rename',ariaLabel:`Rename ${r.name}`,onClick:()=>setDialog({ department: dept })},
+          {label:'Delete',ariaLabel:`Delete ${r.name}`,danger:true,onClick:()=>setConfirm({ department: dept, busy:false, error:'' })}
+        ]}/>
       );
     } },
   ];

@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageToolbar } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
@@ -33,10 +34,9 @@ export default function AppraisalCycles() {
         { key: 'kind', header: 'Frequency', render: row => kinds.find(kind => kind.value === row.kind)?.label },
         { key: 'startsOn', header: 'From' }, { key: 'endsOn', header: 'To' }, { key: 'dueOn', header: 'Deadline' },
         { key: 'openedAt', header: 'Status', render: row => row.openedAt ? 'Open' : 'Draft' },
-        { key: 'actions', header: 'Actions', render: row => <div className="row">
-          {!row.openedAt && <Button size="sm" onClick={() => setEditing(row)}>Edit</Button>}
-          <Button size="sm" onClick={() => setAssigning(row)}>Assignments</Button>
-        </div> },
+        { key: 'actions', align: 'action', header: 'Actions', render: row => <RowActions label={`Actions for cycle ${row.name}`}
+          primary={{label:'Assignments',onClick:()=>setAssigning(row)}}
+          actions={[!row.openedAt&&{label:'Edit',onClick:()=>setEditing(row)}]}/> },
       ]} />
     <Pager page={page} pageSize={PAGE_SIZE} total={cycles.data?.total ?? 0} onPage={setPage} disabled={cycles.loading} />
     {editing && <CycleEditor cycle={editing} onClose={() => setEditing(null)}
@@ -141,7 +141,7 @@ function AssignmentEditor({ data, path, onClose, onSaved, loading }) {
       <Table caption="Cycle assignments" rowKey="employeeId" rows={items} empty="No employees assigned" columns={[
         { key: 'employee', header: 'Employee' }, { key: 'reviewer', header: 'Reviewer' },
         ...(cycle.openedAt ? [{ key: 'templateName', header: 'Published template', render: template }] : [
-          { key: 'remove', header: 'Actions', render: row => <Button size="sm" disabled={disabled}
+          { key: 'remove', align: 'action', header: 'Actions', render: row => <Button size="sm" disabled={disabled}
             onClick={() => { setItems(current => current.filter(item => item.employeeId !== row.employeeId)); setChanged(true); }}>Remove</Button> },
         ]),
       ]} />
@@ -179,7 +179,7 @@ export function MyAppraisalAssignments() {
         { key: 'cycle', header: 'Cycle' }, { key: 'dueOn', header: 'Deadline' },
         { key: 'templateName', header: 'Template', render: template },
         { key: 'status', header: 'Status' },
-        { key: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>
+        { key: 'action', align: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>
           {['Submitted','Approved'].includes(row.status) ? 'View' : 'Review'}
         </Button> },
       ]} />

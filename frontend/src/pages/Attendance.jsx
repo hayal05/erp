@@ -119,7 +119,7 @@ export default function Attendance() {
         {!r.hasCheckInPhoto && !r.hasCheckOutPhoto && <span className="muted">None</span>}
       </span>
     ) },
-    { key: 'actions', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => (
+    { key: 'actions', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => (
       r.canCorrect!==false&&<Button size="sm" onClick={() => setCorrecting(r)} aria-label={`Correct attendance of ${r.fullName} on ${formatWorkDate(r.workDate)}`}>Correct</Button>
     ) },
   ];

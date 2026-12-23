@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -36,12 +37,12 @@ export default function OtherTaxesTab() {
     { key: 'name', header: 'Tax', render: (t) => <strong>{t.name}</strong> },
     { key: 'calc', header: 'Calculation', render: otherTaxLine },
     { key: 'state', header: 'Status', render: (t) => <Badge tone={t.enabled ? 'ok' : 'neutral'}>{t.enabled ? 'Active' : 'Paused'}</Badge> },
-    { key: 'act', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (t) => (
-      <span className="row">
-        <Button size="sm" busy={toggling === t.id} onClick={() => toggle(t)} aria-label={`${t.enabled ? 'Pause' : 'Resume'} ${t.name}`}>{t.enabled ? 'Pause' : 'Resume'}</Button>
-        <Button size="sm" onClick={() => setDialog({ tax: t })} aria-label={`Edit ${t.name}`}>Edit</Button>
-        <Button size="sm" onClick={() => setRemoving({ tax: t, busy: false })} aria-label={`Delete ${t.name}`}>Delete</Button>
-      </span>
+    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (t) => (
+      <RowActions label={`Actions for tax ${t.name}`} actions={[
+        {label:t.enabled?'Pause':'Resume',ariaLabel:`${t.enabled?'Pause':'Resume'} ${t.name}`,busy:toggling===t.id,onClick:()=>toggle(t)},
+        {label:'Edit',ariaLabel:`Edit ${t.name}`,onClick:()=>setDialog({tax:t})},
+        {label:'Delete',ariaLabel:`Delete ${t.name}`,danger:true,onClick:()=>setRemoving({tax:t,busy:false})}
+      ]}/>
     ) },
   ];
 

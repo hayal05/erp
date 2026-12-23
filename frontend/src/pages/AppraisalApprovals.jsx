@@ -29,7 +29,7 @@ export default function AppraisalApprovals() {
       error={list.error} onRetry={list.reload} empty="No appraisals match" columns={[
         { key: 'employee', header: 'Employee' }, { key: 'cycle', header: 'Cycle' },
         { key: 'reviewer', header: 'Reviewer' }, { key: 'submittedAt', header: 'Submitted', render: row => stamp(row.submittedAt) },
-        { key: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>View</Button> },
+        { key: 'action', align: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>View</Button> },
       ]} />
     <Pager page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} disabled={list.loading} />
     {selected && <ApprovalDetail key={selected.id} assignment={selected} onClose={() => setSelected(null)}

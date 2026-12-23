@@ -50,9 +50,9 @@ export default function Letters(){
   {key:'reference',header:'Reference',render:r=>r.reference||'—'},
   {key:'issuedOn',header:'Issued on',render:r=>r.issuedOn||'—'},
   {key:'status',header:'Status',render:r=><Status value={r.status}/>},
-  {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'detail',id:r.id})}>{r.canApprove?'Review':r.canEdit?'Edit / view':'View'}</Button>}
+  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'detail',id:r.id})}>{r.canApprove?'Review':r.canEdit?'Edit / view':'View'}</Button>}
  ];
- const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
+ const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
  return <section className="stack">
   <PageHeading title="Letters" actions={<SectionTabs label="Letter sections"
    items={[read&&['letters','Letters'],configure&&['templates','Templates'],configure&&['settings','Letterhead']]} value={tab} onChange={setTab}/>}/>

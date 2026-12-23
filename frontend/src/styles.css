@@ -34,6 +34,8 @@
   --tap: 36px; --control-sm: 32px;
   --card-padding: var(--space-md); --dialog-padding: var(--space-lg);
   --cell-y: 8px; --cell-x: 12px;
+  --table-compact-y: 6px; --table-compact-x: 8px;
+  --table-embedded-y: 4px; --table-embedded-x: 6px;
 }
 @media (max-width: 700px), (pointer: coarse) {
   :root { --tap: 44px; --control-sm: 44px; }
@@ -119,17 +121,15 @@ a { color: var(--accent); }
 :is(.employees-page, .access-management-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 :is(.employees-page, .access-management-page) > .table-wrap { min-width: 0; max-width: 100%; }
 .employees-page > .table-wrap .table { min-width: 780px; }
-.employees-page > .table-wrap .table th { padding-block: 10px; }
-.employees-page > .table-wrap .table td { padding-block: 6px; }
 .employees-page > .table-wrap .table td:not(.nowrap):not(.employee-row-actions) { white-space: normal; overflow-wrap: anywhere; }
 .employees-page .employee-row-actions { width: 1%; text-align: right; }
-.employee-actions-trigger { border-radius: var(--radius-sm); }
-.employee-actions-menu { position: fixed; top: 0; left: 0; z-index: 45; width: 190px; max-width: calc(100vw - 12px); max-height: calc(100dvh - 12px); overflow-y: auto; padding: 4px; display: grid; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
-.employee-actions-menu [role="menuitem"] { display: flex; align-items: center; background: transparent; border: 0; color: var(--text); border-radius: 6px; text-align: left; padding: 6px 12px; min-height: var(--control-sm); cursor: pointer; font: inherit; font-size: .9rem; text-decoration: none; }
-.employee-actions-menu [role="menuitem"]:hover:not(:disabled), .employee-actions-menu [role="menuitem"]:focus-visible { background: var(--surface-2); }
-.employee-actions-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
-.employee-actions-menu .employee-action-danger { color: var(--danger); }
-.employee-actions-menu [role="menuitem"]:disabled { color: var(--muted); opacity: .65; cursor: default; }
+.row-actions-trigger { border-radius: var(--radius-sm); }
+.row-actions-menu { position: fixed; top: 0; left: 0; z-index: 45; width: 190px; max-width: calc(100vw - 12px); max-height: calc(100dvh - 12px); overflow-y: auto; padding: 4px; display: grid; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
+.row-actions-menu [role="menuitem"] { display: flex; align-items: center; background: transparent; border: 0; color: var(--text); border-radius: 6px; text-align: left; padding: 6px 12px; min-height: var(--control-sm); cursor: pointer; font: inherit; font-size: .9rem; text-decoration: none; }
+.row-actions-menu [role="menuitem"]:hover:not(:disabled), .row-actions-menu [role="menuitem"]:focus-visible { background: var(--surface-2); }
+.row-actions-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
+.row-actions-menu :is(.employee-action-danger,.row-action-danger) { color: var(--danger); }
+.row-actions-menu [role="menuitem"]:disabled { color: var(--muted); opacity: .65; cursor: default; }
 .employee-actions-divider { border-top: 1px solid var(--border); margin: 3px 6px; }
 .access-management-page > .table-wrap .table { min-width: 960px; }
 .access-role-page > .table-wrap .table { min-width: 480px; }
@@ -637,8 +637,8 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .employees-total { border-left: 1px solid var(--border); padding-left: var(--space-sm); font-size: .9rem; }
 .employees-page .employees-add-button { min-height: var(--tap); white-space: nowrap; }
 .employees-page .employee-search input { min-height: var(--tap); font-size: .875rem; }
-.employees-page .pager-page { min-width: var(--control-sm); padding-inline: var(--space-xs); }
-.employees-page .pager-gap { padding-inline: var(--space-xs); }
+.pager .pager-page { min-width: var(--control-sm); padding-inline: var(--space-xs); }
+.pager .pager-gap { padding-inline: var(--space-xs); }
 @media (max-width: 480px) {
   .employees-page .employees-add-button { justify-self: start; }
 }
@@ -982,7 +982,7 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 /* Keep both attachment columns and their actions together; unused width
    belongs at the trailing edge, not between the type, file and action. */
 .employee-attachments .table { min-width: 340px; table-layout: fixed; }
-.employee-attachments .table th, .employee-attachments .table td { padding: 4px 6px; }
+.employee-attachments .table th, .employee-attachments .table td { padding: var(--table-embedded-y) var(--table-embedded-x); }
 .employee-attachments .table .attachment-type { width: 8rem; padding-inline-end: 2px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
 .employee-attachments .table .attachment-document { padding-inline-start: 2px; vertical-align: top; }
 .attachment-draft { background: var(--surface-2); }
@@ -1054,9 +1054,9 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .allowance-editor { min-width:0; display:grid; gap:var(--space-sm); }
 .allowance-table-wrap { min-width:0; max-width:100%; }
 .allowance-table { table-layout:fixed; min-width:260px; }
-.allowance-table th, .allowance-table td { padding:6px 8px; vertical-align:middle; overflow-wrap:anywhere; }
+.allowance-table th, .allowance-table td { padding:var(--table-compact-y) var(--table-compact-x); vertical-align:middle; overflow-wrap:anywhere; }
 .allowance-table th { white-space:normal; }
-.allowance-table .allowance-header { padding:6px 8px; background:var(--surface-2); color:var(--text); }
+.allowance-table .allowance-header { padding:var(--table-compact-y) var(--table-compact-x); background:var(--surface-2); color:var(--text); }
 .allowance-header-inner { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .allowance-header-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
 .allowance-table-action { width:var(--control-sm); min-height:var(--control-sm); padding:0; flex-shrink:0; }
@@ -1290,4 +1290,23 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   .section-tabs > button:is([aria-selected="true"], [aria-pressed="true"]):focus-visible {
     outline-color: var(--on-accent);
   }
+}
+
+/* Phase 3 — shared data-table density, alignment, row actions and pagination.
+   Dense financial sheets keep their scrollable widths; embedded attachment
+   and allowance editors keep their deliberately compact columns. */
+@media screen {
+  .table[data-density="compact"] { --cell-y: var(--table-compact-y); --cell-x: var(--table-compact-x); }
+  .table[data-density="standard"] { --cell-y: 8px; --cell-x: 12px; }
+  .table[data-density="embedded"] { --cell-y: var(--table-embedded-y); --cell-x: var(--table-embedded-x); }
+  .table[data-density="compact"] thead th { padding-block: var(--space-sm); }
+  .table .table-action-cell { width: 1%; text-align: right; white-space: nowrap; }
+  .table .table-action-cell > .row { justify-content: flex-end; flex-wrap: nowrap; }
+  .row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); }
+  .row-actions-trigger { min-width: var(--control-sm); min-height: var(--control-sm); padding: 0 var(--space-xs); }
+  .row-actions-trigger:disabled { opacity: .55; cursor: not-allowed; }
+  .row-actions-menu { width: 190px; }
+  .modal .row-actions-menu { z-index: 55; }
+  .pager { font-size: var(--type-control); min-width: 0; }
+  .pager-controls { gap: var(--space-xs); justify-content: flex-end; max-width: 100%; min-width: 0; flex-wrap: wrap; }
 }

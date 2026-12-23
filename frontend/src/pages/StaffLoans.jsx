@@ -48,12 +48,12 @@ export default function StaffLoans(){
     {key:'repaymentMonths',header:'Repayment',render:r=><>{r.repaymentMonths} months<small className="muted block">From {r.repaymentStartMonth.slice(0,7)}</small></>},
     {key:'outstandingMinor',header:'Outstanding (ETB)',align:'num',render:r=><>{r.currencyCode==='ETB'?formatMoney(r.outstandingMinor):money(r.outstandingMinor,r.currencyCode)}{r.reservedMinor>0&&<small className="muted block">{money(r.reservedMinor,r.currencyCode)} reserved</small>}</>},
     {key:'status',header:'Status',render:r=><><Status value={r.status}/>{r.overdueMinor>0&&<small className="muted block">{money(r.overdueMinor,r.currencyCode)} overdue</small>}</>},
-    {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canApprove?'Review':r.canDisburse?'View / disburse':r.canEdit?'View / edit':'View'}</Button>}
+    {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canApprove?'Review':r.canDisburse?'View / disburse':r.canEdit?'View / edit':'View'}</Button>}
   ];
   const typeColumns=[
     {key:'name',header:'Loan type',render:r=><strong>{r.name}</strong>},{key:'description',header:'Description',render:r=>r.description||'—'},
     {key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},
-    ...(types.data?.canManage?[{key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'type',type:r})}>Edit</Button>}]:[])
+    ...(types.data?.canManage?[{key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'type',type:r})}>Edit</Button>}]:[])
   ];
   function saved(loan){list.reload();setPage(1);setDialog({kind:'detail',id:loan.id});}
   return <section className="stack staff-loans-page">

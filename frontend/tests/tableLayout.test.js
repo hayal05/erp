@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import postcss from 'postcss';
+import { actionPresentation, tableCellClass, nextMenuIndex } from '../src/components/tableLayout.js';
+import { pageInfo, pageNumbers } from '../src/components/pagination.js';
+
+test('numeric and action alignment preserve additional classes', () => {
+  assert.equal(tableCellClass({align:'num',className:'nowrap'}),'nowrap num');
+  assert.equal(tableCellClass({align:'action',className:'employee-row-actions'}),'employee-row-actions table-action-cell');
+  assert.equal(tableCellClass({className:'attachment-type'}),'attachment-type');
+  assert.equal(tableCellClass({}),undefined);
+});
+
+test('action presentation preserves permission-filtered actions, and a visible primary', () => {
+  const view={label:'View'},edit={label:'Edit'},remove={label:'Delete',danger:true};
+  assert.deepEqual(actionPresentation([edit,false]),{primary:edit,menu:[]});
+  assert.deepEqual(actionPresentation([edit,remove]),{primary:null,menu:[edit,remove]});
+  assert.deepEqual(actionPresentation([false,remove],view),{primary:view,menu:[remove]});
+  assert.deepEqual(actionPresentation([false]),{primary:null,menu:[]});
+});
+
+test('action menu keyboard navigation wraps among enabled items only', () => {
+  assert.equal(nextMenuIndex(3,0,'ArrowUp'),2);
+  assert.equal(nextMenuIndex(3,2,'ArrowDown'),0);
+  assert.equal(nextMenuIndex(3,1,'Home'),0);
+  assert.equal(nextMenuIndex(3,1,'End'),2);
+  assert.equal(nextMenuIndex(3,-1,'ArrowDown'),0);
+  assert.equal(nextMenuIndex(3,-1,'ArrowUp'),2);
+  assert.equal(nextMenuIndex(0,0,'ArrowDown'),-1);
+  assert.equal(nextMenuIndex(3,0,'Tab'),-1);
+});
+
+test('numbered page windows remain bounded for large employee lists and clamped totals', () => {
+  const info=pageInfo({page:50,pageSize:20,total:1000});
+  assert.deepEqual(pageNumbers(info),[1,null,48,49,50]);
+  const middle=pageInfo({page:400,pageSize:20,total:25000});
+  assert.ok(pageNumbers(middle).length<=7);
+  assert.ok(pageNumbers(middle).includes(400));
+  assert.equal(pageInfo({page:50,total:4,pageSize:20}).page,1);
+});
+
+test('compact tables, embedded tables, action menus and numbered pagers share screen-only tokens', () => {
+  const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+  function rule(selector){
+    let result;css.walkRules(r=>{if(r.selector===selector&&r.parent.name==='media'&&r.parent.params==='screen')result=r;});
+    assert.ok(result,selector);
+    return Object.fromEntries(result.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  }
+  assert.equal(rule('.table[data-density="compact"]')['--cell-y'],'var(--table-compact-y)');
+  assert.equal(rule('.table[data-density="compact"]')['--cell-x'],'var(--table-compact-x)');
+  assert.equal(rule('.table[data-density="embedded"]')['--cell-y'],'var(--table-embedded-y)');
+  assert.equal(rule('.table .table-action-cell')['text-align'],'right');
+  assert.equal(rule('.row-actions-trigger')['min-height'],'var(--control-sm)');
+  assert.equal(rule('.pager-controls')['flex-wrap'],'wrap');
+});

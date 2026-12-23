@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
@@ -59,14 +60,14 @@ export default function DeductionsTab({ readOnly: permissionReadOnly = false }) 
     { key: 'name', header: 'Deduction', render: (d) => <span className="deduction-name"><strong>{d.name}</strong><small className="muted">{deductionKindLabel(d.kind)}</small></span> },
     { key: 'amount', header: 'Amount', align: 'num', render: (d) => formatMoney(d.amountMinor) },
     { key: 'state', header: 'Applies', render: (d) => <Badge tone={deductionTone(d)}>{deductionStatus(d)}</Badge> },
-    { key: 'act', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (d) => (isConsumed(d)
+    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (d) => (isConsumed(d)
       ? <small className="muted">Applied</small>
       : (
-        <span className="row">
-          <Button size="sm" disabled={readOnly} busy={toggling === d.id} onClick={() => toggle(d)} aria-label={`${d.enabled ? 'Pause' : 'Resume'} ${d.name}`}>{d.enabled ? 'Pause' : 'Resume'}</Button>
-          <Button size="sm" disabled={readOnly} onClick={() => setDialog({ item: d })} aria-label={`Edit ${d.name}`}>Edit</Button>
-          <Button size="sm" disabled={readOnly} onClick={() => setRemoving({ item: d, busy: false })} aria-label={`Delete ${d.name}`}>Delete</Button>
-        </span>
+        <RowActions label={`Actions for deduction ${d.name}`} actions={[
+          {label:d.enabled?'Pause':'Resume',ariaLabel:`${d.enabled?'Pause':'Resume'} ${d.name}`,disabled:readOnly,busy:toggling===d.id,onClick:()=>toggle(d)},
+          {label:'Edit',ariaLabel:`Edit ${d.name}`,disabled:readOnly,onClick:()=>setDialog({item:d})},
+          {label:'Delete',ariaLabel:`Delete ${d.name}`,disabled:readOnly,danger:true,onClick:()=>setRemoving({item:d,busy:false})}
+        ]}/>
       )) },
   ];
 

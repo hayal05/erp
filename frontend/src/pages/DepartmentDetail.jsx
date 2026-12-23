@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath} from '../api/workspaces.js';
@@ -100,16 +101,15 @@ function Detail({ id }) {
     { key: 'benefit', header: 'Benefits', align: 'num', render: r => r.benefit ?? '0.00' },
     { key: 'pension', header: 'Pension', className: 'nowrap' },
     { key: 'employees', header: 'Employees', align: 'num' },
-    { key: 'actions', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
+    { key: 'actions', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
       const item = data.items.find((p) => p.id === r.id);
       return (
-        <span className="row">
-          <Button size="sm" onClick={() => setGradePosition(item)} aria-label={`Job grades for ${r.name}`}>Job grades</Button>
-          {canManage && <>
-            <Button size="sm" onClick={() => setDialog({ position: item })} aria-label={`Edit ${r.name}`}>Edit</Button>
-            <Button size="sm" variant="danger" onClick={() => setConfirm({ position: item, busy: false, error: '' })} aria-label={`Delete ${r.name}`}>Delete</Button>
-          </>}
-        </span>
+        <RowActions label={`Actions for ${r.name}`}
+          primary={{label:'Job grades',ariaLabel:`Job grades for ${r.name}`,onClick:()=>setGradePosition(item)}}
+          actions={[
+            canManage&&{label:'Edit',ariaLabel:`Edit ${r.name}`,onClick:()=>setDialog({position:item})},
+            canManage&&{label:'Delete',ariaLabel:`Delete ${r.name}`,danger:true,onClick:()=>setConfirm({position:item,busy:false,error:''})}
+          ]}/>
       );
     } },
   ];

@@ -75,3 +75,33 @@ must be restricted to available sections. Arrow Left/Right, Home and End
 navigate and activate options; regular button groups retain native keyboard
 access, while named tabpanels use tablist roles and roving tab stops.
 Do not use it for page links, unrelated buttons or ordinary filters.
+
+## Phase 3: data tables and pagination
+
+Use the shared `Table` for navigable data. Its screen density is compact by
+default (6 px vertical / 8 px horizontal cell padding, 8 px header padding).
+Keep the `standard` (8 / 12 px) option for tables needing extra breathing room,
+and `embedded` (4 / 6 px) for attachments and tight embedded lists. Attachment
+document type/document seams, editable allowance/benefit tables and print
+styles retain their established specialized layouts. Use scrollable wrappers
+and retain necessary minimum widths for wide financial or operational tables
+rather than clipping important information.
+
+Use `align: 'num'` for right-aligned numeric data and `align: 'action'` only
+for actual control columns. Both preserve any additional column class. Keep
+primary IDs/codes, existing columns and cell content intact.
+
+Use `RowActions` to consolidate two or more competing secondary actions in
+the employee-style ellipsis menu. Keep one common direct action visible when
+helpful (e.g. Job grades, training Details, Assignments); keep essential
+decisions such as leave Approve/Reject and specialized photo/upload controls
+direct. Keep permission filters, disabled states and confirmation workflows
+at the call sites. Shared menus close on selection, outside interaction,
+escape, scrolling or resize. Arrow Up/Down and Home/End navigate enabled
+items. Reuse the existing employee menu design and icons.
+
+Use the shared `Pager`: numbered pages by default (bounded window, first and
+last pages, ellipses), consistent result count, Previous/Next, and active
+page indication. Keep existing API page sizes, query state and loading
+behavior. Controls wrap at narrow widths and retain the existing touch
+target minimum. Live browser visual/interaction QA remains necessary.

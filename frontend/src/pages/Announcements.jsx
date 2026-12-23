@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
@@ -53,7 +54,10 @@ export default function Announcements() {
       {key:'status',header:'Status',render:r=><Badge tone={r.status==='published'&&!r.expired?'ok':'neutral'}>{r.status==='published'&&r.expired?'Expired':r.status}</Badge>},
       {key:'publishedAt',header:'Published',render:r=>r.publishedAt || 'Not published'},
       {key:'expiresOn',header:'Visible through',render:r=>r.expiresOn || 'No expiry'},
-      {key:'actions',header:'Actions',render:r=><div className="row"><Button size="sm" disabled={busy!==null} onClick={()=>setEditing(r)}>Edit</Button>{r.status!=='archived'&&<Button size="sm" busy={busy===r.id} disabled={busy!==null} onClick={()=>archive(r)}>Archive</Button>}</div>},
+      {key:'actions', align: 'action',header:'Actions',render:r=><RowActions label={`Actions for announcement ${r.title}`} actions={[
+       {label:'Edit',disabled:busy!==null,onClick:()=>setEditing(r)},
+       r.status!=='archived'&&{label:'Archive',busy:busy===r.id,disabled:busy!==null,onClick:()=>archive(r)}
+      ]}/>},
     ] .filter(c=>canManage||c.key!=='actions')} rows={data.items} loading={data.loading} error={data.error} onRetry={data.refresh} empty="No announcements found" />
     <Pager page={data.page} pageSize={10} total={data.total} onPage={data.setPage} disabled={data.loading} />
     {canManage&&editing&&<AnnouncementEditor key={editing.id || 'new'} item={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);data.refresh();}} onRefresh={data.refresh} />}
