@@ -1,5 +1,5 @@
 import {PageRefreshProvider} from '../api/pageRefresh.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { HandCoins, GraduationCap, TrendingUp, ClipboardCheck, FileText, Hourglass, ChevronDown, Briefcase, ShieldCheck, Landmark, Megaphone, Building2, CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Menu, QrCode, Settings, Users, Wallet } from 'lucide-react';
 import AuditBottomBar from './AuditBottomBar.jsx';
@@ -11,6 +11,7 @@ import {canOpenPath,workspacePath,workspaceArea,isAdmin,allowed} from '../api/wo
 import { useAuth } from '../api/auth.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { HR_NAV, QR_PATH, formatClock, initials, layoutMode } from './hrNav.js';
+import { MANAGEMENT_DRAWER_QUERY, activateNavigationDrawer } from './responsiveNavigation.js';
 
 const ICONS = { 'staff-loans': HandCoins, letters: FileText, training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
 
@@ -29,33 +30,68 @@ export default function HrLayout() {
   const { user, locked, logout } = useAuth();
   const { pathname } = useLocation();
   const mainRef = useRef(null), accountRef = useRef(null);
+  const shellRef = useRef(null), drawerRef = useRef(null), scrimRef = useRef(null), menuTrigger = useRef(null);
+  const closeReason = useRef('trigger');
+  const mode = layoutMode(locked, pathname);
   useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [pathname]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback((reason = 'trigger') => {
+    closeReason.current = reason;
+    setMenuOpen(false);
+  }, []);
+  const openMenu = () => {
+    closeReason.current = 'trigger';
+    if (accountRef.current) accountRef.current.open = false;
+    setMenuOpen(true);
+  };
   const [sectionVisit, setSectionVisit] = useState(0);
   const visitSection = event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     setSectionVisit(n => n + 1); // Refresh even when the active sidebar section is clicked again.
-    setMenuOpen(false);
+    if (menuOpen) closeMenu('main');
     if(accountRef.current)accountRef.current.open=false;
   };
   const now = useClock();
   const audit = auditScope(pathname,user);
   const accountName = isAdmin(user) ? 'Master Admin' : user.fullName;
 
-  useEffect(() => { setMenuOpen(false); if(accountRef.current)accountRef.current.open=false; }, [pathname]); // close the phone drawer after navigating
+  useEffect(() => { closeMenu('main'); if(accountRef.current)accountRef.current.open=false; }, [pathname, mode, closeMenu]);
   useEffect(() => {
-    if (!menuOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [menuOpen]);
+    const query = window.matchMedia(MANAGEMENT_DRAWER_QUERY);
+    const resize = () => { if (!query.matches) closeMenu('resize'); };
+    if (query.addEventListener) {
+      query.addEventListener('change', resize);
+      return () => query.removeEventListener('change', resize);
+    }
+    query.addListener(resize);
+    return () => query.removeListener(resize);
+  }, [closeMenu]);
+
+  useEffect(() => {
+    if (!menuOpen || mode !== 'normal') return undefined;
+    if (!window.matchMedia(MANAGEMENT_DRAWER_QUERY).matches) { closeMenu('resize'); return undefined; }
+    const shell = shellRef.current, drawer = drawerRef.current;
+    if (!shell || !drawer) return undefined;
+    return activateNavigationDrawer({
+      shell, drawer, scrim: scrimRef.current, doc: document, onClose: closeMenu,
+      restoreFocus: () => {
+        if (closeReason.current === 'main') return mainRef.current;
+        if (closeReason.current === 'resize') {
+          const link = drawer.querySelector('[aria-current="page"]') ?? drawer.querySelector('a[href]');
+          link?.scrollIntoView({block:'nearest',inline:'nearest'});
+          return link ?? mainRef.current;
+        }
+        return menuTrigger.current;
+      },
+    });
+  }, [menuOpen, mode, closeMenu]);
 
   useEffect(() => {
     const outside = event => {
       if(accountRef.current && !accountRef.current.contains(event.target))accountRef.current.open=false;
     };
     const escape = event => {
-      if(event.key==='Escape' && accountRef.current?.open){
+      if(!event.defaultPrevented && event.key==='Escape' && accountRef.current?.open){
         accountRef.current.open=false;
         accountRef.current.querySelector('summary')?.focus();
       }
@@ -72,17 +108,16 @@ export default function HrLayout() {
 
   // Locked tablet (§6.1): no sidebar, no admin controls, QR page only. Survives refresh because the lock
   // comes from the server session (/auth/me), not from component state.
-  const mode = layoutMode(locked, pathname);
   if (mode === 'redirect') return <Navigate to={QR_PATH} replace />;
   if (mode === 'locked') return <div className="locked-shell"><Outlet /></div>;
 
   return (
-    <PageRefreshProvider version={sectionVisit}><div className={`hr-shell${audit ? ' has-audit-footer' : ''}`}>
+    <PageRefreshProvider version={sectionVisit}><div ref={shellRef} className={`hr-shell${audit ? ' has-audit-footer' : ''}`}>
       <a className="skip-link" href="#main">Skip to content</a>
 
       <header className="topbar">
-        <button type="button" className="icon-btn menu-btn" aria-label="Open menu" aria-expanded={menuOpen}
-          aria-controls="hr-nav" onClick={() => setMenuOpen((o) => !o)}><Menu size={20} /></button>
+        <button ref={menuTrigger} type="button" className="icon-btn menu-btn" aria-label="Open menu" aria-expanded={menuOpen}
+          aria-controls="hr-nav" onClick={openMenu}><Menu size={20} /></button>
         <span className="brand">Natra</span>
         <span className="spacer" />
         <time className="clock muted" dateTime={now.toISOString()}>{formatClock(now)}</time>
@@ -100,7 +135,10 @@ export default function HrLayout() {
         </details>
       </header>
 
-      <aside id="hr-nav" className={`sidebar${menuOpen ? ' open' : ''}`}>
+      <aside ref={drawerRef} id="hr-nav" className={`sidebar${menuOpen ? ' open' : ''}`}
+        role={menuOpen ? 'dialog' : undefined} aria-modal={menuOpen || undefined}
+        aria-label={menuOpen ? 'Main navigation' : undefined} tabIndex={menuOpen ? -1 : undefined}>
+        {menuOpen && <button type="button" className="btn sm drawer-close" onClick={() => closeMenu()}>Close menu</button>}
         <nav aria-label="Main">
           {HR_NAV.filter(item => (item.key!=='dashboard'||allowed(user,'dashboard.read'))&&canOpenPath(user,workspacePath(item.to,pathname))).map((item) => {
             const Icon = ICONS[item.key];
@@ -112,7 +150,7 @@ export default function HrLayout() {
           })}
         </nav>
       </aside>
-      {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+      {menuOpen && <div ref={scrimRef} className="scrim" onClick={() => closeMenu()} aria-hidden="true" />}
 
       <main ref={mainRef} id="main" className="content" tabIndex={-1}><ApprovalNotice /><DashboardIssueRoute><Outlet /></DashboardIssueRoute></main>
       {audit && <AuditBottomBar key={pathname} scope={audit} />}

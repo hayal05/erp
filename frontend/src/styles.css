@@ -32,7 +32,7 @@
   --control-inline: 14px; --control-compact-inline: 10px; --field-block: 6px;
   --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px;
   --tap: 36px; --control-sm: 32px;
-  --card-padding: var(--space-md); --dialog-padding: var(--space-lg);
+  --card-padding: var(--space-md); --dialog-padding: var(--space-lg); --portal-nav-height: 60px;
   --cell-y: 8px; --cell-x: 12px;
   --table-compact-y: 6px; --table-compact-x: 8px;
   --table-embedded-y: 4px; --table-embedded-x: 6px;
@@ -252,7 +252,7 @@ a { color: var(--accent); }
 .photo-img { max-width: 100%; max-height: 70dvh; border-radius: var(--radius); background: var(--surface-2); display: block; }
 
 /* ---- Employee portal shell (1.16): mobile-first, bottom tab bar ---- */
-.portal-shell { --portal-nav-height: 60px; min-height: 100dvh; display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; }
+.portal-shell { min-height: 100dvh; display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; }
 .portal-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 6px; padding: 6px 12px;
   padding-top: calc(6px + env(safe-area-inset-top)); background: var(--bg-sidebar); border-bottom: 1px solid var(--border); }
 .portal-top .spacer { flex: 1; }
@@ -1313,10 +1313,10 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 
 /* Phase 4: shared screen dialog frame and compact form/validation hierarchy. */
 @media screen {
-  .modal { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .modal { display: flex; flex-direction: column; overflow: hidden; padding: 0; max-height: calc(100dvh - 2 * var(--dialog-edge, 16px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .modal.modal-confirmation:not(.wide) { width: min(100%, 460px); }
   .modal-head { flex: none; margin: 0; min-height: calc(var(--tap) + 2 * var(--space-sm)); padding: var(--space-sm) var(--dialog-padding); }
-  .modal-body { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--dialog-padding); }
+  .modal-body { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--dialog-padding); container: dialog-content / inline-size; }
   .modal-body > :first-child { margin-block-start: 0; }
   .modal-body > :last-child { margin-block-end: 0; }
   .modal-foot { flex: none; align-items: center; margin: 0; padding: var(--space-sm) var(--dialog-padding); border-top: 1px solid var(--border); }
@@ -1362,4 +1362,67 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 @media print {
   .table-refresh { display: none; }
   .feedback-state { display: block; }
+}
+
+/* Phase 6: responsive and keyboard safeguards. Geometry is shared by both
+   screen themes; keep established navigation, wide data tables and print. */
+@media screen {
+  .content, .portal-content { container: workspace-content / inline-size; }
+  .content:focus-visible, .portal-content:focus-visible, .table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .hr-shell > .content { scroll-padding-block-end: calc(var(--audit-bar-height) + var(--space-lg)); }
+  .drawer-close { display: none; }
+  .modal-backdrop {
+    --dialog-edge: var(--space-lg);
+    padding: calc(var(--dialog-edge) + env(safe-area-inset-top)) calc(var(--dialog-edge) + env(safe-area-inset-right))
+      calc(var(--dialog-edge) + env(safe-area-inset-bottom)) calc(var(--dialog-edge) + env(safe-area-inset-left));
+  }
+  .page-heading-actions > .btn, .page-toolbar > .btn, .page-toolbar-actions > .btn, .modal-foot > .btn {
+    min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+  .page-heading-actions > .btn > svg, .page-toolbar > .btn > svg, .page-toolbar-actions > .btn > svg, .modal-foot > .btn > svg { flex-shrink: 0; }
+  .training-checkbox { display: inline-grid; place-items: center; cursor: pointer; }
+  .training-checkbox:has(input:disabled) { cursor: default; }
+  .training-checkbox > input { margin: 0; }
+  /* Mobile portal focus shouldn't be hidden by either fixed navigation edge. */
+  html:has(.portal-shell) { scroll-padding-block: calc(64px + env(safe-area-inset-top)) calc(var(--portal-nav-height) + var(--space-xs) + env(safe-area-inset-bottom)); }
+  body:not(.modal-open):has(.portal-shell) .toasts {
+    bottom: calc(var(--portal-nav-height) + var(--space-lg) + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - var(--portal-nav-height) - 2 * var(--space-lg) - env(safe-area-inset-bottom));
+  }
+}
+@media screen and (max-width: 900px) {
+  .sidebar.open { justify-content: start; gap: var(--space-sm); }
+  .sidebar.open .drawer-close { display: inline-flex; align-self: flex-end; flex-shrink: 0; margin-inline: var(--space-sm); }
+}
+@media screen and (max-width: 480px), screen and (max-height: 480px) {
+  .modal-backdrop { --dialog-edge: var(--space-sm); }
+}
+@media screen and (max-width: 700px), screen and (pointer: coarse) {
+  .training-checkbox { min-width: var(--tap); min-height: var(--tap); }
+}
+@media screen and (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  /* Desktop portal uses pane scrolling and a sidebar rather than bottom tabs. */
+  html:has(.portal-shell) { scroll-padding-block: 0; }
+  body:not(.modal-open):has(.portal-shell) .toasts {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  }
+}
+@media screen {
+  @container workspace-content (max-width: 480px) {
+    .page-heading-actions { max-width: 100%; }
+    .page-toolbar > .field, .page-toolbar > .field:has(input[type="search"]) { max-width: 100%; }
+    .page-toolbar-actions { justify-content: flex-end; }
+    .pager .pager-controls { min-width: 0; max-width: 100%; }
+  }
+  @container workspace-content (max-width: 360px) {
+    .page-toolbar > .field:has(input[type="search"]) { flex-basis: 100%; }
+    .page-heading-actions { flex-wrap: wrap; }
+    .position-name-row { grid-template-columns: minmax(0, 1fr); }
+    .position-name-row > .btn { margin-top: 0; justify-self: start; }
+  }
+  @container dialog-content (max-width: 380px) {
+    .form-grid, .position-name-row, .picker { grid-template-columns: minmax(0, 1fr); }
+    .position-name-row > .btn { margin-top: 0; justify-self: start; }
+  }
 }

@@ -831,6 +831,18 @@ try{
  assert.match(toasts,/role="alert" aria-atomic="false" aria-relevant="additions text"><span>Error: Request failed<\/span>/);
  assert.equal((toasts.match(/aria-label="Dismiss"/g)||[]).length,2);
  assert.ok(toasts.includes('class="toast-kind">Success')&&toasts.includes('class="toast-kind">Error'),'Visible feedback type is not color-only');
+ // Navigation remains the original permission-filtered shell, with a closed drawer
+ // on initial render and native route-current links in the employee portal.
+ const managementShell=await render('components/HrLayout.jsx','default',{},'/hr/employees');
+ assert.match(managementShell,/class="icon-btn menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="hr-nav"/);
+ assert.match(managementShell,/<aside id="hr-nav" class="sidebar">/);
+ assert.ok(!managementShell.includes('Close menu')&&managementShell.includes('href="#main"')&&managementShell.includes('id="main"'),'Closed drawer must leave main navigation available');
+ const employeeShell=await render('pages/portal/PortalLayout.jsx','default',{},'/portal/payslips');
+ assert.match(employeeShell,/<nav class="portal-tabs" aria-label="Main">/);
+ assert.match(employeeShell,/aria-current="page"[^>]*href="\/portal\/payslips"|href="\/portal\/payslips"[^>]*aria-current="page"/);
+ assert.ok(employeeShell.includes('href="#main"')&&employeeShell.includes('id="main"'),'Portal skip target missing');
+ const trainingSelector=await render('pages/TrainingDevelopment.jsx','TrainingEmployeeSelector',{selected:[],onChange(){}});
+ assert.match(trainingSelector,/<label class="training-checkbox"><input type="checkbox" aria-label="Select [^"]+"[^>]*\/><\/label>/);
  console.log(`Passed ${checks} offline render cases plus salary/profile/permission/accessibility assertions.`);
  console.log('Uses local fixtures and inline portals. Does not execute effects, network mutations or browser interactions.');
 }finally{await server.close();delete globalThis.__compactReview;delete globalThis.document;}

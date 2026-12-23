@@ -116,8 +116,8 @@ export function TrainingEmployeeSelector({selected,onChange,disabled=false,error
  const result=useResource(disabled?null:'/training/employee-options',{search:search.trim(),page,pageSize:10});
  const checked=id=>selected.some(e=>e.id===id);
  const columns=[
-  {key:'select',header:<span className="sr-only">Select employee</span>,render:r=><input type="checkbox" aria-label={`Select ${r.fullName} (${r.employeeCode})`} checked={checked(r.id)}
-   disabled={disabled||result.loading||(!checked(r.id)&&selected.length>=MAX_SELECTED_EMPLOYEES)} onChange={()=>onChange(toggleSelectedEmployees(selected,r))}/>},
+  {key:'select',header:<span className="sr-only">Select employee</span>,render:r=><label className="training-checkbox"><input type="checkbox" aria-label={`Select ${r.fullName} (${r.employeeCode})`} checked={checked(r.id)}
+   disabled={disabled||result.loading||(!checked(r.id)&&selected.length>=MAX_SELECTED_EMPLOYEES)} onChange={()=>onChange(toggleSelectedEmployees(selected,r))}/></label>},
   {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee'},{key:'department',header:'Department',render:r=>r.department??'—'}
  ];
  return <fieldset className="training-selection">
