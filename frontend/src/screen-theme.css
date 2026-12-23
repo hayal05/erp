@@ -41,6 +41,14 @@
     --ui-focus-ring: rgba(61, 176, 255, .22);
   }
 
+  /* Shared control typography and spacing, never theme-specific.
+     Keep existing compact/regular/touch minimum sizes and component-specific exceptions. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) {
+    --button-type: var(--type-control);
+    --control-inline: var(--space-md);
+    --control-line-height: 1.4;
+  }
+
   /* Surfaces and hierarchy */
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) h1 { font-weight: 700; letter-spacing: -.025em; }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) h2,
@@ -115,7 +123,15 @@
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .allowance-edit-table .allowance-row-selected { background: var(--ui-info-bg); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .allowance-table .allowance-header { background: var(--ui-table-head); }
 
+  /* Error summaries use the same semantic palette as status labels. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .form-error {
+    background: var(--ui-danger-bg);
+  }
+
   /* Status labels retain their text and use high-contrast tinted fills. */
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge {
+    line-height: 1.4;
+  }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.ok { color: var(--ok); background: var(--ui-ok-bg); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.warn { color: var(--warn); background: var(--ui-warn-bg); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .badge.danger { color: var(--danger); background: var(--ui-danger-bg); }

@@ -10,8 +10,8 @@ import Button from '../components/Button.jsx';
 import {SkeletonBlock,SkeletonRows} from '../components/Skeleton.jsx';
 import Table,{Badge} from '../components/Table.jsx';
 import {useResource,ResourceState} from './payrollResource.jsx';
+import { STATUS_TONE } from './attendanceForm.js';
 const labels={present:'Present',late:'Late',absent:'Absent',on_leave:'On leave',incomplete:'Incomplete'};
-const tone={present:'ok',late:'warn',absent:'danger',on_leave:'info',incomplete:'neutral'};
 const issueGroups=[['urgent','Urgent'],['pending','Pending'],['upcoming','Upcoming']];
 export default function Dashboard(){
  const r=useResource('/dashboard');
@@ -50,7 +50,7 @@ function DashboardLoadingTable({title,columns,className=''}){
 function DashboardContent({data:d,issuesOpen=true,issues}){
  const s=d.stats;
  const attendance=[{key:'employeeName',header:'Employee',render:r=><span className="dashboard-employee"><strong>{r.employeeName}</strong><small className="muted">{r.employeeCode}</small></span>},
-  {key:'date',header:'Date',className:'nowrap'},{key:'status',header:'Status',render:r=><Badge tone={tone[r.status]??'neutral'}>{labels[r.status]??r.status}</Badge>},
+  {key:'date',header:'Date',className:'nowrap'},{key:'status',header:'Status',render:r=><Badge tone={STATUS_TONE[r.status]??'neutral'}>{labels[r.status]??r.status}</Badge>},
   {key:'checkIn',header:'In',render:r=>r.checkIn??'—'},{key:'checkOut',header:'Out',render:r=>r.checkOut??'—'}];
  const leaves=[{key:'employeeName',header:'Employee'},{key:'leaveType',header:'Leave'},{key:'dates',header:'Dates',render:r=><span className="nowrap">{r.start} – {r.end}</span>},{key:'days',header:'Days',align:'num'}];
  return <div className={`dashboard-panes${issuesOpen?'':' dashboard-panes-collapsed'}`}>

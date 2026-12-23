@@ -1,6 +1,7 @@
 import { SkeletonRows } from './Skeleton.jsx';
 import { pageInfo, pageNumbers } from './pagination.js';
 import Button from './Button.jsx';
+import { normalizeBadgeTone } from './statusTone.js';
 
 // Compact data table with loading / error / empty states.
 //   columns: [{ key, header, render?: (row) => node, align?: 'num', className? }]
@@ -37,7 +38,7 @@ export default function Table({ columns, rows = [], rowKey = 'id', caption, load
 }
 
 // Status chip: text plus colour (never colour alone). tone: ok | warn | danger | info | neutral
-export const Badge = ({ tone = 'neutral', children }) => <span className={`badge ${tone}`}>{children}</span>;
+export const Badge = ({ tone = 'neutral', children }) => <span className={`badge ${normalizeBadgeTone(tone)}`}>{children}</span>;
 
 // "21-40 of 45" with Previous / Next. `onPage(n)` receives the new page number.
 export function Pager({ page, pageSize, total, onPage, disabled = false, numbered = false, itemLabel = '' }) {

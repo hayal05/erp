@@ -2,6 +2,7 @@ import { AllowanceList } from './AllowanceEditor.jsx';
 import Modal from '../components/Modal.jsx';
 import Button from '../components/Button.jsx';
 import Table, { Badge } from '../components/Table.jsx';
+import { payrollStatusTone } from '../components/statusTone.js';
 import { formatMoney } from '../api/money.js';
 import { ResourceState, useResource } from './payrollResource.jsx';
 import { detailBreakdown, DEDUCTION_LABELS } from './salaryDetailView.js';
@@ -19,7 +20,7 @@ export function SalaryDetails({ data }) {
     ['Pensionable salary',e.pensionableMinor], [`Employee pension (${e.employeePensionRate}%)`,e.employeePensionMinor], ['Other deductions',e.otherDeductionsMinor], ['Total employee deductions',b.totalEmployeeDeductions], ['Net salary',e.netMinor] ];
   const amount = { key: 'amountMinor', header: 'Amount', align: 'num', render: (r) => money(r.amountMinor) };
   return <div className="stack salary-detail">
-    <div className="row between"><p>{e.employeeCode} · {period.month} · {period.currencyCode}</p><Badge tone={period.status === 'draft' ? 'warn' : 'ok'}>{period.status === 'draft' ? 'Draft' : period.status === 'approved' ? 'Approved' : 'Paid'}</Badge></div>
+    <div className="row between"><p>{e.employeeCode} · {period.month} · {period.currencyCode}</p><Badge tone={payrollStatusTone(period.status)}>{period.status === 'draft' ? 'Draft' : period.status === 'approved' ? 'Approved' : 'Paid'}</Badge></div>
     {!b.matches && <p className="form-error" role="alert">The saved breakdown does not match the salary totals. Review this payroll before proceeding.</p>}
     <dl className="salary-detail-summary salary-summary-main">{summary.map(([label,value]) => <div key={label}><dt>{label}</dt><dd className={label === 'Net salary' && value < 0 ? 'salary-negative' : undefined}>{money(value)}</dd></div>)}</dl>
     {!!e.allowances?.length&&<section className="stack salary-breakdown"><h3>Allowance breakdown</h3><AllowanceList items={e.allowances}/></section>}

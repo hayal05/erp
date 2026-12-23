@@ -23,9 +23,13 @@
   --overlay: rgba(20, 30, 40, .45);
   --shadow: 0 10px 30px rgba(20, 40, 60, .18);
 }
-/* Shared density tokens: page-specific layouts reuse these measurements. */
+/* Shared design primitives. Keep screen-only palette and refinements in screen-theme.css. */
 :root {
   --radius: 12px; --radius-sm: 8px;
+  --type-body: 15px; --type-page: 1.45rem; --type-section: 1.1rem; --type-subheading: 1rem;
+  --type-control: .9rem; --type-table: .92rem; --type-status: .8rem;
+  --weight-control: 600;
+  --control-inline: 14px; --control-compact-inline: 10px; --field-block: 6px;
   --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px;
   --tap: 36px; --control-sm: 32px;
   --card-padding: var(--space-md); --dialog-padding: var(--space-lg);
@@ -40,12 +44,12 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: var(--type-body)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 body.modal-open { overflow: hidden; }
 h1, h2, h3 { margin: 0 0 .25em; line-height: 1.25; }
-h1 { font-size: 1.45rem; } h2 { font-size: 1.1rem; } h3 { font-size: 1rem; }
+h1 { font-size: var(--type-page); } h2 { font-size: var(--type-section); } h3 { font-size: var(--type-subheading); }
 a { color: var(--accent); }
 .muted { color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -56,17 +60,18 @@ a { color: var(--accent); }
 
 .stack > p, .card > p { margin-block: 0; }
 
-/* ---- Buttons (pill shape, as in the reference) ---- */
+/* ---- Buttons (shared screen geometry; print retains the base appearance) ---- */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: var(--tap); padding: 4px 14px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--input-border); background: transparent; color: var(--text); font: inherit; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-sm);
+  min-height: var(--tap); padding: var(--space-xs) var(--control-inline); border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--input-border); background: transparent; color: var(--text); font: inherit;
+  font-size: var(--button-type, inherit); line-height: var(--control-line-height, inherit); font-weight: var(--weight-control);
 }
 .btn:hover:not(:disabled) { background: var(--surface-2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
-.btn.sm { min-height: var(--control-sm); padding: 4px 10px; font-size: .9rem; }
+.btn.sm { min-height: var(--control-sm); padding: var(--space-xs) var(--control-compact-inline); font-size: var(--type-control); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .icon-btn {
   display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap);
@@ -75,11 +80,11 @@ a { color: var(--accent); }
 .icon-btn:hover { color: var(--text); background: var(--surface-2); }
 
 /* ---- Forms ---- */
-.field { display: grid; min-width: 0; gap: var(--space-xs); font-weight: 600; font-size: .9rem; }
+.field { display: grid; min-width: 0; gap: var(--space-xs); font-weight: var(--weight-control); font-size: var(--type-control); }
 .field > span:first-child { color: var(--muted); }
 .field input, .field select, .field textarea, .password-row input {
-  width: 100%; min-width: 0; min-height: var(--tap); padding: 6px 10px; border-radius: var(--radius-sm);
-  border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text); font: inherit; font-weight: 400;
+  width: 100%; min-width: 0; min-height: var(--tap); padding: var(--field-block) var(--control-compact-inline); border-radius: var(--radius-sm);
+  border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text); font: inherit; line-height: var(--control-line-height, inherit); font-weight: 400;
 }
 .field textarea { min-height: 80px; resize: vertical; }
 .field [aria-invalid="true"] { border-color: var(--danger); }
@@ -98,7 +103,7 @@ a { color: var(--accent); }
 
 /* ---- Table (compact; scrolls sideways inside its own wrapper, never the page) ---- */
 .table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.table { width: 100%; border-collapse: collapse; font-size: var(--type-table); }
 .table th { text-align: left; color: var(--muted); font-weight: 500; white-space: nowrap; }
 .table th, .table td { padding: var(--cell-y) var(--cell-x); border-bottom: 1px solid var(--border); }
 .table tbody tr:last-child td { border-bottom: 0; }
@@ -132,7 +137,7 @@ a { color: var(--accent); }
 :is(.employees-page, .access-management-page) > .table-wrap .row { flex-wrap: nowrap; }
 
 /* ---- Status badges (colour + text, never colour alone) ---- */
-.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; font-weight: 600;
+.badge { display: inline-block; padding: 1px var(--space-sm); border-radius: 999px; font-size: var(--type-status); font-weight: var(--weight-control);
   border: 1px solid currentColor; background: transparent; }
 .badge.ok { color: var(--ok); } .badge.warn { color: var(--warn); } .badge.danger { color: var(--danger); }
 .badge.info { color: var(--accent); } .badge.neutral { color: var(--muted); }

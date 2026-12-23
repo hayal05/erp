@@ -14,6 +14,7 @@ import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
 import Table, { Badge, Pager } from '../components/Table.jsx';
+import { payrollStatusTone } from '../components/statusTone.js';
 import { useToast } from '../components/Toast.jsx';
 import { get, patch } from '../api/client.js';
 import { formatMoney } from '../api/money.js';
@@ -68,7 +69,7 @@ export default function Payroll() {
     <div className="payroll-toolbar">
       <div className="payroll-period">
         <Field hideLabel label="Payroll month" type="month" min="1000-01" max="9999-12" value={shownMonth} onChange={chooseMonth} disabled={!!workflow} />
-        {state.period && <><Badge tone={state.period.status === 'draft' ? 'warn' : 'ok'}>{state.period.status === 'draft' ? 'Draft' : state.period.status === 'approved' ? 'Approved' : 'Paid'}</Badge><span className="muted payroll-currency">{state.period.configSnapshot?.settings?.currencyCode ?? 'ETB'}</span></>}
+        {state.period && <><Badge tone={payrollStatusTone(state.period.status)}>{state.period.status === 'draft' ? 'Draft' : state.period.status === 'approved' ? 'Approved' : 'Paid'}</Badge><span className="muted payroll-currency">{state.period.configSnapshot?.settings?.currencyCode ?? 'ETB'}</span></>}
         {state.period?.status === 'paid' && <span className="muted payroll-paid" role="status">Paid on {state.period.paidOn}</span>}
       </div>
       <div className="payroll-actions">{state.period && !state.loading && !state.error && <PayrollExportButton key={state.period.id} period={state.period} disabled={!!workflow} />}

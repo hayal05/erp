@@ -5,6 +5,7 @@ import { usePageRefresh } from '../api/pageRefresh.jsx';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Table, { Badge, Pager } from '../components/Table.jsx';
+import { loanStatusTone } from '../components/statusTone.js';
 import { reportPeriodRange } from './reportPeriod.js';
 import { reportCatalog, reportFiltersChanged, formatReportMoney, formatReportCount } from './reportView.js';
 import { ResourceState, useResource } from './payrollResource.jsx';
@@ -18,7 +19,6 @@ const periods = [
 ];
 const isRangeDate = filter => filter.key === 'from' || filter.key === 'to';
 const formatLabels = { xlsx: 'Excel', pdf: 'PDF', docx: 'Word' };
-const loanStatusTone = { active: 'ok', paused: 'warn', repaid: 'neutral' };
 
 export default function Reports() {
   const catalog = useResource('/reports');
@@ -136,7 +136,7 @@ function ReportResults({ report, data, loading, error, onRetry, page, onPage, fi
   const columns = (data?.columns ?? report.columns).map(column => column.type === 'money'
     ? { ...column, align: 'num', render: row => formatReportMoney(row[column.key]) }
     : report.id === 'staff-loan-balances' && column.key === 'status'
-      ? { ...column, render: row => <Badge tone={loanStatusTone[row.status] ?? 'neutral'}>{row.status ? row.status[0].toUpperCase() + row.status.slice(1) : ''}</Badge> }
+      ? { ...column, render: row => <Badge tone={loanStatusTone(row.status)}>{row.status ? row.status[0].toUpperCase() + row.status.slice(1) : ''}</Badge> }
       : column);
   return <>
     {filtersChanged && <p className="report-filter-notice" role="status">Filters changed. Select Preview to update the results and enable export.</p>}

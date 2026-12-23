@@ -8,7 +8,7 @@ export const employeeStatusLabel = employee => {
   return {suspended:'Suspended',terminated:'Terminated',resigned:'Resigned'}[employee.inactiveKind] ?? 'Inactive';
 };
 export const employeeStatusTone = employee => employee.status === 'active' ? 'ok'
-  : employee.inactiveKind === 'suspended' ? 'warn' : employee.inactiveKind === 'terminated' ? 'danger' : 'neutral';
+  : ['suspended','terminated'].includes(employee.inactiveKind) ? 'danger' : 'neutral';
 export const EMPLOYEE_STATUS_FILTERS = [
   { value:'active', label:'Active' }, { value:'inactive', label:'Inactive (all)' },
   { value:'suspended', label:'Suspended' }, { value:'terminated', label:'Terminated' }, { value:'resigned', label:'Resigned' },
