@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
 import {useState} from 'react';
@@ -56,23 +57,21 @@ function ManagementTraining(){
  ];
  function recordSaved(){setRecordEdit(null);setRecordPage(1);records.reload();calls.reload();}
  return <section className="stack">
-  <div className="row between"><h1>Training and HCD</h1><div className="row" role="group" aria-label="Training sections">
-    <Button size="sm" variant={tab==='calls'?'primary':'default'} aria-pressed={tab==='calls'} onClick={()=>setTab('calls')}>Training calls</Button>
-    <Button size="sm" variant={tab==='records'?'primary':'default'} aria-pressed={tab==='records'} onClick={()=>{setCallFilter(null);setRecordPage(1);setTab('records');}}>Training records</Button>
-  </div></div>
+  <PageHeading title="Training and HCD" actions={<SectionTabs label="Training sections" items={[[ 'calls','Training calls' ],[ 'records','Training records' ]]} value={tab}
+    onChange={next=>{if(next==='records'){setCallFilter(null);setRecordPage(1);}setTab(next);}}/>}/>
   {tab==='calls'?<>
-    <div className={canCalls?'toolbar training-calls-toolbar':'toolbar'}><Field type="search" label="Search training calls" placeholder="Title or provider" value={callSearch} onChange={e=>{setCallSearch(e.target.value);setCallPage(1);}}/>
+    <PageToolbar label="Training call filters and actions"><Field type="search" label="Search training calls" placeholder="Title or provider" value={callSearch} onChange={e=>{setCallSearch(e.target.value);setCallPage(1);}}/>
       <Field as="select" hideLabel label="Call status" placeholder="All statuses" options={CALL_OPTIONS} value={callStatus} onChange={e=>{setCallStatus(e.target.value);setCallPage(1);}}/>
       <Field as="select" hideLabel label="Training type" placeholder="All training types" options={TRAINING_TYPE_OPTIONS} value={callType} onChange={e=>{setCallType(e.target.value);setCallPage(1);}}/>
       {canCalls&&<Button size="sm" variant="primary" onClick={()=>setCallEdit({call:null})}><Plus size={16}/> Post training call</Button>}
-    </div>
+    </PageToolbar>
     <Table caption="Training calls" rows={calls.data?.items??[]} columns={callColumns} loading={calls.loading} error={calls.error} onRetry={calls.reload} empty="No training calls found."/>
     <Pager page={callPage} pageSize={PAGE} total={calls.data?.total??0} onPage={setCallPage} disabled={calls.loading}/>
   </>:<>
-    <div className="toolbar"><Field type="search" label="Search training records" placeholder="Employee, title or provider" value={recordSearch} onChange={e=>{setRecordSearch(e.target.value);setRecordPage(1);}}/>
+    <PageToolbar label="Training record filters and actions"><Field type="search" label="Search training records" placeholder="Employee, title or provider" value={recordSearch} onChange={e=>{setRecordSearch(e.target.value);setRecordPage(1);}}/>
       <Field as="select" hideLabel label="Training status" placeholder="All statuses" options={RECORD_OPTIONS} value={recordStatus} onChange={e=>{setRecordStatus(e.target.value);setRecordPage(1);}}/>
       {canRecords&&<Button variant="primary" size="sm" onClick={()=>setPicker({call:null})}><Plus size={16}/> Record training</Button>}
-    </div>
+    </PageToolbar>
     {callFilter&&<div className="row wrap"><strong>Participants: {callFilter.title}</strong><Button size="sm" onClick={()=>{setCallFilter(null);setRecordPage(1);}}>Show all records</Button></div>}
     <Table caption="Employee training records" rows={records.data?.items??[]} columns={recordColumns} loading={records.loading} error={records.error} onRetry={records.reload} empty="No training records found."/>
     <Pager page={recordPage} pageSize={PAGE} total={records.data?.total??0} onPage={setRecordPage} disabled={records.loading}/>
@@ -177,10 +176,7 @@ function EmployeeTraining(){
  const columns=[{key:'title',header:'Training / provider',render:r=><CourseName row={r}/>},{key:'dates',header:'Dates',render:r=><DateDuration row={r}/>},{key:'trainingType',header:'Training type',render:r=>tab==='calls'||r.callId?trainingTypeLabel(r.trainingType):'—'},
   ...(tab==='calls'?[{key:'nominationDeadline',header:'Nomination deadline'}]:[{key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>}]),
   {key:'actions',header:<span className="sr-only">Details</span>,render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
- return <section className="stack"><h1>Training and HCD</h1><div className="row" role="group" aria-label="Training sections">
-  <Button size="sm" variant={tab==='calls'?'primary':'default'} aria-pressed={tab==='calls'} onClick={()=>{setTab('calls');setPage(1);}}>Training calls</Button>
-  <Button size="sm" variant={tab==='records'?'primary':'default'} aria-pressed={tab==='records'} onClick={()=>{setTab('records');setPage(1);}}>My training records</Button>
- </div>{tab==='calls'&&<p className="muted">These are the training calls for which HR has selected you.</p>}
+ return <section className="stack"><PageHeading title="Training and HCD" actions={<SectionTabs label="Training sections" items={[[ 'calls','Training calls' ],[ 'records','My training records' ]]} value={tab} onChange={next=>{setTab(next);setPage(1);}}/>}/>{tab==='calls'&&<p className="muted">These are the training calls for which HR has selected you.</p>}
  <Table caption={tab==='calls'?'Open training calls':'My training records'} rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty={tab==='calls'?'No open training calls.':'No training records yet.'}/>
  <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} disabled={result.loading}/>
  {detail&&<TrainingDetail {...detail} onClose={()=>setDetail(null)}/>}</section>;

@@ -1,3 +1,4 @@
+import { PageToolbar } from '../components/PageLayout.jsx';
 import { useState } from 'react';
 import { post } from '../api/client.js';
 import Button from '../components/Button.jsx';
@@ -19,11 +20,11 @@ export default function AppraisalApprovals() {
   const [selected, setSelected] = useState(null);
   const list = useResource(base, { status, page, pageSize: PAGE_SIZE });
   return <div className="stack">
-    <div className="row between"><h2>Appraisal approvals</h2>
+    <PageToolbar label="Appraisal approvals actions"><h2>Appraisal approvals</h2>
       <Field as="select" hideLabel label="Approval status" value={status}
         options={[{ value: 'submitted', label: 'Awaiting approval' }, { value: 'approved', label: 'Approved' }]}
         onChange={event => { setStatus(event.target.value); setPage(1); }} />
-    </div>
+    </PageToolbar>
     <Table caption="Appraisal approvals" rows={list.loading ? [] : list.data?.items} loading={list.loading}
       error={list.error} onRetry={list.reload} empty="No appraisals match" columns={[
         { key: 'employee', header: 'Employee' }, { key: 'cycle', header: 'Cycle' },

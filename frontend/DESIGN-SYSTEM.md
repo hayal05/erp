@@ -55,3 +55,23 @@ the shared primitives. Preserve existing icons, permissions, business logic,
 print formats and supported touch targets. Test both themes alongside the
 offline render and unit suites, and perform live desktop/mobile browser QA
 before asserting visual parity.
+
+## Phase 2: page layout
+
+Use `PageHeading` for list and management page titles; supplementary metadata
+and navigation belong in its metadata/actions slots. Keep the dashboard,
+printed documents and other specialized views in their purpose-built layouts.
+
+Use `PageToolbar` for search, filters, and primary actions (in that DOM order).
+Search is wider than a regular filter. The last action is aligned right; all
+controls wrap within the available content width, not the outer viewport.
+Maintain existing labels, permissions, handlers and icons. Keep embedded
+dialog controls and specialized analytics forms where their layouts are
+intentional.
+
+Use `SectionTabs` for mutually exclusive view selectors. It has one segmented
+appearance and uses theme palette tokens in both themes. Selectable options
+must be restricted to available sections. Arrow Left/Right, Home and End
+navigate and activate options; regular button groups retain native keyboard
+access, while named tabpanels use tablist roles and roving tab stops.
+Do not use it for page links, unrelated buttons or ordinary filters.

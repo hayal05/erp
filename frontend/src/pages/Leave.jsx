@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
@@ -36,14 +37,8 @@ export default function Leave() {
 
   return (
     <section className="stack leave-page">
-      <div className="row between">
-        <h1>Leave</h1>
-        <div className="row" role="group" aria-label="Leave sections">
-          <Button size="sm" variant={tab === 'requests' ? 'primary' : 'default'} aria-pressed={tab === 'requests'} onClick={() => setTab('requests')}>Requests</Button>
-          <Button size="sm" variant={tab === 'entitlements' ? 'primary' : 'default'} aria-pressed={tab === 'entitlements'} onClick={() => setTab('entitlements')}>Entitlements</Button>
-          {canConfigure&&<Button size="sm" variant={tab==='types'?'primary':'default'} aria-pressed={tab==='types'} onClick={()=>setTab('types')}>Leave types</Button>}
-        </div>
-      </div>
+      <PageHeading title="Leave" actions={<SectionTabs label="Leave sections"
+        items={[[ 'requests','Requests' ],[ 'entitlements','Entitlements' ],canConfigure&&[ 'types','Leave types' ]]} value={tab} onChange={setTab}/>}/>
       {tab==='types'&&canConfigure ? <LeaveTypes/> : tab==='entitlements' ? <Entitlements employees={lookups.employees}/> : <Requests lookups={lookups}/> }
     </section>
   );
@@ -97,7 +92,7 @@ function Requests({ lookups }) {
 
   return (
     <>
-      <div className="leave-filters">
+      <PageToolbar label="Leave request filters">
         <Field as="select" hideLabel label="Status" placeholder="All statuses" value={filters.status} onChange={setFilter('status')} options={STATUS_FILTER} />
         <Field as="select" hideLabel label="Employee" placeholder="All employees" value={filters.employeeId} onChange={setFilter('employeeId')} options={lookups.employees.map(empOption)} />
         <Field as="select" hideLabel label="Department" placeholder="All departments" value={filters.departmentId} onChange={setFilter('departmentId')}
@@ -105,7 +100,7 @@ function Requests({ lookups }) {
         <Field as="select" hideLabel label="Year" placeholder="All years" value={filters.year} onChange={setFilter('year')}
           options={[thisYear - 1, thisYear, thisYear + 1].map((y) => ({ value: y, label: String(y) }))} />
         {filtered && <Button size="sm" onClick={() => { setFilters(NO_FILTERS); setPage(1); }}>Reset filters</Button>}
-      </div>
+      </PageToolbar>
 
       <Table caption="Leave requests" columns={columns.filter(c=>canManage||c.key!=='act')} rows={data.items.map(queueRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty={filters.status === 'pending' && !filtered ? 'No requests are waiting for a decision' : 'No leave requests match these filters'} />
@@ -154,10 +149,10 @@ function Entitlements({ employees }) {
 
   return (
     <>
-      <div className="leave-filters leave-entitlement-filters">
+      <PageToolbar label="Leave entitlement filters">
         <Field as="select" hideLabel label="Employee" placeholder="Choose an employee…" value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setYear(null); }} options={employees.map(empOption)} />
         {years.length > 0 && <Field as="select" hideLabel label="Year" value={year ?? data.year} onChange={(e) => setYear(Number(e.target.value))} options={years} />}
-      </div>
+      </PageToolbar>
       {employeeId && (
         <Table caption={`Leave balances of ${employee?.fullName ?? 'employee'}`} columns={columns.filter(c=>canManage||c.key!=='act')} rowKey="leaveTypeId" rows={data.items}
           loading={state.loading} error={state.error} onRetry={refresh} empty="No leave types" />

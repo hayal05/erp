@@ -1,8 +1,9 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath} from '../api/workspaces.js';
 import {useLocation} from 'react-router-dom';
 import {usePermission} from '../api/auth.jsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Link as RouterLink } from 'react-router-dom';
 import Button from '../components/Button.jsx';
@@ -19,22 +20,17 @@ import { saveErrorView, shiftRow } from './settingsView.js';
 // (Payroll settings join this page in Phase 4.)
 export default function Settings() {
   const [section,setSection]=useState('holidays');
-  const settingsRef=useRef(null),focusSection=useRef(false);
-  const chooseSection=value=>{if(value!==section){focusSection.current=true;setSection(value);}};
-  useEffect(()=>{
-    if(focusSection.current){settingsRef.current?.querySelector(`[data-settings-section="${section}"] [aria-pressed="true"]`)?.focus();focusSection.current=false;}
-  },[section]);
-  const tabs=<div className="row settings-section-tabs" role="group" aria-label="Settings sections"><Button size="sm" variant={section==='holidays'?'primary':'default'} aria-pressed={section==='holidays'} onClick={()=>chooseSection('holidays')}>Holidays</Button><Button size="sm" variant={section==='schedules'?'primary':'default'} aria-pressed={section==='schedules'} onClick={()=>chooseSection('schedules')}>Schedules</Button></div>;
   return (
-    <section ref={settingsRef} className="stack general-settings-page">
-      <div className="row between"><h1>Settings</h1><WorkspaceLink className="btn sm" to="/hr/settings/payroll">Payroll settings</WorkspaceLink></div>
-      <div data-settings-section="holidays" hidden={section!=='holidays'}><Holidays tabs={tabs}/></div>
-      <div data-settings-section="schedules" hidden={section!=='schedules'}><Schedules tabs={tabs}/></div>
+    <section className="stack general-settings-page">
+      <PageHeading title="Settings" actions={<><SectionTabs label="Settings sections" items={[[ 'holidays','Holidays' ],[ 'schedules','Schedules' ]]} value={section} onChange={setSection}/>
+        <WorkspaceLink className="btn sm" to="/hr/settings/payroll">Payroll settings</WorkspaceLink></>}/>
+      <div data-settings-section="holidays" hidden={section!=='holidays'}><Holidays/></div>
+      <div data-settings-section="schedules" hidden={section!=='schedules'}><Schedules/></div>
     </section>
   );
 }
 
-function Holidays({tabs}) {
+function Holidays() {
   const pageRefresh = usePageRefresh();
   const canManage=usePermission('organization.manage');
   const toast = useToast();
@@ -76,14 +72,11 @@ function Holidays({tabs}) {
 
   return (
     <div className="stack settings-table-section">
-      <div className="row between settings-section-actions" role="region" aria-label="Settings toolbar" tabIndex={0}>
+      <PageToolbar label="Holiday filters and actions">
         <h2 className="sr-only">Holidays</h2>
-        {tabs}
-        <div className="row settings-row-actions">
           {years.length > 0 && <Field hideLabel label="Year" as="select" options={years} value={year ?? data.year} onChange={(e) => setYear(Number(e.target.value))} />}
           {canManage && <Button size="sm" variant="primary" onClick={() => setDialog({ holiday: null })} disabled={!data.year}><Plus size={16} aria-hidden="true" /> Add holiday</Button>}
-        </div>
-      </div>
+      </PageToolbar>
       <Table caption={`Holidays in ${data.year ?? 'the year'}`} columns={columns.filter(c=>canManage||c.key!=='act')} rows={data.items} loading={state.loading} error={state.error} onRetry={refresh}
         empty="No holidays set for this year" />
 
@@ -100,7 +93,7 @@ function Holidays({tabs}) {
   );
 }
 
-function Schedules({tabs}) {
+function Schedules() {
   const pageRefresh = usePageRefresh();
   const canManage=usePermission('organization.manage');
   const [list, setList] = useState({ items: [] });
@@ -131,11 +124,10 @@ function Schedules({tabs}) {
 
   return (
     <div className="stack settings-table-section">
-      <div className="row between settings-section-actions" role="region" aria-label="Settings toolbar" tabIndex={0}>
+      <PageToolbar label="Schedule actions">
         <h2 className="sr-only">Working schedules</h2>
-        {tabs}
         {canManage && <Button size="sm" variant="primary" onClick={() => setDialog({ shift: null })}><Plus size={16} aria-hidden="true" /> Add schedule</Button>}
-      </div>
+      </PageToolbar>
       <Table caption="Working schedules" columns={columns.filter(c=>canManage||c.key!=='act')} rows={list.items.map(shiftRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty="No schedules yet. Add one before adding employees." />
 

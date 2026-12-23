@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import {usePermission} from '../api/auth.jsx';
@@ -29,7 +30,8 @@ export default function Settlements(){
   const money=(key,header)=>({key,header,align:'num',render:r=>formatMoney(r[key])});
   const balance=(kind,key,header)=>({key,header,align:'num',render:r=><button type="button" className="salary-cell" onClick={()=>setSelected({period:r,kind})} aria-label={`View ${settlementLabel(kind)} payable for ${r.month}`}>{formatMoney(r[key])}</button>});
   return <section className="stack settlements-page">
-    <div className="row between settlement-heading"><h1>Settlements</h1><Field as="select" hideLabel label="Settlement view" value={view} options={[{value:'unsettled',label:'Unsettled months'},{value:'all',label:'All paid payroll months'},{value:'loans',label:'Staff loan fund months'}]} onChange={e=>{setView(e.target.value);setPage(1);}} /></div>
+    <PageHeading title="Settlements"/>
+    <PageToolbar label="Settlement filters"><Field as="select" hideLabel label="Settlement view" value={view} options={[{value:'unsettled',label:'Unsettled months'},{value:'all',label:'All paid payroll months'},{value:'loans',label:'Staff loan fund months'}]} onChange={e=>{setView(e.target.value);setPage(1);}} /></PageToolbar>
     {!data.loading&&!data.error&&data.summary?.length>0&&<div className="settlement-summary-grid">{data.summary.map(s=><div className="card settlement-currency" key={s.currency||'currency'}><strong>Outstanding · {s.currency||'Currency not recorded'}</strong><dl className="settlement-totals"><div><dt>Income tax</dt><dd>{formatMoney(s.incomeTaxBalanceMinor)}</dd></div><div><dt>Pension</dt><dd>{formatMoney(s.pensionBalanceMinor)}</dd></div><div><dt>Staff loan fund</dt><dd>{formatMoney(s.staffLoanBalanceMinor)}</dd></div></dl></div>)}</div>}
     <Table caption="Monthly tax, pension and staff loan fund payables" columns={[
       {key:'month',header:'Month'},{key:'currency',header:'Currency'},

@@ -1,3 +1,4 @@
+import { PageHeading } from '../../components/PageLayout.jsx';
 import {ProfileFacts,ProfileIdentity} from '../EmployeeProfileSummary.jsx';
 import EmployeePersonalData from '../EmployeePersonalData.jsx';
 import {usePageRefresh} from '../../api/pageRefresh.jsx';
@@ -50,7 +51,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
   const contact=[['Gender',profile.gender==='male'?'Male':profile.gender==='female'?'Female':null],['Date of birth',profile.dateOfBirth?formatWorkDate(profile.dateOfBirth):null],['Field of study',profile.fieldOfStudy],['Username',profile.username],['Email',profile.email],['Phone',profile.phone]];
   const employment=[['Joined',formatWorkDate(profile.startDate)],['Time employed',tenure(profile.startDate,profile.today)],['Employment type',employmentLabel(profile.employmentType)],...(profile.employmentType==='intern'?[['Probation period',probationLabel(profile.probationDays)]]:[]),['Shift',profile.shift]];
   return <section className="stack portal-profile-page">
-    <div className="row between"><h1>My profile</h1><Link className="btn sm" to="/portal/appraisals">My appraisals</Link></div>
+    <PageHeading title="My profile" actions={<Link className="btn sm" to="/portal/appraisals">My appraisals</Link>}/>
     <ProfileIdentity profile={profile} position={profile.position||'Position not assigned'} department={profile.department||'Department not assigned'}/>
     <div className="employee-profile-grid">
       <section className="card stack employee-profile-section"><h2><ContactRound size={16} aria-hidden="true"/>Personal details &amp; contact</h2><ProfileFacts items={contact}/></section>

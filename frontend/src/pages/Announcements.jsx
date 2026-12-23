@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import {usePermission} from '../api/auth.jsx';
@@ -45,7 +46,8 @@ export default function Announcements() {
     catch(e){toast.error(e.message);data.refresh();}finally{setBusy(null);}
   }
   return <section className="stack announcements-page">
-    <div className="row between posting-heading"><h1>Announcements</h1><div className="posting-controls"><Field as="select" hideLabel label="Status" placeholder="All statuses" options={OPTIONS} value={status} onChange={e=>{setStatus(e.target.value);data.setPage(1);}} />{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',body:'',status:'draft',expiresOn:''})}>New announcement</Button>}</div></div>
+    <PageHeading title="Announcements"/>
+    <PageToolbar label="Announcement filters and actions"><Field as="select" hideLabel label="Status" placeholder="All statuses" options={OPTIONS} value={status} onChange={e=>{setStatus(e.target.value);data.setPage(1);}} />{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',body:'',status:'draft',expiresOn:''})}>New announcement</Button>}</PageToolbar>
     <Table caption="Company announcements" columns={[
       {key:'title',header:'Title',render:r=><details className="announcement-text"><summary style={{overflowWrap:'anywhere'}}>{r.title}</summary><p style={{whiteSpace:'pre-wrap'}}>{r.body}</p></details>},
       {key:'status',header:'Status',render:r=><Badge tone={r.status==='published'&&!r.expired?'ok':'neutral'}>{r.status==='published'&&r.expired?'Expired':r.status}</Badge>},

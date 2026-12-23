@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {hasAllEmployeeScope} from '../api/accessScope.js';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {useAuth} from '../api/auth.jsx';
@@ -65,18 +66,18 @@ export default function Payroll() {
   const actionLabel = { generate: 'Generate draft', approve: 'Approve payroll', pay: 'Mark paid' };
   const openWorkflow = () => setWorkflow({ action, month: shownMonth, period: state.period, total: state.total });
   return <section className="stack salary-sheet">
-    <div className="row between payroll-heading"><h1>Payroll</h1><nav className="row" aria-label="Payroll pages">{allowed(user,'company_costs.read') && <Link className="btn sm" to={workspacePath('/hr/payroll/company-costs',pathname)}>Company costs</Link>}<Link className="btn sm" to={workspacePath('/hr/settings/payroll',pathname)}>Settings</Link></nav></div>
-    <div className="payroll-toolbar">
+    <PageHeading title="Payroll" actions={<nav className="row" aria-label="Payroll pages">{allowed(user,'company_costs.read') && <Link className="btn sm" to={workspacePath('/hr/payroll/company-costs',pathname)}>Company costs</Link>}<Link className="btn sm" to={workspacePath('/hr/settings/payroll',pathname)}>Settings</Link></nav>}/>
+    <PageToolbar label="Payroll period and actions" className="payroll-page-toolbar">
       <div className="payroll-period">
         <Field hideLabel label="Payroll month" type="month" min="1000-01" max="9999-12" value={shownMonth} onChange={chooseMonth} disabled={!!workflow} />
         {state.period && <><Badge tone={payrollStatusTone(state.period.status)}>{state.period.status === 'draft' ? 'Draft' : state.period.status === 'approved' ? 'Approved' : 'Paid'}</Badge><span className="muted payroll-currency">{state.period.configSnapshot?.settings?.currencyCode ?? 'ETB'}</span></>}
         {state.period?.status === 'paid' && <span className="muted payroll-paid" role="status">Paid on {state.period.paidOn}</span>}
       </div>
-      <div className="payroll-actions">{state.period && !state.loading && !state.error && <PayrollExportButton key={state.period.id} period={state.period} disabled={!!workflow} />}
+      <div className="payroll-actions page-toolbar-actions">{state.period && !state.loading && !state.error && <PayrollExportButton key={state.period.id} period={state.period} disabled={!!workflow} />}
         {editable && hasAllEmployeeScope(user,'payroll.prepare') && <Button onClick={() => setWorkflow({ action: 'regenerate', month: state.period.month, period: state.period, total: state.total })} disabled={!!workflow}>Regenerate</Button>}
         {action && <Button variant="primary" onClick={openWorkflow} disabled={!!workflow}>{actionLabel[action]}</Button>}
       </div>
-    </div>
+    </PageToolbar>
     <Table caption="Salary sheet" columns={columns} rows={state.entries} loading={state.loading} error={state.error} onRetry={refresh}
       empty={state.period ? 'No salary entries in this period.' : `No payroll for ${shownMonth}.`} />
     {state.period && <Pager page={page} pageSize={PAGE_SIZE} total={state.total} onPage={setPage} disabled={state.loading} />}

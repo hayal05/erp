@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useVacancyUnread} from '../api/vacancyUnread.jsx';
 import {useEffect,useRef,useState} from 'react';
 import {usePermission} from '../api/auth.jsx';
@@ -38,7 +39,8 @@ export default function Vacancies({employee=false}){
    {!canManage&&!canReview&&<Button size="sm" onClick={()=>setDetails(item)}>View</Button>}
   </span>}];
  return <section className="stack vacancies-page">
-  <div className="row between posting-heading"><h1>Internal vacancies</h1><div className="posting-controls">{employee?<div className="row" role="group" aria-label="Vacancies"><Button size="sm" onClick={()=>{setView('open');setPage(1);}} aria-pressed={view==='open'} variant={view==='open'?'primary':'default'}>Open vacancies</Button><Button size="sm" onClick={()=>{setView('mine');setPage(1);}} aria-pressed={view==='mine'} variant={view==='mine'?'primary':'default'}>My applications</Button></div>:<><Field as="select" hideLabel label="Status" placeholder="All statuses" value={status} options={['draft','open','closed'].map(value=>({value,label:label(value)}))} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',description:'',departmentId:'',positionId:'',closingOn:'',status:'draft'})}>Post vacancy</Button>}</>}</div></div>
+  <PageHeading title="Internal vacancies" actions={employee&&<SectionTabs label="Vacancies" items={[[ 'open','Open vacancies' ],[ 'mine','My applications' ]]} value={view} onChange={next=>{setView(next);setPage(1);}}/>}/>
+  {!employee&&<PageToolbar label="Vacancy filters and actions"><Field as="select" hideLabel label="Status" placeholder="All statuses" value={status} options={['draft','open','closed'].map(value=>({value,label:label(value)}))} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',description:'',departmentId:'',positionId:'',closingOn:'',status:'draft'})}>Post vacancy</Button>}</PageToolbar>}
   <Table caption={employee&&view==='mine'?'My vacancy applications':'Internal vacancies'} columns={columns} rows={r.data?.items??[]} loading={r.loading} error={r.error} onRetry={r.reload} empty={employee&&view==='mine'?'No applications yet':'No vacancies found'}/>
   <Pager page={page} pageSize={SIZE} total={r.data?.total??0} onPage={setPage} disabled={r.loading}/>
   {editing&&<VacancyEditor key={editing.id||'new'} item={editing} today={r.data?.today} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);r.reload();}}/>}

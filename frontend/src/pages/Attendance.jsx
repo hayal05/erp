@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
@@ -125,16 +126,11 @@ export default function Attendance() {
 
   return (
     <section className="stack attendance-page">
-      <div className="row between attendance-heading">
-        <div className="row"><h1>Attendance</h1>{view === 'today' && data.today && <time className="muted" dateTime={data.today}>{formatWorkDate(data.today)}</time>}</div>
-        <div className="row">
-          <Button size="sm" variant={view === 'today' ? 'primary' : 'default'} aria-pressed={view === 'today'} onClick={() => { setView('today'); setFilters(NO_FILTERS); setPage(1); }}>Today</Button>
-          <Button size="sm" variant={view === 'archive' ? 'primary' : 'default'} aria-pressed={view === 'archive'} onClick={() => { setView('archive'); setFilters(NO_FILTERS); setPage(1); }}>Archive</Button>
-          {filtered && <Button size="sm" onClick={() => { setFilters(NO_FILTERS); setPage(1); }}>Clear filters</Button>}
-        </div>
-      </div>
+      <PageHeading title="Attendance" meta={view === 'today' && data.today && <time className="muted" dateTime={data.today}>{formatWorkDate(data.today)}</time>}
+        actions={<SectionTabs label="Attendance views" items={[[ 'today','Today' ],[ 'archive','Archive' ]]} value={view}
+          onChange={next=>{setView(next);setFilters(NO_FILTERS);setPage(1);}}/>}/>
 
-      <div className={`attendance-filters${view === 'archive' ? ' archive' : ''}`}>
+      <PageToolbar label="Attendance filters">
         {view === 'archive' && <><Field label="From" type="date" value={filters.from} onChange={setFilter('from')} />
         <Field label="To" type="date" value={filters.to} onChange={setFilter('to')} error={rangeBad ? 'Must be on or after the start date' : undefined} /></>}
         <Field as="select" hideLabel label="Employee" placeholder="All employees" value={filters.employeeId} onChange={setFilter('employeeId')}
@@ -142,7 +138,8 @@ export default function Attendance() {
         <Field as="select" hideLabel label="Department" placeholder="All departments" value={filters.departmentId} onChange={setFilter('departmentId')}
           options={lookups.departments.map((d) => ({ value: d.id, label: d.name }))} />
         <Field as="select" hideLabel label="Status" placeholder="All statuses" value={filters.status} onChange={setFilter('status')} options={STATUS_OPTIONS} />
-      </div>
+        {filtered && <Button size="sm" onClick={() => { setFilters(NO_FILTERS); setPage(1); }}>Clear filters</Button>}
+      </PageToolbar>
 
       <Table caption={view === 'today' ? "Today's attendance" : 'Attendance archive'} columns={columns.filter(c=>canManage||c.key!=='actions')} rows={rangeBad ? [] : data.items} loading={state.loading} error={state.error} onRetry={refresh}
         empty={filtered ? 'No attendance records match these filters' : view === 'today' ? 'No attendance recorded today' : 'No archived attendance records'} />

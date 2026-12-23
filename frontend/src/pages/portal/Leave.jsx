@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../../components/PageLayout.jsx';
 import {usePageRefresh} from '../../api/pageRefresh.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import Button from '../../components/Button.jsx';
@@ -92,10 +93,8 @@ export default function Leave() {
 
   return (
     <section className="stack portal-leave-page">
-      <div className="row between">
-        <h1>Leave</h1>
-        <div className="row portal-leave-controls">{years.length > 0 && <Field hideLabel label="Balance year" as="select" options={years} value={year ?? balances.year} disabled={busy} onChange={(e) => setYear(Number(e.target.value))} />}<Button size="sm" variant="primary" disabled={busy||!types.length} onClick={()=>{setErrors({fields:{},message:''});setRequesting(true);}}>Request leave</Button></div>
-      </div>
+      <PageHeading title="Leave"/>
+        <PageToolbar label="Leave year and actions">{years.length > 0 && <Field hideLabel label="Balance year" as="select" options={years} value={year ?? balances.year} disabled={busy} onChange={(e) => setYear(Number(e.target.value))} />}<Button size="sm" variant="primary" disabled={busy||!types.length} onClick={()=>{setErrors({fields:{},message:''});setRequesting(true);}}>Request leave</Button></PageToolbar>
       <EmployeeLeaveBalances items={balances.items} year={balances.year}/>
 
       <Modal open={requesting} title="Request leave" dismissible={!busy} onClose={()=>!busy&&setRequesting(false)} footer={<><Button disabled={busy} onClick={()=>setRequesting(false)}>Cancel</Button><Button type="submit" form="employee-leave-request" variant="primary" busy={busy}>Send request</Button></>}>

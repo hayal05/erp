@@ -1,3 +1,4 @@
+import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {usePermission} from '../api/auth.jsx';
@@ -74,12 +75,9 @@ export default function Employees() {
 
   return (
     <section className="stack employees-page">
-      <div className="row employees-heading">
-        <h1>Employees</h1>
-        {!state.loading&&!state.error&&<span className="muted employees-total">{data.total.toLocaleString()} {data.total===1?'employee':'employees'}{filters.search||filters.departmentId||filters.status?' found':''}</span>}
-      </div>
+      <PageHeading title="Employees" meta={!state.loading&&!state.error&&<span className="muted employees-total">{data.total.toLocaleString()} {data.total===1?'employee':'employees'}{filters.search||filters.departmentId||filters.status?' found':''}</span>}/>
 
-      <div className={`toolbar employees-toolbar${canManage&&lookups.canCreate!==false?' employees-toolbar-with-action':''}`}>
+      <PageToolbar label="Employee filters and actions">
         <Field className="employee-search" label="Search" type="search" placeholder="Name, username, email or ID" value={filters.search} onChange={setFilter('search')} maxLength={100} />
         <Field as="select" hideLabel label="Department" placeholder="All departments" value={filters.departmentId} onChange={setFilter('departmentId')}
           options={lookups.departments.map((d) => ({ value: d.id, label: d.name }))} />
@@ -87,7 +85,7 @@ export default function Employees() {
           options={EMPLOYEE_STATUS_FILTERS} />
         {canManage && lookups.canCreate!==false && <Button size="sm" variant="primary" className="employees-add-button" onClick={() => setDialog({ employee: null })} disabled={!lookups.shifts.length}
           title={lookups.shifts.length ? undefined : 'Create a shift first (Settings)'}><Plus size={16} aria-hidden="true" /> Add employee</Button>}
-      </div>
+      </PageToolbar>
 
       <EmployeeDirectoryTable rows={data.items} loading={state.loading} error={state.error} onRetry={refresh}
         canManage={canManage} canReadSalary={canReadSalary} canManageStatus={canManageStatus}

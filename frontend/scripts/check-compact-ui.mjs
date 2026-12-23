@@ -82,12 +82,25 @@ try{
  fixtures['/training/my-calls']={items:[Object.fromEntries(Object.entries(trainingCall).filter(([key])=>key!=='selectedEmployees'))],total:1,today:'2026-11-04'};
  fixtures['/training/employee-options']={items:trainingCall.selectedEmployees,total:1};
  const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
- assert.match(trainingMarkup,/<div class="toolbar training-calls-toolbar">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
+ assert.match(trainingMarkup, /class="section-tabs" role="group" aria-label="Training sections"/);
+ assert.match(trainingMarkup, /aria-pressed="true">Training calls<\/button>/);
+ const sectionGroup=await render('components/PageLayout.jsx','SectionTabs',{label:'Sections',items:[['one','One'],false,['two','Two']],value:'two',onChange(){}});
+ assert.match(sectionGroup,/aria-pressed="false">One<\/button>/);
+ assert.match(sectionGroup,/aria-pressed="true">Two<\/button>/);
+ assert.equal((sectionGroup.match(/<button/g)||[]).length,2);
+ const sectionTablist=await render('components/PageLayout.jsx','SectionTabs',{label:'Panels',items:[['one','One'],['two','Two']],value:'two',onChange(){},idPrefix:'shared'});
+ assert.match(sectionTablist,/role="tablist"/);
+ assert.match(sectionTablist,/id="shared-tab-one" aria-controls="shared-panel-one" aria-selected="false" tabindex="-1"/i);
+ assert.match(sectionTablist,/id="shared-tab-two" aria-controls="shared-panel-two" aria-selected="true" tabindex="0"/i);
+ const loansLayout=await render('pages/StaffLoans.jsx');
+ assert.match(loansLayout,/<div class="page-toolbar" role="group" aria-label="Staff loan filters and actions">[\s\S]*?type="search"[\s\S]*?All repayment states[\s\S]*?New loan<\/button><\/div>/);
+
+ assert.match(trainingMarkup,/<div class="page-toolbar" role="group" aria-label="Training call filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
  const oldTrainingUser=globalThis.__compactReview.user;
  const trainingViewer={...person,role:'employee',accessRoles:[],customGrants:[{scopeType:'all',permissions:['training.admin_read']}]};
  trainingViewer.permissions=permissionsFor(trainingViewer);globalThis.__compactReview.user=trainingViewer;
  const trainingViewerMarkup=await render('pages/TrainingDevelopment.jsx');
- assert.ok(!trainingViewerMarkup.includes('training-calls-toolbar')&&!trainingViewerMarkup.includes('Post training call'),'Read-only training viewers retain the three-filter toolbar');
+ assert.ok(trainingViewerMarkup.includes('aria-label="Training call filters and actions"')&&!trainingViewerMarkup.includes('Post training call'),'Read-only training viewers retain the three-filter toolbar');
  globalThis.__compactReview.user=oldTrainingUser;
  for(const value of ['Training and HCD','Training calls','Training records','Skill development','Training Center','Training type','Medium term','Selected employees','Post training call'])assert.ok(trainingMarkup.includes(value),`Missing training page: ${value}`);
  const portalTraining=await render('pages/TrainingDevelopment.jsx','default',{employee:true},'/portal/training');
@@ -132,6 +145,8 @@ try{
  const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
  fixtures['/employees/progress']={items:[move],total:1};
  const progressMarkup=await render('pages/EmployeesProgress.jsx');
+ assert.match(progressMarkup, /<div class="page-toolbar" role="group" aria-label="Employee progress filters and actions">[\s\S]*?type="search"[\s\S]*?All progress types[\s\S]*?Record progress<\/button><\/div>/);
+
  for(const label of ['Employees Progress','Record progress','Promotion','Grade I','Grade II','New package','Lateral transfer','Demotion'])assert.ok(progressMarkup.includes(label),`Missing progress page: ${label}`);
  const progressDetail=await render('pages/EmployeesProgress.jsx','ProgressDetail',{record:move,onClose(){}});
  for(const label of ['Annual review','Approved by','New position/job-grade package applied','Administrator'])assert.ok(progressDetail.includes(label),`Missing progress detail: ${label}`);
@@ -325,6 +340,12 @@ try{
  const biTabs=await render('pages/Reports.jsx');
  for(const label of ['Analytics','Report table','Payroll overview','Earnings, allowances &amp; benefits','Taxes, pension &amp; deductions','Finance','Workforce','Last 6 months','All departments','Previous month','Apply'])assert.ok(biTabs.includes(label),label);
  assert.match(biTabs,/role="tab"[^>]*aria-selected="true"/);
+ assert.match(biTabs,/class="section-tabs" role="tablist" aria-label="Reports views"/);
+ const payrollTabs=await render('pages/PayrollSettings.jsx');
+ assert.match(payrollTabs,/class="section-tabs" role="tablist" aria-label="Payroll settings"/);
+ assert.match(payrollTabs,/role="tabpanel" id="payroll-settings-panel-income-tax"/);
+ assert.match(payrollTabs,/role="tabpanel" id="payroll-settings-panel-pension"[^>]*hidden=""/);
+
  assert.match(biTabs,/role="tabpanel"[^>]*hidden=""/);
  for(const label of ['Saved view','Executive payroll · Payroll overview','Manage views','Save view','Export format','Export analytics'])assert.ok(biTabs.includes(label),label);
  assert.ok(!biTabs.includes('Unavailable preset'));
@@ -557,7 +578,7 @@ try{
  const standardPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:1000,onPage(){}});
  assert.ok(!standardPager.includes('aria-label="Page 50"')&&standardPager.includes('1–20 of 1000'),'Other pagers must remain unchanged');
  const directoryPage=await render('pages/Employees.jsx','default');
- assert.match(directoryPage,/<div class="toolbar employees-toolbar employees-toolbar-with-action">[\s\S]*?type="search"[\s\S]*?All departments[\s\S]*?All statuses[\s\S]*?Add employee<\/button><\/div>/,'Add employee must share the filter toolbar');
+ assert.match(directoryPage,/<div class="page-toolbar" role="group" aria-label="Employee filters and actions">[\s\S]*?type="search"[\s\S]*?All departments[\s\S]*?All statuses[\s\S]*?Add employee<\/button><\/div>/,'Add employee must share the filter toolbar');
  const department={id:1,name:'Operations'},shift={id:1,name:'Day',startTime:'08:00',endTime:'17:00',workDays:[1,2,3,4,5],graceMinutes:10};
  const privateFacts={maritalStatus:'married',spouseName:'Example Spouse',childrenNames:['First Child','Second Child'],emergencyContactName:'Example Contact',emergencyContactRelationship:'Sibling',emergencyContactPhone:'+251900000000',emergencyContactAddress:'Emergency address',addressRegion:'Example region',addressCity:'Addis Ababa',addressSubCity:'Example sub-city',addressWoreda:'03',addressKebele:'04',addressHouseNumber:'005',addressDetails:'Additional address note',pensionNumber:'0000123',tinNumber:'0012345678'};
  for(const props of [{employee:null},{employee:{...person,...privateFacts}}]){
