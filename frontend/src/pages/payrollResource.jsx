@@ -1,7 +1,7 @@
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
-import Button from '../components/Button.jsx';
+import { ErrorState } from '../components/FeedbackState.jsx';
 import { get } from '../api/client.js';
 
 // Loads one GET endpoint for a payroll settings tab: { data, loading, error, reload }. Stale responses are aborted when the
@@ -26,10 +26,8 @@ export function useResource(path, query) {
 }
 
 // Shared loading / error block for the tab bodies. Renders nothing when there is data to show.
-export function ResourceState({ loading, error, onRetry, variant = 'form' }) {
-  if (loading) return <Skeleton variant={variant} />;
-  if (error) return (
-    <div className="stack" role="alert"><p className="form-error">{error}</p><div><Button onClick={onRetry}>Try again</Button></div></div>
-  );
+export function ResourceState({ loading, error, onRetry, variant = 'form', label }) {
+  if (loading) return <Skeleton variant={variant} label={label} />;
+  if (error) return <ErrorState onRetry={onRetry}>{error}</ErrorState>;
   return null;
 }

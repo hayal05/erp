@@ -56,7 +56,7 @@ export default function AppraisalPublications({ template, onClose, onSaved }) {
           { key: 'preview', header: 'Preview', render: row => <Button size="sm" aria-label={`Preview version ${row.version}`}
             onClick={() => setVersion(row.version)}>Preview</Button> },
         ]} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total ?? 0} onPage={setPage} disabled={history.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total ?? 0} onPage={setPage} loading={history.loading} error={history.error} />
       <ResourceState loading={selected.loading} error={selected.error} onRetry={selected.reload} />
       {version && selected.data?.version === version && <div className="stack">
         <strong>Published version {version}</strong>

@@ -1335,3 +1335,31 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   .modal-body { overflow: visible; }
 }
 @media print { .field-required { display: none; } }
+
+/* Phase 5: consistent data feedback, without changing form validation or data rows. */
+@media screen {
+  .feedback-state { display: flex; align-items: center; flex-wrap: wrap; white-space: normal; gap: var(--space-sm); min-width: 0; font-size: var(--type-control); line-height: 1.4; }
+  .feedback-state .feedback-message { min-width: 0; flex: 1 1 160px; overflow-wrap: anywhere; }
+  .feedback-state > .btn { flex: none; margin-inline-start: auto; }
+  .feedback-empty { color: var(--muted); padding-block: var(--space-xs); }
+  .feedback-panel { display: grid; justify-items: center; gap: var(--space-xs); padding: var(--space-lg); }
+  .feedback-panel h2 { color: var(--text); margin: 0; }
+  .feedback-panel p { margin: 0; text-align: center; }
+  .table .state { text-align: start; padding-block: var(--space-md); }
+  /* Wide tables scroll; empty/error messages stay near the visible leading edge. */
+  .table .state > .feedback-table { position: sticky; left: var(--cell-x); width: min(100%, 420px, calc(100vw - 64px)); text-align: start; }
+  .table .state > .feedback-error { padding: var(--space-xs) 0; }
+  .table-refresh { position: sticky; left: 0; width: fit-content; padding: var(--space-xs) var(--cell-x); font-size: var(--type-status); color: var(--muted); }
+  .skeleton-fields, .skeleton-cards { gap: var(--space-md); }
+  .toast { width: min(100%, 420px); min-width: 0; align-items: flex-start; }
+  .toast-copy { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; overflow-wrap: anywhere; line-height: 1.4; }
+  .toast-kind { font-size: var(--type-status); font-weight: var(--weight-control); color: var(--accent); }
+  .toast.success .toast-kind { color: var(--ok); }
+  .toast.error .toast-kind { color: var(--danger); }
+  .toast > .icon-btn { flex: none; align-self: center; }
+  .toasts { max-height: calc(100dvh - 32px - env(safe-area-inset-bottom)); overflow-y: auto; padding: var(--space-xs); }
+}
+@media print {
+  .table-refresh { display: none; }
+  .feedback-state { display: block; }
+}

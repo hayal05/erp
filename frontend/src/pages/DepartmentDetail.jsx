@@ -1,3 +1,4 @@
+import { ErrorState } from '../components/FeedbackState.jsx';
 import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
@@ -88,7 +89,7 @@ function Detail({ id }) {
 
   if (department.status === 'missing') return <section className="stack"><Back /><h1>Department not found</h1><p className="muted">It may have been deleted.</p></section>;
   if (department.status === 'error') {
-    return <section className="stack"><Back /><h1>Department</h1><div className="form-error" role="alert">{department.error} <Button size="sm" onClick={refresh}>Try again</Button></div></section>;
+    return <section className="stack"><Back /><h1>Department</h1><ErrorState onRetry={refresh}>{department.error}</ErrorState></section>;
   }
 
   const dept = department.value;
@@ -128,7 +129,7 @@ function Detail({ id }) {
 
       <Table caption="Positions and salary" columns={columns} rows={data.items.map(positionRow)} loading={state.loading} error={state.error} onRetry={refresh}
         empty={search ? 'No positions match this search' : 'No positions yet. Add the first one.'} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} loading={state.loading} error={state.error} />
 
       {gradePosition && <PositionGrades key={gradePosition.id} position={gradePosition} canManage={canManage} onClose={() => setGradePosition(null)} />}
 

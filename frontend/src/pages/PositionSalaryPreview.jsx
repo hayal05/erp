@@ -1,6 +1,6 @@
+import { ErrorState } from '../components/FeedbackState.jsx';
 import { AllowanceList } from './AllowanceEditor.jsx';
 import Skeleton from '../components/Skeleton.jsx';
-import Button from '../components/Button.jsx';
 
 // Read-only salary facts of one package. Used for the new-employee preview and for both sides of the comparison.
 function Package({ title, data, id }) {
@@ -43,7 +43,7 @@ export default function PositionSalaryPreview({ plan, profile, busy, gradeName, 
     <div className="stack full" aria-live="polite">
       {profile.status === 'loading' && <Skeleton label="Loading the current salary…" />}
       {profile.status === 'error' && (
-        <p className="form-error" role="alert">Could not load the current salary: {profile.error} <Button size="sm" onClick={onRetry}>Try again</Button></p>
+        <ErrorState onRetry={onRetry}>Could not load the current salary: {profile.error}</ErrorState>
       )}
       <div className="salary-compare">
         {plan.current && <Package title="Current salary" data={plan.current} id="salary-current" />}

@@ -46,7 +46,7 @@ export default function EmployeeAttachments({employeeId,direction,allowManage=tr
  return <section className="card stack employee-profile-section employee-attachments"><h2><Paperclip size={16} aria-hidden="true"/>{titles[direction]}</h2>
   {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p className="muted" role="status">{notice}</p>}
   {canManage?<form className="attachment-form" onSubmit={upload}>{list}</form>:list}
-  {(r.data?.total>SIZE||page>1)&&<Pager page={page} pageSize={SIZE} total={r.data?.total??0} onPage={setPage} disabled={r.loading}/>}
+  {(r.data?.total>SIZE||page>1)&&<Pager page={page} pageSize={SIZE} total={r.data?.total??0} onPage={setPage} loading={r.loading} error={r.error}/>}
  </section>;
 }
 export function AttachmentList({employeeId,items,loading=false,error='',onRetry,caption='Attachments',draft=null}){

@@ -1,3 +1,4 @@
+import { ErrorState } from '../components/FeedbackState.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
@@ -49,7 +50,7 @@ function PhotoViewer({ view, onClose }) {
             onError={() => setState({ status: 'error', url: '', message: 'The photo could not be loaded. The link may have expired.' })} />
         )}
         {state.status === 'error' && (
-          <div className="form-error" role="alert">{state.message} <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>Try again</Button></div>
+          <ErrorState onRetry={() => setAttempt((n) => n + 1)}>{state.message}</ErrorState>
         )}
       </div>
     </Modal>
@@ -143,7 +144,7 @@ export default function Attendance() {
 
       <Table caption={view === 'today' ? "Today's attendance" : 'Attendance archive'} columns={columns.filter(c=>canManage||c.key!=='actions')} rows={rangeBad ? [] : data.items} loading={state.loading} error={state.error} onRetry={refresh}
         empty={filtered ? 'No attendance records match these filters' : view === 'today' ? 'No attendance recorded today' : 'No archived attendance records'} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={rangeBad ? 0 : data.total} onPage={setPage} disabled={state.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={rangeBad ? 0 : data.total} onPage={setPage} loading={state.loading} error={state.error} />
 
       {photo && <PhotoViewer key={`${photo.record.id}-${photo.kind}`} view={photo} onClose={() => setPhoto(null)} />}
       {canManage && correcting && <CorrectionDialog key={correcting.id} record={correcting} onClose={() => setCorrecting(null)} onSaved={() => { setCorrecting(null); refresh(); }} />}

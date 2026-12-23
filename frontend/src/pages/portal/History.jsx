@@ -55,7 +55,7 @@ export default function History() {
       </PageToolbar>
       <Table caption="My attendance records" columns={columns} rows={rows} loading={state.loading} error={state.error} onRetry={refresh}
         empty={filtered ? 'No attendance records in these dates' : 'No attendance recorded yet.'} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={rangeBad ? 0 : data.total} onPage={setPage} disabled={state.loading} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={rangeBad ? 0 : data.total} onPage={setPage} loading={state.loading} error={state.error} />
     </section>
   );
 }

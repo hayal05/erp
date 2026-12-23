@@ -31,7 +31,7 @@ export default function CompanyCosts() {
       { key: 'salaryPaidMinor', header: 'Salary paid (net)', align: 'num', render: r => totalButton(r, 'salary') },
       { key: 'companyPensionMinor', header: 'Company pension', align: 'num', render: r => totalButton(r, 'pension') },
     ]} rows={state.items} loading={state.loading} error={state.error} onRetry={() => setRetry(n => n + 1)} empty="No paid payrolls yet." />
-    <Pager page={page} pageSize={SIZE} total={state.total} onPage={setPage} disabled={state.loading} />
+    <Pager page={page} pageSize={SIZE} total={state.total} onPage={setPage} loading={state.loading} error={state.error} />
     {detail && <CostDetails key={`${detail.period.id}-${detail.kind}`} {...detail} onClose={() => setDetail(null)} />}
   </section>;
 }
@@ -56,7 +56,7 @@ function CostDetails({ period, kind, onClose }) {
     <div className="stack cost-details"><div className="row between cost-detail-meta"><span>Paid on {period.paidOn}</span><span>{period.currency} · {period.employeeCount} employees</span></div>
       <dl className="cost-totals"><div><dt>{salary ? 'Net salary paid' : 'Company pension'}</dt><dd>{formatMoney(salary ? period.salaryPaidMinor : period.companyPensionMinor)} {period.currency}</dd></div>{salary && <><div><dt>Gross salary</dt><dd>{formatMoney(period.grossMinor)} {period.currency}</dd></div><div><dt>Employer cost</dt><dd>{formatMoney(period.employerCostMinor)} {period.currency}</dd></div></>}</dl>
       <Table caption={salary ? 'Employee salary payments' : 'Employer pension contributions'} columns={columns} rows={state.items} loading={state.loading} error={state.error} onRetry={() => setRetry(n => n + 1)} empty="No employee entries" />
-      <Pager page={page} pageSize={DETAIL_SIZE} total={state.total} onPage={setPage} disabled={state.loading} />
+      <Pager page={page} pageSize={DETAIL_SIZE} total={state.total} onPage={setPage} loading={state.loading} error={state.error} />
     </div>
   </Modal>;
 }

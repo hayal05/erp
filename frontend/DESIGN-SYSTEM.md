@@ -130,3 +130,36 @@ appropriate. Preserve the existing employee form sections and specialized
 embedded tables or pickers. Do not add new validation or change any data entry
 or submission rules. Test screen geometry, touch sizing and keyboard focus in
 both themes on a live browser before claiming visual parity.
+
+## Phase 5: data feedback and loading states
+
+Use `Skeleton` for initial loading states and avoid displaying fabricated data
+or interactive placeholders. Preserve the dashboard and specialized image/QR
+loading layouts. Place a live status outside any busy subtree so the current
+loading message can be announced. Shared tables use skeleton rows for initial
+loading, keep existing records during a refresh with a compact Updating status,
+and use explicit error or empty feedback when the request completes. Preserve
+table columns, selection, pagination, density, and existing error precedence.
+Pass explicit request loading and error states to `Pager` (separately from
+other disabled reasons), so it never treats a pending or failed fetch as an
+empty result. Keep page numbers, counts on successful loads and page sizes.
+
+Use `ErrorState` for data-fetch failures (not form validation). Render the
+original error message and a consistent Try again button only if a retry
+handler exists. Use `EmptyState` for genuine empty results; preserve the
+search/filter-specific copy and never introduce fake results or misleading
+actions. Compact table feedback aligns near the leading edge so it remains
+reachable in horizontally scrolling tables. Use the titled panel option for
+existing larger empty analytics views; it preserves their original meaning
+and explanatory text. Keep validation errors in the Phase 4 field/form
+presentation, distinct from data loading failures.
+
+Use the shared `ToastProvider` for completed action notifications. Keep the
+existing message, X icon, severity, four-notification cap and base durations.
+Visible type labels provide a non-color cue. Stable polite/assertive live
+regions announce informational/success and error messages separately. Hover
+or keyboard focus pauses the remaining timeout; dismissal, eviction and
+unmount release timers. Long feedback wraps rather than overflowing, and
+both themes retain the same compact geometry. Keep existing underlying
+network requests, permissions and business decisions intact. Live-browser
+visual/interaction checks (including assistive technology) remain necessary.

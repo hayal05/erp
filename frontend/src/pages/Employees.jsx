@@ -1,3 +1,5 @@
+import Skeleton from '../components/Skeleton.jsx';
+import { ErrorState } from '../components/FeedbackState.jsx';
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
@@ -92,7 +94,7 @@ export default function Employees() {
         onEdit={employee=>setDialog({employee})} onSalary={setSalaryEmployee}
         onSelect={(employee,action)=>setConfirm({employee,action,reason:'',busy:false})}
         empty={filters.search || filters.status || filters.departmentId ? 'No employees match these filters' : 'No employees yet. Add the first one.'} />
-      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} disabled={state.loading} numbered itemLabel="employees" />
+      <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} loading={state.loading} error={state.error} numbered itemLabel="employees" />
 
       {dialog && (
         <EmployeeDetailsDialog key={dialog.employee?.id ?? 'new'} employee={dialog.employee} departments={(lookups.writeDepartments??lookups.departments).filter(d=>dialog.employee||!lookups.createDepartmentIds||lookups.createDepartmentIds.includes(d.id))} shifts={lookups.shifts}
@@ -150,7 +152,7 @@ function EmployeeDetailsDialog({employee,...props}) {
   }, [employee?.id,retry]);
   if (!employee || detail) return <EmployeeDialog {...props} employee={detail} />;
   return <Modal open title="Edit employee" onClose={props.onClose} footer={<Button onClick={props.onClose}>Close</Button>}>
-    {error ? <div className="stack"><p role="alert" className="form-error">{error}</p><Button onClick={() => setRetry(n=>n+1)}>Retry</Button></div>
-      : <p role="status">Loading employee details…</p>}
+    {error ? <ErrorState onRetry={() => setRetry(n=>n+1)}>{error}</ErrorState>
+      : <Skeleton variant="profile" label="Loading employee details…"/>}
   </Modal>;
 }

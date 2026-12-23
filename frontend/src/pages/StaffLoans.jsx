@@ -1,3 +1,4 @@
+import { EmptyState } from '../components/FeedbackState.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useState} from 'react';
 import {Plus} from 'lucide-react';
@@ -69,7 +70,7 @@ export default function StaffLoans(){
         {manage&&<Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16}/> New loan</Button>}
       </PageToolbar>
       <Table caption="Staff loans" columns={columns} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No staff loans found."/>
-      <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} disabled={list.loading}/>
+      <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} loading={list.loading} error={list.error}/>
     </>:<>
       {types.data?.canManage&&<PageToolbar label="Loan type actions"><h2>Loan types</h2><Button variant="primary" size="sm" onClick={()=>setDialog({kind:'type',type:null})}><Plus size={16}/> Add loan type</Button></PageToolbar>}
       <Table caption="Loan types" columns={typeColumns} rows={items} loading={types.loading} error={types.error} onRetry={types.reload} empty="No loan types configured."/>
@@ -86,7 +87,7 @@ function EmployeeMatches({search,page,onPage,onChoose,disabled}){
   const items=result.data?.items??[];
   return <>{items.length?<Field as="select" label="Matching employees" value="" placeholder="Select employee" disabled={disabled}
     options={items.map(e=>({value:e.id,label:[e.employeeCode,e.employeeName,e.departmentName].filter(Boolean).join(' · ')}))}
-    onChange={e=>{const selected=items.find(i=>String(i.id)===e.target.value);if(selected)onChoose(selected);}}/>:<p className="muted" role="status">No active employees match this search.</p>}
+    onChange={e=>{const selected=items.find(i=>String(i.id)===e.target.value);if(selected)onChoose(selected);}}/>:<EmptyState>No active employees match this search.</EmptyState>}
     {(result.data?.total>PAGE||page>1)&&<Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={onPage} disabled={disabled}/>}</>;
 }
 function EmployeePicker({employee,onChoose,disabled,error}){
@@ -198,7 +199,7 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
           {key:'kind',header:'Method / reference',render:e=>e.kind==='payroll_repayment'?'Payroll':<>{loanPaymentMethods.find(m=>m.value===e.paymentMethod)?.label??'Direct'}{e.paymentReference&&<small className="muted block">{e.paymentReference}</small>}</>},
           {key:'amountMinor',header:'Amount ('+r.currencyCode+')',align:'num',render:e=>formatMoney(e.amountMinor)},{key:'recordedBy',header:'Recorded by'}
         ]}/>
-        <Pager page={repaymentPage} pageSize={PAGE} total={repayments.data?.total??0} onPage={setRepaymentPage} disabled={repayments.loading}/>
+        <Pager page={repaymentPage} pageSize={PAGE} total={repayments.data?.total??0} onPage={setRepaymentPage} loading={repayments.loading} error={repayments.error}/>
         {(adjustments.loading||adjustments.error||adjustments.data?.total>0)&&<>
           <h3>Repayment adjustments</h3>
           <Table caption="Repayment adjustments" rows={adjustments.data?.items??[]} loading={adjustments.loading} error={adjustments.error} onRetry={adjustments.reload} columns={[
@@ -207,7 +208,7 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
             {key:'reason',header:'Reason'},{key:'recordedBy',header:'Recorded by',render:e=><>{e.recordedBy}{e.approvedBy&&<small className="muted block">Approved by {e.approvedBy}</small>}</>},
             {key:'recordedAt',header:'Date',render:e=>new Date(e.recordedAt).toLocaleDateString()}
           ]}/>
-          <Pager page={adjustPage} pageSize={PAGE} total={adjustments.data?.total??0} onPage={setAdjustPage} disabled={adjustments.loading}/>
+          <Pager page={adjustPage} pageSize={PAGE} total={adjustments.data?.total??0} onPage={setAdjustPage} loading={adjustments.loading} error={adjustments.error}/>
         </>}
         <div className="row between wrap"><h3>Repayment schedule</h3>
           {schedule.data?.versions?.length>1&&<Field as="select" hideLabel label="Schedule version" value={version||String(r.scheduleVersion)} options={schedule.data.versions.map(v=>({value:v.version,label:'Version '+v.version+(v.version===r.scheduleVersion?' (current)':' (historical)')}))} onChange={e=>{setVersion(e.target.value);setPage(1);}}/>}
@@ -216,7 +217,7 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
         {!schedule.loading&&schedule.data&&schedule.data.currentScheduleVersion!==r.scheduleVersion?
           <div className="row wrap" role="alert">This schedule has changed. <Button size="sm" onClick={()=>{loan.reload();schedule.reload();setVersion('');setPage(1);}}>Reload loan</Button></div>:<>
           <Table caption="Repayment schedule" columns={scheduleColumns.map(c=>c.key==='amountMinor'?{...c,header:'Scheduled amount ('+r.currencyCode+')'}:c)} rows={schedule.data?.items??[]} rowKey="installmentNo" loading={schedule.loading} error={schedule.error} onRetry={schedule.reload} empty="No installments recorded."/>
-          <Pager page={page} pageSize={PAGE} total={schedule.data?.total??0} onPage={setPage} disabled={schedule.loading}/>
+          <Pager page={page} pageSize={PAGE} total={schedule.data?.total??0} onPage={setPage} loading={schedule.loading} error={schedule.error}/>
         </>}
       </>}
     </div>

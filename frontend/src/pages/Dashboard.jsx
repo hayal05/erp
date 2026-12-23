@@ -24,8 +24,9 @@ export default function Dashboard(){
 }
 // Use the same pane and grid layout during the initial load, without showing any placeholder data.
 function DashboardLoading({issuesOpen}){
- return <div className={`dashboard-panes${issuesOpen?'':' dashboard-panes-collapsed'}`} role="status" aria-busy="true">
-  <span className="sr-only">Loading dashboard…</span>
+ return <>
+  <span className="sr-only" role="status">Loading dashboard…</span>
+  <div className={`dashboard-panes${issuesOpen?'':' dashboard-panes-collapsed'}`} aria-busy="true">
   <div className="stack dashboard-pane dashboard-workforce" aria-hidden="true">
    <h2>Workforce overview</h2>
    <div className="dashboard-main-stats">{Array.from({length:3},(_,i)=><div key={i} className={`card dashboard-stat${i===2?' dashboard-retirement':''}`}>
@@ -42,7 +43,8 @@ function DashboardLoading({issuesOpen}){
    </DashboardIssueGroup>)}</div>
    <DashboardLoadingTable title="Pending leave requests" columns={4} className="card dashboard-issue-leave-card"/>
   </div>
- </div>;
+  </div>
+ </>;
 }
 function DashboardLoadingTable({title,columns,className=''}){
  return <div className="dashboard-tables"><section className={`stack${className?' '+className:''}`}><h2>{title}</h2><div className="table-wrap"><table className="table" data-density="compact"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;

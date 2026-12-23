@@ -40,7 +40,7 @@ export default function EmployeesProgress(){
       {canManage&&<Button variant="primary" size="sm" onClick={()=>setSelecting(true)}><Plus size={16} aria-hidden="true"/> Record progress</Button>}
     </PageToolbar>
     <Table caption="Employee progress history" rows={history.data?.items??[]} columns={columns} loading={history.loading} error={history.error} onRetry={history.reload} empty="No progress records found."/>
-    <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total??0} onPage={setPage} disabled={history.loading}/>
+    <Pager page={page} pageSize={PAGE_SIZE} total={history.data?.total??0} onPage={setPage} loading={history.loading} error={history.error}/>
     {canManage&&selecting&&<ChooseProgressEmployee onClose={()=>setSelecting(false)} onChoose={e=>{setSelecting(false);setEmployee(e);}}/>}
     {canManage&&employee&&<ProgressDialog key={employee.id} employee={employee} onClose={()=>setEmployee(null)} onSaved={saved}/>}
     {detail&&<ProgressDetail record={detail} onClose={()=>setDetail(null)}/>}
@@ -60,7 +60,7 @@ function ChooseProgressEmployee({onClose,onChoose}){
     <div className="stack">
       <Field type="search" label="Search active employees" placeholder="Employee name or ID" maxLength={100} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
       <Table caption="Active employees" rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty="No active employees found."/>
-      <Pager page={page} pageSize={PAGE_SIZE} total={result.data?.total??0} onPage={setPage} disabled={result.loading}/>
+      <Pager page={page} pageSize={PAGE_SIZE} total={result.data?.total??0} onPage={setPage} loading={result.loading} error={result.error}/>
     </div>
   </Modal>;
 }

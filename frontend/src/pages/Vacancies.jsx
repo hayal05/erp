@@ -45,7 +45,7 @@ export default function Vacancies({employee=false}){
   <PageHeading title="Internal vacancies" actions={employee&&<SectionTabs label="Vacancies" items={[[ 'open','Open vacancies' ],[ 'mine','My applications' ]]} value={view} onChange={next=>{setView(next);setPage(1);}}/>}/>
   {!employee&&<PageToolbar label="Vacancy filters and actions"><Field as="select" hideLabel label="Status" placeholder="All statuses" value={status} options={['draft','open','closed'].map(value=>({value,label:label(value)}))} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',description:'',departmentId:'',positionId:'',closingOn:'',status:'draft'})}>Post vacancy</Button>}</PageToolbar>}
   <Table caption={employee&&view==='mine'?'My vacancy applications':'Internal vacancies'} columns={columns} rows={r.data?.items??[]} loading={r.loading} error={r.error} onRetry={r.reload} empty={employee&&view==='mine'?'No applications yet':'No vacancies found'}/>
-  <Pager page={page} pageSize={SIZE} total={r.data?.total??0} onPage={setPage} disabled={r.loading}/>
+  <Pager page={page} pageSize={SIZE} total={r.data?.total??0} onPage={setPage} loading={r.loading} error={r.error}/>
   {editing&&<VacancyEditor key={editing.id||'new'} item={editing} today={r.data?.today} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);r.reload();}}/>}
   {details&&<Modal open title={details.title} onClose={()=>setDetails(null)} footer={<>{employee&&applyButton(details)}<Button onClick={()=>setDetails(null)}>Close</Button></>}><div className="stack vacancy-details">
    <div className="row"><strong>{details.department}</strong><span>{details.position}</span></div><small className="muted">Closing date: {details.closingOn}</small>{details.description&&<p className="profile-summary">{details.description}</p>}
@@ -96,7 +96,7 @@ function Applications({vacancy,onClose,onChanged}){
    {key:'appliedAt',header:'Applied on',render:r=>stamp(r.appliedAt)},{key:'status',header:'Status',render:r=><Badge tone={vacancyApplicationTone(r.status)}>{label(r.status)}</Badge>},
    {key:'reviewedBy',header:'Reviewed by',render:r=>r.reviewedBy||'—'},{key:'reviewedAt',header:'Reviewed on',render:r=>stamp(r.reviewedAt)},
    {key:'profile',align:'action',header:'Profile',render:r=><Button data-application-id={r.id} size="sm" disabled={busy} onClick={()=>{setSelected(r.id);setReviewStatus(r.status==='applied'?'shortlisted':r.status);setError('');}}>View profile</Button>}]} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No applications yet"/>
-  <Pager page={page} pageSize={SIZE} total={list.data?.total??0} onPage={setPage} disabled={list.loading||busy}/></div>}
+  <Pager page={page} pageSize={SIZE} total={list.data?.total??0} onPage={setPage} loading={list.loading} error={list.error} disabled={busy}/></div>}
   {selected&&<div className="profile-back" ref={profileRef} tabIndex={-1} aria-label="Applicant profile"><Button size="sm" disabled={busy} onClick={()=>setSelected(null)}>← Applications</Button></div>}
   {selected&&((!detail.data||detail.data.id!==selected)?<ResourceState loading={detail.loading||!detail.error} error={detail.error} onRetry={detail.reload}/>:<section className="stack applicant-review">
    <h2>Profile at application</h2>

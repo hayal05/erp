@@ -67,6 +67,6 @@ function EmployeeRoster() {
     </PageToolbar>
     <Table caption="Employees in appraisal scope" columns={columns} rows={roster.loading ? [] : roster.data?.items}
       loading={roster.loading} error={roster.error} onRetry={roster.reload} empty="No employees match" />
-    <Pager page={page} pageSize={PAGE_SIZE} total={roster.data?.total ?? 0} onPage={setPage} disabled={roster.loading} />
+    <Pager page={page} pageSize={PAGE_SIZE} total={roster.data?.total ?? 0} onPage={setPage} loading={roster.loading} error={roster.error} />
   </div>;
 }

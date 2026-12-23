@@ -60,6 +60,6 @@ export default function Retirement(){
    </div>}
   </PageToolbar>
   <RetirementTable items={d?.items} loading={r.loading} error={r.error} onRetry={r.reload}/>
-  <Pager page={page} pageSize={25} total={d?.total??0} onPage={setPage} disabled={r.loading}/>
+  <Pager page={page} pageSize={25} total={d?.total??0} onPage={setPage} loading={r.loading} error={r.error}/>
  </section>;
 }

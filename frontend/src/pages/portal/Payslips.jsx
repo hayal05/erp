@@ -16,7 +16,7 @@ export default function Payslips(){
   {key:'view',align:'action',header:'Payslip',render:r=><Link className="btn sm" to={`/portal/payslips/${r.id}`} aria-label={`View payslip for ${r.month}`}>View</Link>}];
  return <section className="stack portal-payslips-page"><PageHeading title="My payslips"/>
   <Table caption="My payslips" columns={columns} rows={resource.data?.items??[]} loading={resource.loading} error={resource.error} onRetry={resource.reload} empty="No payslips released yet."/>
-  <Pager page={page} pageSize={PAGE_SIZE} total={resource.data?.total??0} onPage={setPage} disabled={resource.loading}/>
+  <Pager page={page} pageSize={PAGE_SIZE} total={resource.data?.total??0} onPage={setPage} loading={resource.loading} error={resource.error}/>
  </section>;
 }
 export function Payslip(){

@@ -30,7 +30,7 @@ function IssueRecords({issue}){
   {data&&<div className="row between"><span>{data.total} matching {data.total===1?'record':'records'}</span><time className="muted" dateTime={data.date}>{data.date}</time></div>}
   {data?.unavailable?<p className="muted">Retirement age not set</p>:!data?<ResourceState {...result} onRetry={result.reload} variant="table"/>:<>
    <Table caption={issue.label} columns={columns} rows={data.items} empty="No matching records." loading={result.loading} error={result.error} onRetry={result.reload}/>
-   <Pager page={page} pageSize={25} total={data.total} onPage={setPage} disabled={result.loading}/>
+   <Pager page={page} pageSize={25} total={data.total} onPage={setPage} loading={result.loading} error={result.error}/>
   </>}
  </section>;
 }

@@ -1,3 +1,5 @@
+import Skeleton from '../components/Skeleton.jsx';
+import { EmptyState } from '../components/FeedbackState.jsx';
 import { PageHeading } from '../components/PageLayout.jsx';
 import {ContactRound,Briefcase,FileText,History} from 'lucide-react';
 import {ProfileFacts,ProfileIdentity} from './EmployeeProfileSummary.jsx';
@@ -36,13 +38,13 @@ export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
   <div className="employee-profile-grid employee-profile-records">
    <section className="card stack employee-profile-section"><h2><FileText size={16} aria-hidden="true"/>Experience</h2><p className="profile-summary">{p.experienceSummary||'No experience added.'}</p></section>
    <section className="card stack employee-profile-section" aria-busy={loading||undefined}><h2><History size={16} aria-hidden="true"/>Position history</h2>
-    {!history.items.length?<p className="muted">No position history recorded.</p>:<>
+    {loading&&!history.items.length?<Skeleton variant="cards" label="Loading position history…"/>:!history.items.length?<EmptyState>No position history recorded.</EmptyState>:<>
      <ol className="employee-profile-timeline">{history.items.map(item=><li key={item.id}>
       <div className="row between"><strong>{item.position||'—'}</strong><time className="muted" dateTime={item.recordedOn}>{formatWorkDate(item.recordedOn)}</time></div>
       <span className="muted">{item.department||'—'}</span><small className="muted">{item.baseline?'Starting record':'Assignment update'}</small>
      </li>)}</ol><small className="muted">Recorded dates reflect tracking, not appointment dates.</small>
     </>}
-    {(history.total>SIZE||page>1)&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} disabled={loading}/>}
+    {(history.total>SIZE||page>1)&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} loading={loading}/>}
    </section>
   </div>
   <div className="employee-profile-grid employee-profile-records"><EmployeeAttachments key={`${p.id}-incoming`} employeeId={p.id} allowManage={p.canManage!==false} direction="incoming"/><EmployeeAttachments key={`${p.id}-outgoing`} employeeId={p.id} allowManage={p.canManage!==false} direction="outgoing"/></div>

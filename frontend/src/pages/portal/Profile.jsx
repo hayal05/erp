@@ -1,3 +1,4 @@
+import { ErrorState, EmptyState } from '../../components/FeedbackState.jsx';
 import { PageHeading } from '../../components/PageLayout.jsx';
 import {ProfileFacts,ProfileIdentity} from '../EmployeeProfileSummary.jsx';
 import EmployeePersonalData from '../EmployeePersonalData.jsx';
@@ -40,7 +41,7 @@ export default function Profile() {
       setProfile(p => ({ ...p, ...saved })); setSummary(saved.experienceSummary || ''); setEditing(false); toast.success('Experience saved');
     } catch (e) { setSaveError(e.message); } finally { setBusy(false); }
   }
-  if (error) return <section className="stack"><h1>My profile</h1><p role="alert" className="form-error">{error}</p><Button onClick={() => setRetry(n => n + 1)}>Retry</Button></section>;
+  if (error) return <section className="stack"><h1>My profile</h1><ErrorState onRetry={() => setRetry(n => n + 1)}>{error}</ErrorState></section>;
   if (!profile) return <Skeleton variant="profile" label="Loading profile…" />;
   return <ProfileDetails profile={profile} history={history} page={page} onPage={setPage} onRetry={()=>setRetry(n=>n+1)}
     summary={summary} editing={editing} busy={busy} saveError={saveError} onSummaryChange={setSummary} onSave={save}
@@ -69,7 +70,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
     </section>
     <section className="card stack employee-profile-section" aria-busy={history.loading || undefined}>
       <h2><History size={16} aria-hidden="true"/>Position history</h2>
-      {history.error?<p className="form-error" role="alert">{history.error} <Button size="sm" onClick={onRetry}>Retry</Button></p>:history.loading&&!history.items.length?<Skeleton variant="cards" label="Loading position history…"/>:!history.items.length?<p className="muted">No position history recorded yet.</p>:<>
+      {history.error?<ErrorState onRetry={onRetry}>{history.error}</ErrorState>:history.loading&&!history.items.length?<Skeleton variant="cards" label="Loading position history…"/>:!history.items.length?<EmptyState>No position history recorded yet.</EmptyState>:<>
         <ol className="employee-profile-timeline">{history.items.map(item=><li key={item.id}>
           <div className="row between"><strong>{item.position || 'Position not assigned'}</strong><time className="muted" dateTime={item.recordedOn}>{formatWorkDate(item.recordedOn)}</time></div>
           <span className="muted">{item.department || 'Department not assigned'}</span>
@@ -77,7 +78,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
         </li>)}</ol>
         <small className="muted">Recorded dates reflect tracking, not appointment dates.</small>
       </>}
-      {history.total>SIZE&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} disabled={history.loading}/>}
+      {history.total>SIZE&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} loading={history.loading} error={history.error}/>}
     </section>
     </div>
     <small className="muted">Contact HR to update your personal or employment details.</small>
