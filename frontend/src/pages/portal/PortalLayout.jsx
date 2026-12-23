@@ -6,6 +6,7 @@ import { GraduationCap, Briefcase, CalendarCheck, CalendarDays, FileText, Home, 
 import { useAuth } from '../../api/auth.jsx';
 import WorkspaceSwitcher from '../../components/WorkspaceSwitcher.jsx';
 import ThemeToggle from '../../components/ThemeToggle.jsx';
+import { revealActivePortalTab, resetPortalScroll } from '../../components/responsiveNavigation.js';
 import { AnnouncementFeed } from '../Announcements.jsx';
 import { PORTAL_NAV, firstName } from './portalNav.js';
 
@@ -15,9 +16,18 @@ const ICONS = { training: GraduationCap, vacancies: Briefcase, profile: UserRoun
 // Mounted inside RequireRole('employee'); the server enforces access on every request.
 export default function PortalLayout() {
   const { user, logout } = useAuth();
-  const account = useRef(null), mainRef = useRef(null);
+  const account = useRef(null), mainRef = useRef(null), navRef = useRef(null);
   const { pathname } = useLocation();
-  useEffect(()=>{mainRef.current?.scrollTo(0,0);},[pathname]);
+  useEffect(()=>{
+    resetPortalScroll(mainRef.current, window);
+    revealActivePortalTab(navRef.current);
+    if (account.current) account.current.open = false;
+  },[pathname]);
+  useEffect(()=>{
+    const reveal = () => revealActivePortalTab(navRef.current);
+    window.addEventListener('resize', reveal);
+    return () => window.removeEventListener('resize', reveal);
+  },[]);
   const [sectionVisit, setSectionVisit] = useState(0);
   const visitSection = event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -28,7 +38,7 @@ export default function PortalLayout() {
       if (account.current && !account.current.contains(event.target)) account.current.open = false;
     };
     const escape = (event) => {
-      if (event.key === 'Escape' && account.current?.open) {
+      if (!event.defaultPrevented && event.key === 'Escape' && account.current?.open) {
         account.current.open = false;
         account.current.querySelector('summary')?.focus();
       }
@@ -58,7 +68,7 @@ export default function PortalLayout() {
           </div>
         </details>
       </header>
-      <nav className="portal-tabs" aria-label="Main">
+      <nav ref={navRef} className="portal-tabs" aria-label="Main">
         <PortalNavigation visitSection={visitSection} />
       </nav>
       <main ref={mainRef} id="main" className="portal-content" tabIndex={-1}><Outlet /></main>

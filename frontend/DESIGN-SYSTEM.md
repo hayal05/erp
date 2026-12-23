@@ -163,3 +163,58 @@ unmount release timers. Long feedback wraps rather than overflowing, and
 both themes retain the same compact geometry. Keep existing underlying
 network requests, permissions and business decisions intact. Live-browser
 visual/interaction checks (including assistive technology) remain necessary.
+
+## Phase 6: responsive layout and keyboard navigation
+
+Keep the existing management desktop sidebar and mobile drawer at the
+900 px breakpoint; do not hide or replace authorized navigation items.
+When the drawer is open, make the other shell regions inert, supply a
+visible text close action, move focus inside, and contain Tab/Shift+Tab.
+Escape or scrim dismissal returns focus to the menu trigger; navigation
+moves it to the main content; a resize to desktop returns it to the active
+sidebar link. Release inert state and event listeners when the drawer closes
+or the shell unmounts. Continue to enforce all existing navigation permission
+filters and the locked QR-only layout.
+
+Keep the employee portal's existing desktop sidebar (fine-pointer,
+hover-capable, at 769 px and above) and scrollable bottom navigation otherwise.
+On navigation reset the actual scrolling owner and bring any off-screen
+active bottom-navigation tab into view without scrolling the whole document.
+Use scroll padding to protect keyboard focus from the fixed audit footer and
+mobile navigation, and keep portal notifications above the mobile tab strip.
+
+Use named content-width containers for narrow shared toolbar/heading/form
+layout, not just viewport width; preserve the one-row toolbar where room is
+available. Small or short-height dialogs use safe-area-aware outer spacing
+and keep the existing short-viewport scroll fallback. Keep wide financial
+tables scrollable within their wrappers (never discard columns), maintain
+the compact allowance/benefit table geometry and use larger touch targets
+only where needed. Make the training employee-selection checkbox label a
+touch-sized target on small/coarse-pointer screens.
+
+Screen breakpoints, control dimensions and focus styles apply equally to day
+and night modes. Retain existing icons, printed reports/payslips, sidebar
+content and action semantics. Test navigation/focus logic and named screen
+breakpoints with the unit suite in addition to offline page renders. Browser
+verification at representative phone, tablet, laptop, and desktop sizes in
+both themes is still mandatory before claiming pixel-level responsive parity.
+
+### Live acceptance checklist (pending in a browser-capable environment)
+
+- 320 × 568 and 390 × 844 touch phone: drawer open/close/Tab cycle, active
+  portal bottom tab, long labels, compact controls, safe areas, no document
+  horizontal overflow; wide tables scroll inside their wrappers.
+- 768 × 1024 touch tablet and 900 × 600 landscape: management drawer,
+  portal bottom tabs, expanded audit bar, scrolling dialog forms and sticky
+  action footers; rotate between portrait and landscape.
+- 901 × 600 and 1024 × 768 fine-pointer laptop: resize while drawer is open,
+  continuous desktop navigation, focus restored to an actual visible link,
+  no background inert state after closing.
+- 1440 × 900 fine-pointer desktop: dashboard pane proportions, compact
+  employee and attachment tables, HR/Finance and portal sidebar focus,
+  reports and payroll; verify existing print layouts separately.
+- Repeat with day/night themes, long employee/department names, keyboard-only
+  navigation, reduced motion, and 200% browser zoom. Confirm that hidden
+  navigation does not receive focus and locked QR sessions reveal no new
+  management controls. Verify screen-reader drawer announcements and live
+  statuses; unit simulation isn't a substitute for browser/AT verification.
