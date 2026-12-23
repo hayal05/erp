@@ -1,5 +1,5 @@
 import {employeeParamScope} from '../services/accessScope.js';
-import {approvalTransaction} from '../services/approvalExecution.js';
+import {approvalTransaction,APPROVED_EXECUTION} from '../services/approvalExecution.js';
 import express,{Router} from 'express';
 import {query,withTransaction} from '../db/pool.js';
 import {requirePermission} from '../middleware/auth.js';
@@ -19,7 +19,7 @@ router.get('/:id/attachments',validate(idParams,'params'),validate(attachmentLis
  res.json(await withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');await exists(db,req.params.id);
   const args=[req.params.id,req.query.direction];
-  const {rows}=await db.query(`SELECT a.id,a.file_name AS "fileName",a.byte_size AS "byteSize",a.mime_type AS "mimeType",a.direction,a.uploaded_at AS "uploadedAt",COALESCE(u.username,u.full_name) AS "uploadedBy" FROM employee_attachments a JOIN users u ON u.id=a.uploaded_by WHERE a.employee_id=$1 AND a.direction=$2 ORDER BY a.id DESC LIMIT $3 OFFSET $4`,[...args,req.query.pageSize,pageOffset(req.query)]);
+  const {rows}=await db.query(`SELECT a.id,a.document_type AS "documentType",a.file_name AS "fileName",a.byte_size AS "byteSize",a.mime_type AS "mimeType",a.direction,a.uploaded_at AS "uploadedAt",COALESCE(u.username,u.full_name) AS "uploadedBy" FROM employee_attachments a JOIN users u ON u.id=a.uploaded_by WHERE a.employee_id=$1 AND a.direction=$2 ORDER BY a.id DESC LIMIT $3 OFFSET $4`,[...args,req.query.pageSize,pageOffset(req.query)]);
   const {rows:[count]}=await db.query('SELECT count(*)::int AS total FROM employee_attachments WHERE employee_id=$1 AND direction=$2',args);
   return pageResult(rows.map(r=>({...r,id:Number(r.id)})),req.query,count.total);
  }));
@@ -30,17 +30,17 @@ router.get('/:id/attachments/:attachmentId/download',validate(attachmentParams,'
  const bytes=await attachmentDeps.store.download(r.storage_id);if(bytes.length!==r.byteSize)throw new HttpError(502,'Stored file is incomplete','storage_failed');sendAttachment(res,r,bytes);
 }));
 router.post('/:id/attachments',requirePermission('employees.manage'),validate(idParams,'params'),express.json({limit:MAX_ATTACHMENT_BASE64+4096}),wrap(async(req,res,next)=>{
- const file=parseAttachment(req.body);await exists({query},req.params.id);
- req.body={direction:file.direction,fileName:file.fileName,fileBase64:file.bytes.toString('base64'),byteSize:file.byteSize,mimeType:file.mimeType};next();
+ const file=parseAttachment(req.body,{allowLegacyDocumentType:!!req[APPROVED_EXECUTION]});await exists({query},req.params.id);
+ req.body={direction:file.direction,documentType:file.documentType,fileName:file.fileName,fileBase64:file.bytes.toString('base64'),byteSize:file.byteSize,mimeType:file.mimeType};next();
 }),approvalWrap(async(req,res)=>{
- const file=parseAttachment(req.body);let storageId;
+ const file=parseAttachment(req.body,{allowLegacyDocumentType:!!req[APPROVED_EXECUTION]});let storageId;
  try{
   const saved=await withTransaction(async db=>{
    await exists(db,req.params.id);storageId=await attachmentDeps.store.upload(file);
    approvalTransaction.getStore()?.onRollback?.(()=>attachmentDeps.store.delete(storageId));
-   const {rows:[r]}=await db.query('INSERT INTO employee_attachments(employee_id,direction,file_name,mime_type,byte_size,storage_id,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[req.params.id,file.direction,file.fileName,file.mimeType,file.byteSize,storageId,req.user.id]);
-   await audit(db,{actorId:req.user.id,action:'employee_attachment.create',entityType:'employee_attachment',entityId:r.id,details:{employeeId:req.params.id,direction:file.direction,fileName:file.fileName,byteSize:file.byteSize}});
-   return {id:Number(r.id),fileName:file.fileName,direction:file.direction};
+   const {rows:[r]}=await db.query('INSERT INTO employee_attachments(employee_id,direction,document_type,file_name,mime_type,byte_size,storage_id,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[req.params.id,file.direction,file.documentType,file.fileName,file.mimeType,file.byteSize,storageId,req.user.id]);
+   await audit(db,{actorId:req.user.id,action:'employee_attachment.create',entityType:'employee_attachment',entityId:r.id,details:{employeeId:req.params.id,direction:file.direction,documentType:file.documentType,fileName:file.fileName,byteSize:file.byteSize}});
+   return {id:Number(r.id),fileName:file.fileName,direction:file.direction,documentType:file.documentType};
   });res.status(201).json(saved);
  }catch(error){if(storageId)await attachmentDeps.store.delete(storageId).catch(()=>{});throw error;}
 }));

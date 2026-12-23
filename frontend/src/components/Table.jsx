@@ -5,7 +5,7 @@ import Button from './Button.jsx';
 // Compact data table with loading / error / empty states.
 //   columns: [{ key, header, render?: (row) => node, align?: 'num', className? }]
 //   <Table columns={cols} rows={items} rowKey="id" loading={busy} error={msg} onRetry={reload} empty="No employees yet" />
-export default function Table({ columns, rows = [], rowKey = 'id', caption, loading = false, error = '', onRetry, empty = 'Nothing to show', onRowClick }) {
+export default function Table({ columns, rows = [], rowKey = 'id', caption, loading = false, error = '', onRetry, empty = 'Nothing to show', onRowClick, leadingRow = null }) {
   const span = columns.length;
   const state = error ? { cls: 'error', node: <><span role="alert">{error}</span>{onRetry && <> <Button size="sm" onClick={onRetry}>Try again</Button></>}</> }
     : !rows.length ? { cls: '', node: empty } : null;
@@ -20,6 +20,7 @@ export default function Table({ columns, rows = [], rowKey = 'id', caption, load
           <tr>{columns.map((c) => <th key={c.key} scope="col" className={c.align === 'num' ? 'num' : c.className}>{c.header}</th>)}</tr>
         </thead>
         <tbody>
+          {leadingRow}
           {loading && !rows.length && !error ? <SkeletonRows columns={span} rows={Math.min(rows.length || 5, 5)} /> : state ? (
             <tr><td colSpan={span} className={`state ${state.cls}`}>{state.node}</td></tr>
           ) : rows.map((row) => (

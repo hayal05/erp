@@ -34,7 +34,7 @@ export default function changeRequestRoutes(operations){
   const {rows:[row]}=await query('SELECT * FROM change_requests WHERE id=$1',[idOf(req)]);
   if(!row||row.status!=='pending'||row.method!=='POST'||!/^\/api\/employees\/\d+\/attachments$/.test(row.path)||!(Number(row.requester_id)===req.user.id||canReview(req.user,row)))throw new HttpError(404,'Proposed attachment not found','not_found');
   if(Number(row.requester_id)!==req.user.id)await assertReviewScope({query},req.user,row);
-  const file=parseAttachment(decrypt(row.payload_cipher));sendAttachment(res,file,file.bytes);
+  const file=parseAttachment(decrypt(row.payload_cipher),{allowLegacyDocumentType:true});sendAttachment(res,file,file.bytes);
  }));
  router.get('/:id',wrap(async(req,res)=>{
   const args=[idOf(req)],visibility=requestVisibilitySql(req.user,args);

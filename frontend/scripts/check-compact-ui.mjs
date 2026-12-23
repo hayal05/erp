@@ -651,6 +651,17 @@ try{
  for(const text of ['Personal details &amp; contact','Employment','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');
  for(const title of ['Incoming attachments','Outgoing attachments'])assert.ok(adminProfileHtml.includes(title),`Profile missing ${title}`);
+ for(const title of ['Incoming attachments','Outgoing attachments']){
+  const caption='>'+title+'</caption>',at=adminProfileHtml.indexOf(caption);
+  assert.ok(at>=0,title+' must be a table');
+  const actual=adminProfileHtml.slice(at).split('</table>')[0];
+  assert.ok(actual.includes('Document type</th>')&&actual.includes('Document</th>'),title+' must have both columns');
+  const row=actual.match(/<tr class="attachment-draft">[\s\S]*?<\/tr>/)?.[0];
+  assert.ok(row&&row.includes('Enter type')&&row.includes('type="file"')&&row.includes('Upload'),title+' must add both fields in a table row');
+ }
+ const restrictedProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,canManage:false}});
+ assert.ok(!restrictedProfile.includes('attachment-draft')&&!restrictedProfile.includes('type="file"'),'Out-of-management-scope viewer must not see an upload row');
+ 
  const longPrivateProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts,addressDetails:'Long residential address '+('address note '.repeat(35)),childrenNames:['First Child','Second Child','Third Child','Fourth Child'],tinNumber:'0000000001'}});
  assert.ok(longPrivateProfile.includes('address note '.repeat(35))&&longPrivateProfile.includes('Fourth Child')&&longPrivateProfile.includes('0000000001'),'Long or zero-prefixed profile values were clipped or lost');
  const legacyProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,gender:null,dateOfBirth:null,fieldOfStudy:null,email:null,phone:null,experienceSummary:'',positionHistory:{items:[],total:0}}});
@@ -661,12 +672,12 @@ try{
   const profileLink=await render('pages/EmployeeActionsMenu.jsx','EmployeeActionsMenuItems',{employee:person,...menuCallbacks},prefix+'/employees');
   assert.ok(profileLink.includes(`href="${prefix}/employees/1/profile"`)&&profileLink.includes('Profile for Example Employee'),'Employee profile link lost workspace or accessible name');
  }
- const fileItems=[{id:7,fileName:'Employment letter.pdf',byteSize:2048,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'}];
+ const fileItems=[{id:7,documentType:'Employment confirmation',fileName:'Employment letter.pdf',byteSize:2048,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'},{id:8,documentType:null,fileName:'Old document.pdf',byteSize:1024,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'}];
  const attachmentList=await render('pages/EmployeeAttachments.jsx','AttachmentList',{employeeId:1,items:fileItems});
- for(const text of ['Employment letter.pdf','hr.example','2 KB','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
+ for(const text of ['Document type','Document','Employment confirmation','Not specified','Old document.pdf','Employment letter.pdf','hr.example','2 KB','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
  const previousUser=globalThis.__compactReview.user;globalThis.__compactReview.user={role:'employee',permissions:permissionsFor({role:'employee',accessRoles:['finance']})};
  const financeProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:adminProfile});
- assert.ok(!financeProfile.includes('type="file"')&&financeProfile.includes('Incoming attachments'),'Finance can upload or cannot view attachments');
+ assert.ok(!financeProfile.includes('type="file"')&&!financeProfile.includes('attachment-draft')&&financeProfile.includes('Incoming attachments')&&financeProfile.includes('Document type'),'Finance can upload or cannot view attachments');
  assert.ok(!financeProfile.includes('Family information')&&!financeProfile.includes('Government identification'),'Restricted personal data was rendered without an authorized API response');globalThis.__compactReview.user=previousUser;
  const scopeRole={activities:['employees.manage','payroll_settings.manage']};
  const scopePicker=await render('pages/CustomAccessRoles.jsx','ScopeSelection',{role:scopeRole,departments:[{id:1,name:'Operations'},{id:2,name:'Finance'}],value:'department:1',onChange(){}});
