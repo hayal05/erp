@@ -13,7 +13,7 @@ export default function CustomAccessRoles(){
  return <section className="stack access-role-page"><PageToolbar label="Custom role actions"><h2>Custom roles</h2><Button size="sm" variant="primary" onClick={()=>setEditing({name:'',activities:[]})}>New role</Button></PageToolbar>
   <Table caption="Custom access roles" rows={r.data?.items??[]} loading={r.loading} error={r.error} onRetry={r.reload} empty="No custom roles" columns={[
    {key:'name',header:'Role'},{key:'activities',header:'Activities',render:r=>r.activities.length},{key:'scope',header:'Available scope',render:r=>activityScopePlan(r.activities,'departments').permissions.length?'All, departments or employees':'Company-wide only'},
-   {key:'edit',header:'Actions',render:r=><Button size="sm" onClick={()=>setEditing(r)}>Edit role</Button>}
+   {key:'edit', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setEditing(r)}>Edit role</Button>}
   ]}/>
   {editing&&<RoleEditor key={editing.id??'new'} role={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);r.reload();}}/>}
  </section>;

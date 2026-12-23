@@ -18,7 +18,7 @@ export default function LeaveTypes(){
     {key:'defaultDays',header:'Yearly entitlement',align:'num',render:r=>r.hasBalance?r.defaultDays:'No limit'},
     {key:'isPaid',header:'Pay',render:r=>r.isPaid?'Paid':'Unpaid'},
     {key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Retired'}</Badge>},
-    {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>setEditor({type:r})} aria-label={`Edit ${r.name}`}>Edit</Button>},
+    {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>setEditor({type:r})} aria-label={`Edit ${r.name}`}>Edit</Button>},
   ];
   return <section className="stack">
     <PageToolbar label="Leave type actions"><h2>Leave types</h2><Button variant="primary" size="sm" onClick={()=>setEditor({type:null})}><Plus size={16} aria-hidden="true"/> Add leave type</Button></PageToolbar>

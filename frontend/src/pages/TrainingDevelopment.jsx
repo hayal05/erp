@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
@@ -40,11 +41,12 @@ function ManagementTraining(){
   {key:'nominationDeadline',header:'Nomination deadline'},
   {key:'selectedEmployees',header:'Selected employees',align:'num',render:r=>r.selectedEmployees?.length??0},
   {key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>},
-  {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><div className="row wrap">
-    <Button size="sm" onClick={()=>setDetail({call:r})}>Details</Button>
-    <Button size="sm" onClick={()=>{setCallFilter(r);setRecordPage(1);setTab('records');}}>Participants</Button>
-    {canCalls&&<Button size="sm" disabled={calls.loading} onClick={()=>setCallEdit({call:r})}>Edit</Button>}
-  </div>},
+  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><RowActions label={`Actions for training call ${r.title}`}
+    primary={{label:'Details',onClick:()=>setDetail({call:r})}}
+    actions={[
+      {label:'Participants',onClick:()=>{setCallFilter(r);setRecordPage(1);setTab('records');}},
+      canCalls&&{label:'Edit',disabled:calls.loading,onClick:()=>setCallEdit({call:r})}
+    ]}/>},
  ];
  const recordColumns=[
   {key:'employee',header:'Employee',render:r=><div><strong>{r.fullName}</strong><small className="muted block">{r.employeeCode}</small></div>},
@@ -52,8 +54,9 @@ function ManagementTraining(){
   {key:'dates',header:'Training dates',render:r=><DateDuration row={r}/>},
   {key:'trainingType',header:'Training type',render:r=>r.callId?trainingTypeLabel(r.trainingType):'—'},
   {key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>},
-  {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><div className="row wrap"><Button size="sm" onClick={()=>setDetail({record:r})}>Details</Button>
-    {canRecords&&r.canManage&&<Button size="sm" disabled={records.loading} onClick={()=>setRecordEdit({record:r})}>Edit record</Button>}</div>},
+  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><RowActions label={`Actions for training record ${r.fullName} · ${r.title}`}
+    primary={{label:'Details',onClick:()=>setDetail({record:r})}}
+    actions={[canRecords&&r.canManage&&{label:'Edit record',disabled:records.loading,onClick:()=>setRecordEdit({record:r})}]}/>},
  ];
  function recordSaved(){setRecordEdit(null);setRecordPage(1);records.reload();calls.reload();}
  return <section className="stack">
@@ -175,7 +178,7 @@ function EmployeeTraining(){
  const result=useResource(tab==='calls'?'/training/my-calls':'/training/my-records',{page,pageSize:PAGE});
  const columns=[{key:'title',header:'Training / provider',render:r=><CourseName row={r}/>},{key:'dates',header:'Dates',render:r=><DateDuration row={r}/>},{key:'trainingType',header:'Training type',render:r=>tab==='calls'||r.callId?trainingTypeLabel(r.trainingType):'—'},
   ...(tab==='calls'?[{key:'nominationDeadline',header:'Nomination deadline'}]:[{key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>}]),
-  {key:'actions',header:<span className="sr-only">Details</span>,render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
+  {key:'actions', align: 'action',header:<span className="sr-only">Details</span>,render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
  return <section className="stack"><PageHeading title="Training and HCD" actions={<SectionTabs label="Training sections" items={[[ 'calls','Training calls' ],[ 'records','My training records' ]]} value={tab} onChange={next=>{setTab(next);setPage(1);}}/>}/>{tab==='calls'&&<p className="muted">These are the training calls for which HR has selected you.</p>}
  <Table caption={tab==='calls'?'Open training calls':'My training records'} rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty={tab==='calls'?'No open training calls.':'No training records yet.'}/>
  <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} disabled={result.loading}/>

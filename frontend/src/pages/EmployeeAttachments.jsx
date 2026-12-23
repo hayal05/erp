@@ -50,7 +50,7 @@ export default function EmployeeAttachments({employeeId,direction,allowManage=tr
  </section>;
 }
 export function AttachmentList({employeeId,items,loading=false,error='',onRetry,caption='Attachments',draft=null}){
- return <Table caption={caption} rows={items} loading={loading} error={error} onRetry={onRetry} empty="No attachments" leadingRow={draft} columns={[
+ return <Table density="embedded" caption={caption} rows={items} loading={loading} error={error} onRetry={onRetry} empty="No attachments" leadingRow={draft} columns={[
   {key:'documentType',header:'Document type',className:'attachment-type',render:r=>r.documentType?<strong>{r.documentType}</strong>:<span className="muted">Not specified</span>},
   {key:'document',header:'Document',className:'attachment-document',render:r=><div className="attachment-record">
    <div className="attachment-name"><strong>{r.fileName}</strong><small className="muted">{Math.max(1,Math.ceil(r.byteSize/1024))} KB · {r.uploadedBy} · <time dateTime={r.uploadedAt}>{new Date(r.uploadedAt).toLocaleDateString()}</time></small></div>

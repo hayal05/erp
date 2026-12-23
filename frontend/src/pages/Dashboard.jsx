@@ -45,7 +45,7 @@ function DashboardLoading({issuesOpen}){
  </div>;
 }
 function DashboardLoadingTable({title,columns,className=''}){
- return <div className="dashboard-tables"><section className={`stack${className?' '+className:''}`}><h2>{title}</h2><div className="table-wrap"><table className="table"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;
+ return <div className="dashboard-tables"><section className={`stack${className?' '+className:''}`}><h2>{title}</h2><div className="table-wrap"><table className="table" data-density="compact"><tbody><SkeletonRows columns={columns} rows={3}/></tbody></table></div></section></div>;
 }
 function DashboardContent({data:d,issuesOpen=true,issues}){
  const s=d.stats;

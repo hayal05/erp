@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useVacancyUnread} from '../api/vacancyUnread.jsx';
 import {useEffect,useRef,useState} from 'react';
@@ -34,10 +35,12 @@ export default function Vacancies({employee=false}){
   {key:'department',header:'Department'},{key:'position',header:'Position'},{key:'closingOn',header:'Closing date',className:'nowrap'},
   {key:'status',header:'Status',render:item=><Badge tone={item.acceptingApplications?'ok':'neutral'}>{item.status==='open'&&!item.acceptingApplications?'Expired':label(item.status)}</Badge>},
   ...(!employee?[{key:'applicationCount',header:'Applications',align:'num'}]:[]),
-  {key:'actions',header:employee?'Application':'Actions',render:item=>employee?applyButton(item):<span className="row">
-   {canManage&&<Button size="sm" onClick={()=>setEditing(item)}>Edit</Button>}{canReview&&<Button size="sm" onClick={()=>setApplicants(item)}>Applications</Button>}
-   {!canManage&&!canReview&&<Button size="sm" onClick={()=>setDetails(item)}>View</Button>}
-  </span>}];
+  {key:'actions', align: 'action',header:employee?'Application':'Actions',render:item=>employee?applyButton(item):<RowActions label={`Actions for vacancy ${item.title}`}
+   primary={canReview?{label:'Applications',onClick:()=>setApplicants(item)}:null}
+   actions={[
+     canManage&&{label:'Edit',onClick:()=>setEditing(item)},
+     !canManage&&!canReview&&{label:'View',onClick:()=>setDetails(item)}
+   ]}/>}];
  return <section className="stack vacancies-page">
   <PageHeading title="Internal vacancies" actions={employee&&<SectionTabs label="Vacancies" items={[[ 'open','Open vacancies' ],[ 'mine','My applications' ]]} value={view} onChange={next=>{setView(next);setPage(1);}}/>}/>
   {!employee&&<PageToolbar label="Vacancy filters and actions"><Field as="select" hideLabel label="Status" placeholder="All statuses" value={status} options={['draft','open','closed'].map(value=>({value,label:label(value)}))} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',description:'',departmentId:'',positionId:'',closingOn:'',status:'draft'})}>Post vacancy</Button>}</PageToolbar>}
@@ -92,7 +95,7 @@ function Applications({vacancy,onClose,onChanged}){
   {!selected&&<div className="stack" ref={listRef}><Table caption="Vacancy applications" columns={[{key:'employeeCode',header:'ID'},{key:'fullName',header:'Employee'},
    {key:'appliedAt',header:'Applied on',render:r=>stamp(r.appliedAt)},{key:'status',header:'Status',render:r=><Badge tone={vacancyApplicationTone(r.status)}>{label(r.status)}</Badge>},
    {key:'reviewedBy',header:'Reviewed by',render:r=>r.reviewedBy||'—'},{key:'reviewedAt',header:'Reviewed on',render:r=>stamp(r.reviewedAt)},
-   {key:'profile',header:'Profile',render:r=><Button data-application-id={r.id} size="sm" disabled={busy} onClick={()=>{setSelected(r.id);setReviewStatus(r.status==='applied'?'shortlisted':r.status);setError('');}}>View profile</Button>}]} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No applications yet"/>
+   {key:'profile',align:'action',header:'Profile',render:r=><Button data-application-id={r.id} size="sm" disabled={busy} onClick={()=>{setSelected(r.id);setReviewStatus(r.status==='applied'?'shortlisted':r.status);setError('');}}>View profile</Button>}]} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No applications yet"/>
   <Pager page={page} pageSize={SIZE} total={list.data?.total??0} onPage={setPage} disabled={list.loading||busy}/></div>}
   {selected&&<div className="profile-back" ref={profileRef} tabIndex={-1} aria-label="Applicant profile"><Button size="sm" disabled={busy} onClick={()=>setSelected(null)}>← Applications</Button></div>}
   {selected&&((!detail.data||detail.data.id!==selected)?<ResourceState loading={detail.loading||!detail.error} error={detail.error} onRetry={detail.reload}/>:<section className="stack applicant-review">

@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {workspacePath} from '../api/workspaces.js';
@@ -62,11 +63,11 @@ function Holidays() {
   const columns = [
     { key: 'date', header: 'Date', className: 'nowrap', render: (h) => formatWorkDate(h.date) },
     { key: 'name', header: 'Holiday' },
-    { key: 'act', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (h) => (
-      <span className="row">
-        <Button size="sm" onClick={() => setDialog({ holiday: h })} aria-label={`Edit ${h.name}`}>Edit</Button>
-        <Button size="sm" onClick={() => setRemoving({ holiday: h, busy: false })} aria-label={`Delete ${h.name}`}>Delete</Button>
-      </span>
+    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (h) => (
+      <RowActions label={`Actions for holiday ${h.name}`} actions={[
+        {label:'Edit',ariaLabel:`Edit ${h.name}`,onClick:()=>setDialog({holiday:h})},
+        {label:'Delete',ariaLabel:`Delete ${h.name}`,danger:true,onClick:()=>setRemoving({holiday:h,busy:false})}
+      ]}/>
     ) },
   ];
 
@@ -117,7 +118,7 @@ function Schedules() {
     { key: 'hours', header: 'Hours', className: 'nowrap' },
     { key: 'grace', header: 'Grace', className: 'nowrap' },
     { key: 'count', header: 'Employees', align: 'num' },
-    { key: 'act', header: <span className="sr-only">Actions</span>, render: (s) => (
+    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, render: (s) => (
       <Button size="sm" onClick={() => setDialog({ shift: list.items.find((x) => x.id === s.id) })} aria-label={`Edit schedule ${s.name}`}>Edit</Button>
     ) },
   ];

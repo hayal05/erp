@@ -23,7 +23,7 @@ function IssueRecords({issue}){
   {key:'name',header:'Record',render:r=><><strong>{r.name}</strong>{r.employeeCode&&<small className="muted block">{r.employeeCode}</small>}</>},
   {key:'detail',header:'Details'},
   {key:'date',header:'Date',render:r=>r.date??'—'},
-  {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Link to={workspacePath(recordHref(issue.key,r),pathname)}>Open</Link>},
+  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Link to={workspacePath(recordHref(issue.key,r),pathname)}>Open</Link>},
  ];
  return <section className="stack">
   <PageHeading title={issue.label} actions={<div className="row"><Link to={workspacePath('/hr',pathname)}>Dashboard</Link><Link to={pathname}>All records</Link></div>}/>

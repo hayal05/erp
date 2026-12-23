@@ -13,7 +13,7 @@ export default function Payslips(){
  const resource=useResource('/payslips',{page,pageSize:PAGE_SIZE});
  const columns=[{key:'month',header:'Month'},{key:'status',header:'Status',render:r=><Badge tone="ok">{r.status==='paid'?'Paid':'Approved'}</Badge>},
   {key:'netMinor',header:'Net salary',align:'num',render:r=>`${formatMoney(r.netMinor)} ${r.currencyCode}`},
-  {key:'view',header:'Payslip',render:r=><Link className="btn sm" to={`/portal/payslips/${r.id}`} aria-label={`View payslip for ${r.month}`}>View</Link>}];
+  {key:'view',align:'action',header:'Payslip',render:r=><Link className="btn sm" to={`/portal/payslips/${r.id}`} aria-label={`View payslip for ${r.month}`}>View</Link>}];
  return <section className="stack portal-payslips-page"><PageHeading title="My payslips"/>
   <Table caption="My payslips" columns={columns} rows={resource.data?.items??[]} loading={resource.loading} error={resource.error} onRetry={resource.reload} empty="No payslips released yet."/>
   <Pager page={page} pageSize={PAGE_SIZE} total={resource.data?.total??0} onPage={setPage} disabled={resource.loading}/>

@@ -24,7 +24,7 @@ export default function MyAppraisals() {
         { key: 'cycle', header: 'Cycle' },
         { key: 'rating', header: 'Rating', render: row => row.rating.label },
         { key: 'score', header: 'Score', align: 'num', render: row => `${row.rating.score.toFixed(2)}%` },
-        { key: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>View result</Button> },
+        { key: 'action', align: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>View result</Button> },
       ]} />
     <Pager page={page} pageSize={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} disabled={list.loading} />
     {selected && <Modal open wide title={selected.cycle} onClose={() => setSelected(null)} footer={<Button onClick={() => setSelected(null)}>Close</Button>}>

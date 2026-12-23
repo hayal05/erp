@@ -85,7 +85,7 @@ export default function Leave() {
     { key: 'status', header: 'Status', render: (r) => (
       <span className="portal-leave-status"><Badge tone={r.tone}>{r.status}</Badge>{r.remarks && <details className="portal-leave-note"><summary aria-label="HR decision note">Note</summary><p>{r.remarks}</p></details>}</span>
     ) },
-    { key: 'act', header: '', render: (r) => r.canCancel && (
+    { key: 'act', align: 'action', header: '', render: (r) => r.canCancel && (
       <Button size="sm" onClick={() => setConfirm({ request: r, busy: false })} aria-label={`Cancel request for ${r.dates}`}>Cancel</Button>
     ) },
   ];

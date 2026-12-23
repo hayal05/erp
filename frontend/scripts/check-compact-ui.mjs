@@ -84,6 +84,9 @@ try{
  const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
  assert.match(trainingMarkup, /class="section-tabs" role="group" aria-label="Training sections"/);
  assert.match(trainingMarkup, /aria-pressed="true">Training calls<\/button>/);
+ assert.match(trainingMarkup,/aria-label="Actions for training call Skill development"[^>]*aria-haspopup="menu"/);
+ assert.ok(trainingMarkup.includes('>Details</button>')&&!trainingMarkup.includes('>Participants</button>'));
+
  const sectionGroup=await render('components/PageLayout.jsx','SectionTabs',{label:'Sections',items:[['one','One'],false,['two','Two']],value:'two',onChange(){}});
  assert.match(sectionGroup,/aria-pressed="false">One<\/button>/);
  assert.match(sectionGroup,/aria-pressed="true">Two<\/button>/);
@@ -542,6 +545,25 @@ try{
  for(const label of ['Weekly','Monthly','Custom range','From date','To date']) assert.ok(rangePreview.includes(label));
 
  const actionTrigger=await render('pages/EmployeeActionsMenu.jsx','default',{employee:person,onSelect(){}});
+ const menuActions=[{label:'Rename',ariaLabel:'Rename Operations',onClick(){}},{label:'Delete',ariaLabel:'Delete Operations',danger:true,onClick(){}}];
+ const rowMenu=await render('components/RowActions.jsx','default',{label:'Actions for Operations',actions:menuActions});
+ assert.equal((rowMenu.match(/<button/g)||[]).length,1,'Secondary actions must share a single menu trigger');
+ assert.match(rowMenu,/aria-label="Actions for Operations"[^>]*aria-haspopup="menu"/);
+ const menuItems=await render('components/RowActions.jsx','RowActionItems',{actions:menuActions,onClose(){}});
+ assert.match(menuItems,/role="menuitem"[^>]*aria-label="Rename Operations"[^>]*>Rename<\/button>/);
+ assert.match(menuItems,/class="row-action-danger"[^>]*aria-label="Delete Operations"[^>]*>Delete<\/button>/);
+ const primaryAndMenu=await render('components/RowActions.jsx','default',{label:'Actions for Officer',primary:{label:'Job grades',onClick(){}},actions:menuActions});
+ assert.match(primaryAndMenu,/>Job grades<\/button>/);
+ assert.equal((primaryAndMenu.match(/aria-haspopup="menu"/g)||[]).length,1);
+ const sole=await render('components/RowActions.jsx','default',{label:'Actions for Officer',actions:[{label:'View',onClick(){}}]});
+ assert.ok(sole.includes('>View</button>')&&!sole.includes('aria-haspopup="menu"'));
+ const readOnlyMenu=await render('components/RowActions.jsx','default',{label:'Read-only actions',actions:menuActions.map(action=>({...action,disabled:true}))});
+ assert.match(readOnlyMenu,/aria-haspopup="menu"[^>]*disabled=""/);
+ const compactTable=await render('components/Table.jsx','default',{caption:'Example records',rows:[{id:'001',amount:10}],columns:[{key:'id',header:'ID'},{key:'amount',header:'Amount',align:'num',className:'nowrap'},{key:'actions',header:'Actions',align:'action',render:()=>null}]});
+ assert.match(compactTable,/data-density="compact"/);
+ assert.match(compactTable,/class="nowrap num">10<\/td>/);
+ assert.match(compactTable,/class="table-action-cell">Actions<\/th>/);
+
  assert.ok(actionTrigger.includes('Actions for Example Employee')&&actionTrigger.includes('aria-haspopup="menu"')&&actionTrigger.includes('aria-expanded="false"'));
  const actionItems=await render('pages/EmployeeActionsMenu.jsx','EmployeeStatusMenuItems',{employee:person,onSelect(){}});
  for(const label of ['Suspend','Terminate','Resign'])assert.ok(actionItems.includes(`>${label}</button>`));
@@ -576,7 +598,7 @@ try{
  const directoryPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:1000,numbered:true,itemLabel:'employees',onPage(){}});
  assert.ok(directoryPager.includes('Showing 1–20 of 1,000 employees')&&directoryPager.includes('aria-current="page"')&&directoryPager.includes('aria-label="Page 50"'),'Numbered employee pagination lost');
  const standardPager=await render('components/Table.jsx','Pager',{page:1,pageSize:20,total:1000,onPage(){}});
- assert.ok(!standardPager.includes('aria-label="Page 50"')&&standardPager.includes('1–20 of 1000'),'Other pagers must remain unchanged');
+ assert.ok(standardPager.includes('aria-label="Page 50"')&&standardPager.includes('Showing 1–20 of 1,000 records')&&standardPager.includes('aria-current="page"'),'List pagination must use the common numbered layout');
  const directoryPage=await render('pages/Employees.jsx','default');
  assert.match(directoryPage,/<div class="page-toolbar" role="group" aria-label="Employee filters and actions">[\s\S]*?type="search"[\s\S]*?All departments[\s\S]*?All statuses[\s\S]*?Add employee<\/button><\/div>/,'Add employee must share the filter toolbar');
  const department={id:1,name:'Operations'},shift={id:1,name:'Day',startTime:'08:00',endTime:'17:00',workDays:[1,2,3,4,5],graceMinutes:10};

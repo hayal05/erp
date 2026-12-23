@@ -56,7 +56,7 @@ export default function Approvals(){
   {key:'requester_name',header:'Requested by',render:r=><>{r.requester_name}{Number(r.requester_id)===user.id?' (you)':''}</>},
   {key:'requested_at',header:'Requested on',render:r=>when(r.requested_at)},
   {key:'status',header:'Status',render:r=><Badge tone={statusTone(r.status)}>{r.status}</Badge>},
-  {key:'review',header:'Review',render:r=><Button size="sm" disabled={busy||loading} onClick={()=>openDetail(r)}>Details</Button>},
+  {key:'review',align:'action',header:'Review',render:r=><Button size="sm" disabled={busy||loading} onClick={()=>openDetail(r)}>Details</Button>},
  ];
  return <section className="stack approvals-page">
   <PageHeading title="Approvals"/>

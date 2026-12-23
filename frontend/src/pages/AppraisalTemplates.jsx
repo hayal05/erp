@@ -1,3 +1,4 @@
+import RowActions from '../components/RowActions.jsx';
 import { PageToolbar } from '../components/PageLayout.jsx';
 import { useState } from 'react';
 import { del, patch, post } from '../api/client.js';
@@ -64,12 +65,13 @@ export default function AppraisalTemplates() {
         { key: 'scope', header: 'Scope', render: row => templateScopeLabels[row.scope] },
         { key: 'targetName', header: 'Target', render: row => row.targetName ?? 'All employees' },
         { key: 'publishedVersion', header: 'Published', render: row => row.publishedVersion ? `v${row.publishedVersion}` : '—' },
-        { key: 'actions', header: 'Actions', render: row => <div className="row">
-          <Button size="sm" onClick={() => setEditing(row)}>Edit</Button>
-          <Button size="sm" onClick={() => setWeightTemplate(row)}>Scorecard</Button>
-          <Button size="sm" onClick={() => setPublishing(row)}>Publish</Button>
-          {!row.publishedVersion && <Button size="sm" onClick={() => { setRemoving(row); setError(''); }}>Delete</Button>}
-        </div> },
+        { key: 'actions', align: 'action', header: 'Actions', render: row => <RowActions label={`Actions for template ${row.name}`}
+          primary={{label:'Scorecard',onClick:()=>setWeightTemplate(row)}}
+          actions={[
+            {label:'Edit',onClick:()=>setEditing(row)},
+            {label:'Publish',onClick:()=>setPublishing(row)},
+            !row.publishedVersion&&{label:'Delete',danger:true,onClick:()=>{setRemoving(row);setError('');}}
+          ]}/> },
       ]} />
     <Pager page={page} pageSize={PAGE_SIZE} total={templates.data?.total ?? 0} onPage={setPage} disabled={templates.loading} />
     {editing && <TemplateEditor key={editing.id ?? 'new'} template={editing} onSaved={saved} onClose={() => setEditing(null)} />}

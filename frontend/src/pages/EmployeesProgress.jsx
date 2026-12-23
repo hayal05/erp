@@ -29,7 +29,7 @@ export default function EmployeesProgress(){
     {key:'fromAssignment',header:'Previous assignment',render:r=>assignmentText(r.fromAssignment)},
     {key:'toAssignment',header:'New assignment',render:r=>assignmentText(r.toAssignment)},
     {key:'salaryApplied',header:'Salary',render:r=>r.salaryApplied?'New package':'Kept'},
-    {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDetail(r)} aria-label={`Details for ${r.fullName}`}>Details</Button>},
+    {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDetail(r)} aria-label={`Details for ${r.fullName}`}>Details</Button>},
   ];
   function saved(){setEmployee(null);setPage(1);history.reload();}
   return <section className="stack employees-progress-page">
@@ -54,7 +54,7 @@ function ChooseProgressEmployee({onClose,onChoose}){
     {key:'employeeCode',header:'ID'},
     {key:'fullName',header:'Employee'},
     {key:'positionName',header:'Current assignment',render:assignmentText},
-    {key:'actions',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>},
+    {key:'actions', align: 'action',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>},
   ];
   return <Modal open wide title="Choose employee" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
     <div className="stack">

@@ -127,7 +127,7 @@ export function EmployeeDirectoryTable({canManage,canReadSalary,canManageStatus,
     {key:'jobTitle',header:'Position',render:r=>r.jobTitle??'—'},
     {key:'employmentType',header:'Employment type',className:'nowrap',render:r=>TYPE_LABEL[r.employmentType]},
     {key:'status',header:'Status',className:'nowrap',render:r=><Badge tone={employeeStatusTone(r)}>{employeeStatusLabel(r)}</Badge>},
-    {key:'actions',header:<span className="sr-only">Actions</span>,className:'employee-row-actions',render:r=>
+    {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,className:'employee-row-actions',render:r=>
       <EmployeeActionsMenu employee={r} {...{canManage,canReadSalary,canManageStatus,onEdit,onSalary,onSelect}}/>},
   ];
   return <Table caption="Employees" columns={columns} {...tableProps}/>;

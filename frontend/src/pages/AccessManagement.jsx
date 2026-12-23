@@ -40,7 +40,7 @@ function AccessList(){
    {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Name'},{key:'username',header:'Username'},{key:'department',header:'Department'},{key:'position',header:'Position'},
    {key:'active',header:'Account',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},
    {key:'accessRoles',header:'Additional access',render:r=><span className="access-role-list">{(r.accessRoles.length||r.customRoles?.length)?[...r.accessRoles,...(r.customRoles??[])].map(role=><Badge key={role} tone="info">{roleName(role)}</Badge>):<span className="muted">Employee only</span>}</span>},
-   {key:'actions',header:'Actions',render:r=><Button size="sm" aria-label={`${canManage?'Manage':'View'} access for ${r.fullName}`} onClick={()=>setSelected(r)}>{canManage?'Manage':'View'}</Button>},
+   {key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" aria-label={`${canManage?'Manage':'View'} access for ${r.fullName}`} onClick={()=>setSelected(r)}>{canManage?'Manage':'View'}</Button>},
   ]} rows={data.items} loading={data.loading} error={data.error} onRetry={refresh} empty="No registered employees found" />
   <Pager page={page} pageSize={SIZE} total={data.total} onPage={setPage} disabled={data.loading}/>
   {selected&&<AccessDialog key={selected.id} employee={selected} onClose={()=>setSelected(null)} onChanged={refresh}/>}
