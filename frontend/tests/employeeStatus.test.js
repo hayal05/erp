@@ -10,7 +10,7 @@ test('status labels preserve the legacy inactive state and reflect each classifi
  assert.equal(employeeStatusLabel({status:'active'}),'Active');
  assert.equal(employeeStatusLabel({status:'inactive',inactiveKind:null}),'Inactive');
  assert.equal(employeeStatusLabel({status:'inactive',inactiveKind:'suspended'}),'Suspended');
- assert.equal(employeeStatusTone({status:'inactive',inactiveKind:'suspended'}),'warn');
+ assert.equal(employeeStatusTone({status:'inactive',inactiveKind:'suspended'}),'danger');
  assert.equal(employeeStatusLabel({status:'inactive',inactiveKind:'terminated'}),'Terminated');
  assert.equal(employeeStatusTone({status:'inactive',inactiveKind:'terminated'}),'danger');
  assert.equal(employeeStatusLabel({status:'inactive',inactiveKind:'resigned'}),'Resigned');

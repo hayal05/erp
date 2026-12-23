@@ -101,6 +101,17 @@ try{
  fixtures['/letters']={items:[{id:1,employeeName:person.fullName,employeeCode:person.employeeCode,kind:'promotion',subject:'Promotion notice',status:'pending',canApprove:true}],total:1};
  const letterMarkup=await render('pages/Letters.jsx');
  for(const value of ['Letters','Templates','Letterhead','New letter','Promotion notice','Pending approval','Review'])assert.ok(letterMarkup.includes(value),`Missing letters page: ${value}`);
+ assert.match(letterMarkup, /class="badge warn">Pending approval<\/span>/, 'Pending letters must use the warning palette');
+ const issuedFixture=fixtures['/letters'].items[0];
+ fixtures['/letters']={items:[{...issuedFixture,status:'issued',canApprove:false}],total:1};
+ const issuedMarkup=await render('pages/Letters.jsx');
+ assert.match(issuedMarkup, /class="badge ok">Issued<\/span>/);
+ fixtures['/letters']={items:[issuedFixture],total:1};
+ const legacyBadge=await render('components/Table.jsx','Badge',{tone:'success',children:'Legacy'});
+ assert.match(legacyBadge, /class="badge ok">Legacy<\/span>/);
+ const unknownBadge=await render('components/Table.jsx','Badge',{tone:'not-defined',children:'Unknown'});
+ assert.match(unknownBadge, /class="badge neutral">Unknown<\/span>/);
+
  const letterTemplates={data:{items:[{id:1,kind:'promotion',name:'Promotion notice',active:true},{id:2,kind:'promotion',name:'Management promotion',active:true},{id:3,kind:'custom',name:'General correspondence',active:true},{id:4,kind:'termination',name:'Retired template',active:false}]},loading:false,error:'',reload(){}};
  fixtures['/letters/employees']={items:[{id:person.id,employeeName:person.fullName,employeeCode:person.employeeCode,position:person.position}],total:1};
  globalThis.__compactReview.calls=[];
@@ -150,6 +161,10 @@ try{
    }
   }
   const metricMarkup=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard']});
+  const incompleteMarkup=await render('pages/Dashboard.jsx','DashboardContent',{data:{...fixtures['/dashboard'],
+    recentAttendance:[{id:1,employeeName:'Example Employee',employeeCode:'E-1',date:'2026-10-30',status:'incomplete'}]}});
+  assert.match(incompleteMarkup, /class="badge warn">Incomplete<\/span>/, 'Dashboard and attendance must use the same warning palette');
+
   assert.equal((metricMarkup.match(/<span hidden="" aria-hidden="true" class="day-metric-icon day-metric-/g)||[]).length,7,'All dashboard metric icons must be decorative and hidden by default');
   const fullDashboard=await render('pages/Dashboard.jsx');
   assert.match(fullDashboard, /aria-controls="dashboard-essential-issues" aria-expanded="true">Hide essential issues<\/button>/);
@@ -493,6 +508,10 @@ try{
   {key:'employeeCode',header:'Employee ID'},{key:'principal',header:'Principal',type:'money'},{key:'status',header:'Status'}]};
  const resultMarkup=await render('pages/Reports.jsx','ReportResults',{report:portfolio,data:{total:86,items:[{id:1,employeeCode:'E-1',principal:12345.6,status:'active'}],summaryMetrics:[{label:'Active loans',value:'86'},{label:'Principal (ETB)',value:'6,450,000.00'}]},page:1,filtersChanged:true,onPage(){}});
  for(const label of ['86 matching records','Active loans','6,450,000.00','12,345.60','Active','Filters changed','Page 2','Showing 1–20 of 86 records'])assert.ok(resultMarkup.includes(label),label);
+ assert.match(resultMarkup, /class="badge ok">Active<\/span>/);
+ const repaidReport=await render('pages/Reports.jsx','ReportResults',{report:portfolio,data:{total:1,items:[{id:1,employeeCode:'E-1',principal:1234,status:'repaid'}]},page:1,onPage(){}});
+ assert.match(repaidReport, /class="badge ok">Repaid<\/span>/, 'Report and staff-loan status must agree');
+
 
  const rangedReport={...report,filters:[
   {key:'from',label:'From date',type:'date',required:true},

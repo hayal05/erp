@@ -178,3 +178,38 @@ test('numbered directory pagination keeps page windows bounded and includes the 
     assert.ok(nums.length<=7);
   }
 });
+
+test('design primitives: common typography, spacing and control sizes are independent of the theme', () => {
+  const base = postcss.parse(css);
+  const geometry = base.nodes.filter(n => n.type === 'rule' && n.selector === ':root')
+    .flatMap(n => n.nodes.filter(d => d.type === 'decl'));
+  const tokens = Object.fromEntries(geometry.map(d => [d.prop, d.value]));
+  assert.deepEqual(['--space-xs','--space-sm','--space-md','--space-lg'].map(t => tokens[t]),
+    ['4px','8px','12px','16px']);
+  assert.equal(tokens['--radius-sm'], '8px');
+  assert.equal(tokens['--radius'], '12px');
+  assert.equal(tokens['--tap'], '36px');
+  assert.equal(tokens['--control-sm'], '32px');
+  assert.equal(tokens['--type-control'], '.9rem');
+  const touch = base.nodes.find(n => n.type === 'atrule' && n.name === 'media' && n.params === '(max-width: 700px), (pointer: coarse)');
+  assert.ok(touch);
+  const touchTokens = Object.fromEntries(touch.nodes[0].nodes.filter(d => d.type === 'decl').map(d => [d.prop,d.value]));
+  assert.equal(touchTokens['--tap'], '44px');
+  assert.equal(touchTokens['--control-sm'], '44px');
+  const common = postcss.parse(screenCss).nodes.find(n => n.type === 'atrule' && n.params === 'screen')
+    .nodes.find(n => n.type === 'rule' && n.selector === ':root:is([data-theme="light"], [data-theme="dark"], :not([data-theme]))');
+  assert.ok(common);
+  const commonTokens = Object.fromEntries(common.nodes.filter(d => d.type === 'decl').map(d => [d.prop,d.value]));
+  assert.equal(commonTokens['--button-type'], 'var(--type-control)');
+  assert.equal(commonTokens['--control-inline'], 'var(--space-md)');
+  assert.equal(commonTokens['--control-line-height'], '1.4');
+  const rule = selector => base.nodes.find(n => n.type === 'rule' && n.selector === selector);
+  const value = (selector, prop) => rule(selector).nodes.find(n => n.type === 'decl' && n.prop === prop).value;
+  assert.equal(value('.btn', 'font-size'), 'var(--button-type, inherit)');
+  assert.equal(value('.btn.sm', 'font-size'), 'var(--type-control)');
+  assert.equal(value('.field', 'font-size'), 'var(--type-control)');
+  assert.equal(value('.btn', 'line-height'), 'var(--control-line-height, inherit)');
+  assert.equal(value('.field input, .field select, .field textarea, .password-row input','line-height'), 'var(--control-line-height, inherit)');
+  assert.equal(value('.table', 'font-size'), 'var(--type-table)');
+  assert.equal(value('.badge', 'font-size'), 'var(--type-status)');
+});

@@ -4,6 +4,7 @@ import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
+import { loanStatusTone } from '../components/statusTone.js';
 import {usePermission} from '../api/auth.jsx';
 import {useToast} from '../components/Toast.jsx';
 import {post,patch} from '../api/client.js';
@@ -13,7 +14,7 @@ import {loanStatusOptions,loanStatusLabel,loanForm,parseLoanForm,formatLoanTotal
 
 const PATH='/staff-loans',PAGE=20;
 const money=(n,currency='ETB')=>currency+' '+formatMoney(n);
-const Status=({value})=><Badge tone={value==='active'||value==='repaid'?'ok':value==='pending'||value==='paused'?'warn':value==='rejected'||value==='cancelled'?'danger':value==='approved'?'info':'neutral'}>{loanStatusLabel(value)}</Badge>;
+const Status=({value})=><Badge tone={loanStatusTone(value)}>{loanStatusLabel(value)}</Badge>;
 const errorText=e=>Object.values(e.fields??{})[0]||e.message;
 const scheduleColumns=[
   {key:'installmentNo',header:'No.'},

@@ -6,6 +6,7 @@ import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
+import { letterStatusTone } from '../components/statusTone.js';
 import {usePermission} from '../api/auth.jsx';
 import {getFile,post,put} from '../api/client.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
@@ -17,7 +18,7 @@ const statusLabel=s=>statuses.find(x=>x.value===s)?.label??s;
 const contents=l=>({subject:l.subject,body:l.body,signatoryName:l.signatoryName,signatoryTitle:l.signatoryTitle});
 const errorText=e=>Object.values(e.fields??{})[0]||e.message;
 const PAGE=20;
-function Status({value}){return <Badge tone={value==='issued'?'success':value==='pending'?'warning':'neutral'}>{statusLabel(value)}</Badge>;}
+function Status({value}){return <Badge tone={letterStatusTone(value)}>{statusLabel(value)}</Badge>;}
 function ErrorText({error}){return error?<p className="form-error" role="alert">{error}</p>:null;}
 function ContentFields({value,onChange,disabled}){
  const field=(key,label,props={})=><Field label={label} value={value[key]??''} disabled={disabled} onChange={e=>onChange({...value,[key]:e.target.value})} {...props}/>;
@@ -50,7 +51,7 @@ export default function Letters(){
   {key:'status',header:'Status',render:r=><Status value={r.status}/>},
   {key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'detail',id:r.id})}>{r.canApprove?'Review':r.canEdit?'Edit / view':'View'}</Button>}
  ];
- const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'success':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
+ const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
  return <section className="stack">
   <div className="row between wrap"><h1>Letters</h1><div className="row wrap" role="group" aria-label="Letter sections">
    {read&&<Button size="sm" variant={tab==='letters'?'primary':'default'} aria-pressed={tab==='letters'} onClick={()=>setTab('letters')}>Letters</Button>}

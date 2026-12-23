@@ -1,0 +1,57 @@
+# ERP screen design standard — phase 1
+
+All management and portal screens use the same foundational geometry in day and
+night mode. The palette changes; dimensions, icons, layout and workflows do not.
+
+## Shared primitives
+
+Use the custom properties in `src/styles.css` rather than inventing sizes for
+each module. Screen-only refinements and the day/night palettes are in
+`src/screen-theme.css`; print keeps the base styles.
+
+| Primitive | Value |
+| --- | --- |
+| Spacing scale | 4 / 8 / 12 / 16 px (`--space-xs` through `--space-lg`) |
+| Card / dialog radius | 12 px (`--radius`) |
+| Screen control radius | 8 px (`--radius-sm`) |
+| Regular / compact control minimum height | 36 / 32 px (`--tap`, `--control-sm`) |
+| Small viewport or coarse pointer | 44 px minimum for both control sizes |
+| Body type | 15 px, system font |
+| Page / section / subheading | 1.45 / 1.1 / 1 rem |
+| Screen button and input type | 0.9 rem, 1.4 line height |
+| Table / badge type | 0.92 / 0.8 rem |
+| Card / dialog padding | 12 / 16 px |
+
+Use the shared Button, Field, Table, Badge and Modal components. The regular
+button uses 12 px horizontal padding on screen; compact buttons retain 10 px.
+Use theme text, surface, border, input-border, accent and focus tokens.
+Semantic error summaries and status chips use matching tinted surfaces.
+
+## Semantic status palette
+
+Use the canonical Badge tones, never raw color names or unstyled custom badges.
+
+| Tone | Meaning |
+| --- | --- |
+| ok | Active, successful, completed, paid or repaid |
+| warn | Pending action, incomplete, late or paused |
+| danger | Rejected, suspended, terminated, failed or absent |
+| info | Informational or intermediate state |
+| neutral | Draft, inactive, archived, not applicable or unknown |
+
+Keep each domain's status text and workflow meaning independent of its color.
+For example, an approved staff loan remains informational until disbursed.
+Shared status mappings in `src/components/statusTone.js` cover letters, loans,
+payroll and vacancy applications. Attendance uses its existing shared
+`STATUS_TONE` mapping. Badge text is always retained; color alone is not a
+status indicator. Legacy success/warning names are normalized for safety.
+
+## Scope and later phases
+
+Phase 1 establishes the component-level foundation. Existing module-specific
+table densities, toolbar layouts, tabs, row actions, page layouts, dashboard
+charts and navigation remain unchanged. Later phases standardize these using
+the shared primitives. Preserve existing icons, permissions, business logic,
+print formats and supported touch targets. Test both themes alongside the
+offline render and unit suites, and perform live desktop/mobile browser QA
+before asserting visual parity.
