@@ -26,7 +26,7 @@ export default function PayrollWorkflowDialog({ action, month, period, total, on
       setConflict(e.status === 409 || e.status === 404);
     } finally { setBusy(false); }
   }
-  return <Modal open title={`${titles[action]} · ${month}`} onClose={() => !busy && onClose()} footer={<>
+  return <Modal confirmation open title={`${titles[action]} · ${month}`} onClose={() => !busy && onClose()} footer={<>
     <Button disabled={busy} onClick={onClose}>Cancel</Button>
     {conflict ? <Button variant="primary" onClick={onReload}>Reload payroll</Button> : <Button variant="primary" type="submit" form="payroll-workflow" busy={busy}>{titles[action]}</Button>}
   </>}>

@@ -83,7 +83,7 @@ function Holidays() {
 
       {canManage && dialog && <HolidayDialog key={dialog.holiday?.id ?? 'new'} holiday={dialog.holiday} year={data.year} onClose={() => setDialog(null)}
         onSaved={(h) => { setDialog(null); if (Number(h.date.slice(0, 4)) !== data.year) setYear(Number(h.date.slice(0, 4))); else refresh(); }} />}
-      <Modal open={canManage&&!!removing} title="Delete this holiday?" onClose={() => !removing?.busy && setRemoving(null)}
+      <Modal confirmation open={canManage&&!!removing} title="Delete this holiday?" onClose={() => !removing?.busy && setRemoving(null)}
         footer={<>
           <Button onClick={() => setRemoving(null)} disabled={removing?.busy}>Keep it</Button>
           <Button variant="danger" busy={removing?.busy} onClick={remove}>Delete holiday</Button>

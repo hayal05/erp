@@ -101,7 +101,7 @@ export default function Employees() {
 
       {salaryEmployee && <SalaryProfileDialog key={salaryEmployee.id} employee={salaryEmployee} onClose={() => setSalaryEmployee(null)} />}
 
-      <Modal open={canManageStatus&&!!confirm} title={confirm?.action.value==='resign'?'Record resignation?':`${confirm?.action.label ?? 'Change'} employee?`} onClose={() => !confirm?.busy && setConfirm(null)}
+      <Modal confirmation open={canManageStatus&&!!confirm} title={confirm?.action.value==='resign'?'Record resignation?':`${confirm?.action.label ?? 'Change'} employee?`} onClose={() => !confirm?.busy && setConfirm(null)}
         footer={<>
           <Button onClick={() => setConfirm(null)} disabled={confirm?.busy}>Cancel</Button>
           <Button variant={confirm?.action.value==='activate'?'primary':'danger'} busy={confirm?.busy} onClick={() => { setConfirm((c) => ({ ...c, busy: true })); changeStatus(confirm.employee, confirm.action, confirm.reason.trim()); }}>{confirm?.action.label ?? 'Confirm'}</Button>

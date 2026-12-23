@@ -105,9 +105,9 @@
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) :is(.field input, .field select, .field textarea, .password-row input):focus {
     border-color: var(--accent); box-shadow: 0 0 0 3px var(--ui-focus-ring);
   }
-  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .field [aria-invalid="true"]:focus { border-color: var(--danger); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .field [aria-invalid="true"]:focus { border-color: var(--danger); box-shadow: 0 0 0 3px var(--ui-danger-bg); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
-  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .modal-head { align-items: center; border-bottom: 1px solid var(--border); padding-bottom: var(--space-xs); }
+  :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .modal-head { align-items: center; border-bottom: 1px solid var(--border); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .toast { background: var(--surface); }
 
   /* Keep selected edit rows distinct from zebra striping and row hover. */

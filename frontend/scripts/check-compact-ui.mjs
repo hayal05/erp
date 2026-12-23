@@ -785,6 +785,21 @@ try{
  assert.ok(skeleton.includes('role="status"')&&skeleton.includes('aria-hidden="true"'),'Skeleton announcements/decorations lost');
  const field=await render('components/Field.jsx','default',{label:'Employee search',type:'search',placeholder:'Name or ID',error:'Example error'});
  for(const match of field.matchAll(/(?:for|aria-describedby)="([^"]+)"/g))for(const id of match[1].split(' '))assert.ok(field.includes(`id="${id}"`),'Field label/error reference has no target');
+ const describedField=await render('components/Field.jsx','default',{id:'expense-code',label:'Code',required:true,hint:'Use code',error:'Code required','aria-describedby':'external-note','aria-invalid':false});
+ assert.match(describedField,/for="expense-code"/);
+ assert.match(describedField,/aria-describedby="external-note expense-code-hint expense-code-err"/);
+ assert.match(describedField,/aria-invalid="true"/);
+ assert.match(describedField,/class="field-required" aria-hidden="true"/);
+ assert.ok(describedField.includes('id="expense-code-hint"')&&describedField.includes('id="expense-code-err"'),'Field description references missing');
+ assert.ok(!field.includes('field-required'),'Optional search incorrectly marked required');
+ const dialog=await render('components/Modal.jsx','default',{open:true,title:'Example dialog',children:'Form content',footer:'Save'});
+ assert.match(dialog,/role="dialog" aria-modal="true"/);
+ assert.match(dialog,/class="modal-head".*class="modal-body">Form content<\/div><div class="modal-foot">Save<\/div>/);
+ const confirmDialog=await render('components/Modal.jsx','default',{open:true,title:'Confirm',confirmation:true,wide:true,dismissible:false,children:'Review',footer:'Confirm'});
+ assert.match(confirmDialog,/class="modal wide modal-confirmation"/);
+ assert.ok(!confirmDialog.includes('aria-label="Close"'),'Mandatory confirmation became dismissible');
+ const section=await render('components/FormSection.jsx','default',{title:'Loan details',grid:true,children:'Fields'});
+ assert.match(section,/<fieldset class="form-section"><legend>Loan details<\/legend><div class="form-grid">Fields<\/div><\/fieldset>/);
  console.log(`Passed ${checks} offline render cases plus salary/profile/permission/accessibility assertions.`);
  console.log('Uses local fixtures and inline portals. Does not execute effects, network mutations or browser interactions.');
 }finally{await server.close();delete globalThis.__compactReview;delete globalThis.document;}

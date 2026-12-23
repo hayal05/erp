@@ -91,7 +91,7 @@ export default function DeductionsTab({ readOnly: permissionReadOnly = false }) 
       )}
 
       {dialog && <DeductionDialog key={dialog.item?.id ?? 'new'} item={dialog.item} employeeId={Number(employeeId)} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); list.reload(); }} onConflict={() => { setDialog(null); list.reload(); }} />}
-      <Modal open={!!removing} title="Delete this deduction?" onClose={() => !removing?.busy && setRemoving(null)}
+      <Modal confirmation open={!!removing} title="Delete this deduction?" onClose={() => !removing?.busy && setRemoving(null)}
         footer={<><Button onClick={() => setRemoving(null)} disabled={removing?.busy}>Keep it</Button><Button variant="danger" busy={removing?.busy} onClick={remove}>Delete deduction</Button></>}>
         <p>{removing?.item.name} ({removing && formatMoney(removing.item.amountMinor)}) will be removed from future drafts.</p>
       </Modal>

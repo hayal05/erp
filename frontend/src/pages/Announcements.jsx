@@ -77,7 +77,7 @@ function AnnouncementEditor({item,onClose,onSaved,onRefresh}) {
   return <Modal open wide title={item.id?'Edit announcement':'New announcement'} onClose={()=>!busy&&onClose()} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" form="announcement-editor" type="submit" busy={busy} disabled={conflict}>{form.status==='published'?'Publish':'Save'}</Button></>}>
     <form id="announcement-editor" className="form-grid" onSubmit={submit}>
       {error&&<p role="alert" className="form-error full">{error}</p>}
-      <Field className="full" label="Title" value={form.title} onChange={change('title')} required maxLength={160} disabled={busy||conflict} error={fields.title} autoFocus />
+      <Field className="full" label="Title" value={form.title} onChange={change('title')} required maxLength={160} disabled={busy||conflict} error={fields.title} />
       <Field as="textarea" className="full" label="Message" value={form.body} onChange={change('body')} required rows={4} maxLength={5000} disabled={busy||conflict} error={fields.body} hint={`${form.body.length}/5000`} />
       <Field as="select" label="Status" options={OPTIONS} value={form.status} onChange={change('status')} disabled={busy||conflict} error={fields.status} />
       <Field type="date" label="Expiry (optional)" value={form.expiresOn} onChange={change('expiresOn')} disabled={busy||conflict} error={fields.expiresOn} />

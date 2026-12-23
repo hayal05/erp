@@ -55,7 +55,7 @@ export default function OtherTaxesTab() {
       <Table caption="Other taxes" columns={columns} rows={data?.items ?? []} loading={loading} error={error} onRetry={reload} empty="No other taxes set up" />
 
       {dialog && data && <OtherTaxDialog key={dialog.tax?.id ?? 'new'} tax={dialog.tax} bases={data.bases} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
-      <Modal open={!!removing} title="Delete this tax?" onClose={() => !removing?.busy && setRemoving(null)}
+      <Modal confirmation open={!!removing} title="Delete this tax?" onClose={() => !removing?.busy && setRemoving(null)}
         footer={<><Button onClick={() => setRemoving(null)} disabled={removing?.busy}>Keep it</Button><Button variant="danger" busy={removing?.busy} onClick={remove}>Delete tax</Button></>}>
         <p>{removing?.tax.name} will be removed from future drafts.</p>
       </Modal>

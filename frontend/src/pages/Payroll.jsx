@@ -107,7 +107,7 @@ function SalaryEditDialog({ period, entry, field, onClose, onSaved, onConflict }
       <p className="muted">{entry.employeeCode} · {period.month}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       {(entry.allowances!=null||entry.benefits!=null)&&<p className="muted">Edit individual allowance and benefit types in the employee salary profile and regenerate payroll.</p>}
-      <div className="form-grid">{['basicMinor','allowanceMinor'].map((key) => <Field key={key} label={key === 'basicMinor' ? 'Basic salary' : 'Allowance'} inputMode="decimal" autoFocus={field === key} value={form[key]} disabled={busy||(key==='allowanceMinor' && entry.allowances!=null)} error={errors[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />)}</div>
+      <div className="form-grid">{['basicMinor','allowanceMinor'].map((key) => <Field key={key} label={key === 'basicMinor' ? 'Basic salary' : 'Allowance'} inputMode="decimal" value={form[key]} disabled={busy||(key==='allowanceMinor' && entry.allowances!=null)} error={errors[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />)}</div>
       <small className="muted">This payroll only; salary profile unchanged.</small>
     </form>
   </Modal>;

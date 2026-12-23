@@ -137,7 +137,7 @@ function Detail({ id }) {
           onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh(); }} />
       )}
 
-      <Modal open={canManage&&!!confirm} title="Delete position?" onClose={() => !confirm?.busy && setConfirm(null)}
+      <Modal confirmation open={canManage&&!!confirm} title="Delete position?" onClose={() => !confirm?.busy && setConfirm(null)}
         footer={<>
           <Button onClick={() => setConfirm(null)} disabled={confirm?.busy}>{view?.blocked ? 'Close' : 'Cancel'}</Button>
           {!view?.blocked && <Button variant="danger" busy={confirm?.busy} onClick={remove}>Delete position</Button>}

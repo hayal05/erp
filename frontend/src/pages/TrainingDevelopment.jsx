@@ -6,6 +6,7 @@ import {useState} from 'react';
 import {Plus} from 'lucide-react';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
+import FormSection from '../components/FormSection.jsx';
 import Modal from '../components/Modal.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
 import {useToast} from '../components/Toast.jsx';
@@ -138,10 +139,12 @@ export function TrainingCallDialog({call,today,onClose,onSaved}){
  return <Modal open wide title={call?'Edit training call':'Post training call'} dismissible={!busy} onClose={onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="training-call-form" busy={busy}>{call?'Save changes':'Save call'}</Button></>}>
   <form id="training-call-form" className="stack" noValidate onSubmit={e=>submit(e,validateTraining(form,today,{call:true}),()=>call?put('/training/calls/'+call.id,callPayload(form,call)):post('/training/calls',callPayload(form)),onSaved,call?'Training call updated':'Training call saved')}>
    {error&&<p role="alert" className="form-error">{error}</p>}
-   <CourseFields {...{form,fields,change,busy}}/>
-   <Field label="Training type" as="select" placeholder="Select training type" required options={TRAINING_TYPE_OPTIONS} {...props('trainingType')}/>
-   <div className="form-grid"><Field label="Nomination deadline" type="date" required {...props('nominationDeadline')}/><Field label="Status" as="select" options={CALL_OPTIONS.filter(o=>!call||call.status==='draft'||o.value!=='draft')} {...props('status')}/></div>
-   <Field label="Description / eligibility" as="textarea" rows={4} maxLength={5000} {...props('description')}/>
+   <FormSection title="Training details">
+    <CourseFields {...{form,fields,change,busy}}/>
+    <Field label="Training type" as="select" placeholder="Select training type" required options={TRAINING_TYPE_OPTIONS} {...props('trainingType')}/>
+    <div className="form-grid"><Field label="Nomination deadline" type="date" required {...props('nominationDeadline')}/><Field label="Status" as="select" options={CALL_OPTIONS.filter(o=>!call||call.status==='draft'||o.value!=='draft')} {...props('status')}/></div>
+    <Field label="Description / eligibility" as="textarea" rows={4} maxLength={5000} {...props('description')}/>
+   </FormSection>
    <TrainingEmployeeSelector selected={form.selectedEmployees} onChange={value=>change('selectedEmployees',value)} disabled={busy||form.status==='closed'} error={fields.employeeIds}/>
    <small className="muted">Only selected employees receive the call. Publishing automatically nominates them. Removing a selected employee cancels an unstarted nomination; existing training history is kept.</small>
   </form>
