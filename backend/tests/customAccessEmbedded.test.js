@@ -254,7 +254,7 @@ test('department employee management scopes writes, transfers, lookups, audit an
  assert.equal((await leader.patch(`/api/employees/${inside.id}`).send({departmentId:null})).status,403);
  assert.equal((await leader.get(`/api/employees/${outside.id}/salary-preview`)).status,404);
  const pdf=Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
- assert.equal((await leader.post(`/api/employees/${outside.id}/attachments`).send({direction:'incoming',fileName:'scope.pdf',fileBase64:pdf})).status,404);
+ assert.equal((await leader.post(`/api/employees/${outside.id}/attachments`).send({direction:'incoming',documentType:'Scope test',fileName:'scope.pdf',fileBase64:pdf})).status,404);
  assert.equal((await leader.put('/api/retirement/settings').send({retirementAge:60,version:1})).status,403);
  assert.equal((await leader.get('/api/retirement')).body.canManageSettings,false);
  const pending=await leader.patch(`/api/employees/${inside.id}`).send({phone:'111222333'});assert.equal(pending.status,202,JSON.stringify(pending.body));

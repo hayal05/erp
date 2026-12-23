@@ -33,6 +33,7 @@ before(async()=>{
  await db.exec(await fs.readFile(new URL(files.find(f=>f.startsWith('034_')),dir),'utf8'));
  hashAfter=await fingerprint({query:q},policy);
  await db.exec(await fs.readFile(new URL(files.find(f=>f.startsWith('035_')),dir),'utf8'));
+ await db.exec(await fs.readFile(new URL('049_department_codes.sql',dir),'utf8'));
  root=(await seedAdmin({username:'root',password})).id;
  admin=await signIn(app,{username:'root',password});
 });

@@ -1029,12 +1029,20 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .dashboard-retirement-counts dt { font-size: .8rem; }
 .dashboard-retirement-counts dd { margin: 0; }
 
+.attachment-form { min-width: 0; margin: 0; }
+.employee-attachments .table { min-width: 380px; table-layout: fixed; }
+.employee-attachments .attachment-type { width: 36%; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.employee-attachments .attachment-document { width: 64%; vertical-align: top; }
+.attachment-draft { background: var(--surface-2); }
+.attachment-draft .field { min-width: 0; margin: 0; }
+.attachment-draft input { width: 100%; min-width: 0; font-size: .8rem; padding: 5px 6px; }
 .attachment-upload { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: var(--space-xs); }
-.attachment-upload .field { min-width: 0; margin: 0; }
-.attachment-upload input { width: 100%; min-width: 0; font-size: .8rem; }
-.attachment-limit { grid-column: 1 / -1; }
-.employee-attachments .table { min-width: 360px; }
-.attachment-name { display: grid; gap: 2px; min-width: 140px; max-width: 300px; overflow-wrap: anywhere; }
+.attachment-selected { display: block; margin-top: 4px; overflow-wrap: anywhere; white-space: normal; }
+.attachment-limit { display: block; margin-top: 4px; font-size: .72rem; white-space: normal; }
+.attachment-record { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+.attachment-record > .btn { flex-shrink: 0; }
+.attachment-name { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+
 
 .access-activity-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-sm); }
 .access-activity-grid fieldset { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }

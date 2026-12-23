@@ -12,7 +12,7 @@ const period={id:1,month:'2026-10',status:'paid',paidOn:'2026-10-30',currencyCod
 const entry={id:1,employeeCode:'E-1',employeeName:'Example Employee',basicMinor:100000,allowanceMinor:20000,grossMinor:120000,taxableIncomeMinor:120000,incomeTaxRate:10,incomeTaxFixedDeductionMinor:0,incomeTaxMinor:12000,otherTaxMinor:0,pensionableMinor:100000,employeePensionRate:7,employeePensionMinor:7000,employerPensionRate:11,employerPensionMinor:11000,otherDeductionsMinor:0,netMinor:101000,employerCostMinor:131000};
 const salary={entry,period,items:[]},calc={employeePensionRate:7,companyPensionRate:11,taxBase:'basic_plus_taxable_allowance',pensionBase:'basic'};
 const vacancy={id:1,title:'Internal officer',department:'Operations',position:'Officer',departmentId:1,positionId:1,closingOn:'2026-12-01',status:'open',acceptingApplications:true,unopened:true,applicationCount:0};
-const fixtures={'/retirement':{settings:{retirementAge:60,version:1},today:'2026-11-04',items:[],total:0},'/dashboard':{retirement:{retirementAge:60,nearing:4,passed:2},employeeGender:{male:{count:1,percentage:100},female:{count:0,percentage:0},unspecified:{count:0,percentage:0}},date:'2026-10-30',stats:{totalEmployees:1,presentToday:1,lateToday:0,absentToday:0,onLeaveToday:0,pendingLeave:0},payroll:{...period,totalMinor:101000},recentAttendance:[],pendingLeave:[]},'/vacancies':{items:[vacancy],total:1,today:'2026-10-30'},'/employees':{items:[person],total:1},'/departments':{items:[{id:1,name:'Operations'}],total:1},'/departments/1/positions':{items:[{id:1,name:'Officer'}],total:1},'/payroll-settings/calculation':calc,'/payroll-settings/brackets':{items:[],problems:[]},'/payroll-settings/other-taxes':{items:[],bases:['gross','basic']},'/payroll-settings/attendance-deductions':{absenceDeductionEnabled:true,unpaidLeaveDeductionEnabled:true},'/deductions':{items:[]},'/payslips':{items:[{...period,netMinor:101000}],total:1},'/payslips/1':salary};
+const fixtures={'/retirement':{settings:{retirementAge:60,version:1},today:'2026-11-04',items:[],total:0},'/dashboard':{retirement:{retirementAge:60,nearing:4,passed:2},employeeGender:{male:{count:1,percentage:100},female:{count:0,percentage:0},unspecified:{count:0,percentage:0}},date:'2026-10-30',stats:{totalEmployees:1,presentToday:1,lateToday:0,absentToday:0,onLeaveToday:0,pendingLeave:0},payroll:{...period,totalMinor:101000},recentAttendance:[],pendingLeave:[]},'/vacancies':{items:[vacancy],total:1,today:'2026-10-30'},'/employees':{items:[person],total:1},'/departments':{items:[{id:1,code:'000',name:'Operations'}],total:1},'/departments/1/positions':{items:[{id:1,name:'Officer'}],total:1},'/payroll-settings/calculation':calc,'/payroll-settings/brackets':{items:[],problems:[]},'/payroll-settings/other-taxes':{items:[],bases:['gross','basic']},'/payroll-settings/attendance-deductions':{absenceDeductionEnabled:true,unpaidLeaveDeductionEnabled:true},'/deductions':{items:[]},'/payslips':{items:[{...period,netMinor:101000}],total:1},'/payslips/1':salary};
 const report={id:'monthly-attendance',title:'Monthly attendance summary',group:'Attendance',description:'Uses saved records.',
  filters:[{key:'month',label:'Attendance month',type:'month',required:true}],formats:['xlsx','pdf','docx'],columns:[]};
 fixtures['/reports']={today:'2026-10-30',items:[report,{...report,id:'payroll-register',title:'Payroll register',group:'Payroll'}]};
@@ -54,9 +54,16 @@ try{
   const html=renderToStaticMarkup(React.createElement(StaticRouter,{location},React.createElement(ToastProvider,null,React.createElement(module[name],props))));
   assert.ok(!html.includes('NaN'),`${file}: invalid displayed number`);checks++;return html;
  }
- for(const roles of [['admin'],['hr'],['finance'],[]]){
+ const departmentDialog=await render('pages/DepartmentDialog.jsx','default',{department:{id:1,code:'000',name:'Operations'},onClose(){},onSaved(){}});
+ assert.ok(departmentDialog.includes('Department code')&&departmentDialog.includes('value="000"')&&departmentDialog.includes('readonly=""'),'Rename shows existing read-only department code');
+ const newDepartmentDialog=await render('pages/DepartmentDialog.jsx','default',{department:null,onClose(){},onSaved(){}});
+ assert.ok(newDepartmentDialog.includes('Assigned automatically')&&newDepartmentDialog.includes('readonly=""'),'New department code is auto-assigned');
+  for(const roles of [['admin'],['hr'],['finance'],[]]){
   const user={...person,role:'employee',accessRoles:roles};user.permissions=permissionsFor(user);globalThis.__compactReview.user=user;
-  for(const file of ['Retirement','Dashboard','TrainingDevelopment','PerformanceAppraisal','WorkspaceHome','Employees','Departments','DepartmentDetail','Attendance','QrAttendance','Leave','Payroll','CompanyCosts','PayrollSettings','Settlements','Approvals','AccessManagement','Announcements','Vacancies','Settings','Login','ChangePassword'])await render(`pages/${file}.jsx`);
+  for(const file of ['Retirement','Dashboard','TrainingDevelopment','PerformanceAppraisal','WorkspaceHome','Employees','DepartmentDetail','Attendance','QrAttendance','Leave','Payroll','CompanyCosts','PayrollSettings','Settlements','Approvals','AccessManagement','Announcements','Vacancies','Settings','Login','ChangePassword'])await render(`pages/${file}.jsx`);
+  const departmentsPage=await render('pages/Departments.jsx');
+  assert.match(departmentsPage,/<thead><tr><th[^>]*>Department code<\/th><th[^>]*>Department<\/th>/,'Department code is the first table column');
+  assert.ok(departmentsPage.includes('Department name or code'),'Department search includes code');
   for(const file of ['Profile','History','Leave','Payslips','Scan'])await render(`pages/portal/${file}.jsx`,'default',{},'/portal');
   await render('pages/Vacancies.jsx','default',{employee:true},'/portal/vacancies');
   const leaveMarkup=await render('pages/Leave.jsx');
@@ -644,6 +651,17 @@ try{
  for(const text of ['Personal details &amp; contact','Employment','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');
  for(const title of ['Incoming attachments','Outgoing attachments'])assert.ok(adminProfileHtml.includes(title),`Profile missing ${title}`);
+ for(const title of ['Incoming attachments','Outgoing attachments']){
+  const caption='>'+title+'</caption>',at=adminProfileHtml.indexOf(caption);
+  assert.ok(at>=0,title+' must be a table');
+  const actual=adminProfileHtml.slice(at).split('</table>')[0];
+  assert.ok(actual.includes('Document type</th>')&&actual.includes('Document</th>'),title+' must have both columns');
+  const row=actual.match(/<tr class="attachment-draft">[\s\S]*?<\/tr>/)?.[0];
+  assert.ok(row&&row.includes('Enter type')&&row.includes('type="file"')&&row.includes('Upload'),title+' must add both fields in a table row');
+ }
+ const restrictedProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,canManage:false}});
+ assert.ok(!restrictedProfile.includes('attachment-draft')&&!restrictedProfile.includes('type="file"'),'Out-of-management-scope viewer must not see an upload row');
+ 
  const longPrivateProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts,addressDetails:'Long residential address '+('address note '.repeat(35)),childrenNames:['First Child','Second Child','Third Child','Fourth Child'],tinNumber:'0000000001'}});
  assert.ok(longPrivateProfile.includes('address note '.repeat(35))&&longPrivateProfile.includes('Fourth Child')&&longPrivateProfile.includes('0000000001'),'Long or zero-prefixed profile values were clipped or lost');
  const legacyProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,gender:null,dateOfBirth:null,fieldOfStudy:null,email:null,phone:null,experienceSummary:'',positionHistory:{items:[],total:0}}});
@@ -654,12 +672,12 @@ try{
   const profileLink=await render('pages/EmployeeActionsMenu.jsx','EmployeeActionsMenuItems',{employee:person,...menuCallbacks},prefix+'/employees');
   assert.ok(profileLink.includes(`href="${prefix}/employees/1/profile"`)&&profileLink.includes('Profile for Example Employee'),'Employee profile link lost workspace or accessible name');
  }
- const fileItems=[{id:7,fileName:'Employment letter.pdf',byteSize:2048,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'}];
+ const fileItems=[{id:7,documentType:'Employment confirmation',fileName:'Employment letter.pdf',byteSize:2048,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'},{id:8,documentType:null,fileName:'Old document.pdf',byteSize:1024,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'}];
  const attachmentList=await render('pages/EmployeeAttachments.jsx','AttachmentList',{employeeId:1,items:fileItems});
- for(const text of ['Employment letter.pdf','hr.example','2 KB','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
+ for(const text of ['Document type','Document','Employment confirmation','Not specified','Old document.pdf','Employment letter.pdf','hr.example','2 KB','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
  const previousUser=globalThis.__compactReview.user;globalThis.__compactReview.user={role:'employee',permissions:permissionsFor({role:'employee',accessRoles:['finance']})};
  const financeProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:adminProfile});
- assert.ok(!financeProfile.includes('type="file"')&&financeProfile.includes('Incoming attachments'),'Finance can upload or cannot view attachments');
+ assert.ok(!financeProfile.includes('type="file"')&&!financeProfile.includes('attachment-draft')&&financeProfile.includes('Incoming attachments')&&financeProfile.includes('Document type'),'Finance can upload or cannot view attachments');
  assert.ok(!financeProfile.includes('Family information')&&!financeProfile.includes('Government identification'),'Restricted personal data was rendered without an authorized API response');globalThis.__compactReview.user=previousUser;
  const scopeRole={activities:['employees.manage','payroll_settings.manage']};
  const scopePicker=await render('pages/CustomAccessRoles.jsx','ScopeSelection',{role:scopeRole,departments:[{id:1,name:'Operations'},{id:2,name:'Finance'}],value:'department:1',onChange(){}});

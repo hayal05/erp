@@ -48,6 +48,9 @@ export async function fingerprint(db,policy,body={}){
  for(const table of policy.tables){
   // Exclude login/session bookkeeping from the user identity fingerprint.
   let row=table==='users'?"jsonb_build_object('id',id,'email',email,'username',username,'fullName',full_name,'role',role,'active',is_active,'password',password_hash,'mustChangePassword',must_change_password)":table==='positions'?"CASE WHEN to_jsonb(t)->>'requires_job_grade'='true' THEN to_jsonb(t) ELSE to_jsonb(t)-'requires_job_grade' END":table==='employees'?employeeFingerprintRow:'to_jsonb(t)';
+  // Department codes are generated, immutable metadata. Existing queued HR
+  // requests must remain valid after the migration backfills these codes.
+  if(table==='departments') row="to_jsonb(t)-'code'";
   // A new nullable column must not invalidate unchanged legacy approval requests.
   if(['positions','position_job_grades','salary_profiles','payroll_entries'].includes(table)) row=`CASE WHEN to_jsonb(t)->>'allowances' IS NULL THEN (${row})-'allowances' ELSE (${row}) END`;
   if(['positions','position_job_grades','salary_profiles','payroll_entries'].includes(table)) row=`CASE WHEN to_jsonb(t)->>'benefits' IS NULL THEN (${row})-'benefits' ELSE (${row}) END`;

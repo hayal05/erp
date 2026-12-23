@@ -46,6 +46,8 @@ export default function DepartmentDialog({ department, onClose, onSaved }) {
       </>}>
       <form id="department-form" className="stack" onSubmit={submit} noValidate>
         {error && <div className="form-error" role="alert">{error}</div>}
+        <Field label="Department code" value={department?.code ?? ''} placeholder="Assigned automatically" readOnly
+          hint={department ? 'Code cannot be changed.' : 'Generated when the department is created.'} />
         <Field label="Name" maxLength={NAME_MAX} autoComplete="off" value={form.name} error={fields.name}
           onChange={(e) => { setForm({ name: e.target.value }); setFields({}); }} />
       </form>

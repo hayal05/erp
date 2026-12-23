@@ -6,7 +6,7 @@ const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePension
 export const AUDIT_RECORDS={
  custom_access_role:{table:'custom_access_roles',entity:'custom_access_role',domains:['audit.access'],read:'access.manage',fields:['name','activities']},
  custom_access_grant:{table:'custom_access_grants',entity:'custom_access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','employeeId','roleName','scopeType','departmentIds','employeeIds','roleId']},
- employee_attachment:{table:'employee_attachments',entity:'employee_attachment',domains:HR,read:'employees.manage',fields:['employeeId','direction','fileName','byteSize']},
+ employee_attachment:{table:'employee_attachments',entity:'employee_attachment',domains:HR,read:'employees.manage',fields:['employeeId','direction','documentType','fileName','byteSize']},
  retirement_settings:{table:'retirement_settings',entity:'retirement_settings',domains:HR,read:'employees.manage',singleton:true,fields:['retirementAge']},
  vacancy:{table:'internal_vacancies',entity:'vacancy',domains:HR,read:'vacancies.manage',fields:['title','description','departmentId','positionId','closingOn','status']},
  vacancy_application:{table:'vacancy_applications',entity:'vacancy_application',domains:HR,read:'vacancies.review',fields:['vacancyId','status']},

@@ -117,7 +117,7 @@ function Detail({ id }) {
 
   return (
     <section className="stack organization-page positions-page">
-      <div className="row between organization-meta"><Back />{dept && <span className="muted">{plural(dept.positionCount, 'position')} · {plural(dept.employeeCount, 'employee')}</span>}</div>
+      <div className="row between organization-meta"><Back />{dept && <span className="muted">{dept.code && <>Department code: {dept.code} · </>}{plural(dept.positionCount, 'position')} · {plural(dept.employeeCount, 'employee')}</span>}</div>
       <div className="row between organization-heading">
         <h1>{dept ? dept.name : 'Department'}</h1>
         <div className="organization-controls">
