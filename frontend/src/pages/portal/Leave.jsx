@@ -115,7 +115,7 @@ export default function Leave() {
         empty="No leave requests yet" />
       {(list.total>PAGE_SIZE||page>1)&&<Pager page={page} pageSize={PAGE_SIZE} total={list.total} onPage={setPage} disabled={state.loading} />}
 
-      <Modal open={!!confirm} title="Cancel leave request?" onClose={() => !confirm?.busy && setConfirm(null)}
+      <Modal confirmation open={!!confirm} title="Cancel leave request?" onClose={() => !confirm?.busy && setConfirm(null)}
         footer={<>
           <Button onClick={() => setConfirm(null)} disabled={confirm?.busy}>Keep it</Button>
           <Button variant="danger" busy={confirm?.busy} onClick={cancel}>Cancel request</Button>

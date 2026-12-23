@@ -654,9 +654,9 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .portal-account-options { max-width: calc(100vw - 24px); }
 
 /* Employee forms group related controls without padded nested cards. */
-.employee-form, .employee-form-group, .salary-profile-flags { min-width: 0; margin: 0; padding: 0; border: 0; }
-.employee-form-group + .employee-form-group { padding-top: var(--space-sm); border-top: 1px solid var(--border); }
-.employee-form-group legend, .salary-profile-flags legend { padding: 0; margin-bottom: var(--space-sm); font-size: .85rem; font-weight: 700; color: var(--muted); }
+.employee-form, .employee-form-group, .form-section, .salary-profile-flags { min-width: 0; margin: 0; padding: 0; border: 0; }
+.employee-form-group + .employee-form-group, .form-section + .form-section { padding-top: var(--space-sm); border-top: 1px solid var(--border); }
+.employee-form-group legend, .form-section > legend, .salary-profile-flags legend { padding: 0; margin-bottom: var(--space-sm); font-size: .85rem; font-weight: 700; color: var(--muted); }
 .employee-child-row { align-items: end; }
 .employee-child-row .field { flex: 1 1 180px; }
 .employee-form .salary-pkg { padding: 8px 10px; gap: 4px; }
@@ -1024,7 +1024,7 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
  .access-details .access-submit .btn { width: 100%; }
 }
 
-.modal.wide:has(> .access-details) { width: min(100%, 680px); }
+.modal.wide:has(> .modal-body > .access-details) { width: min(100%, 680px); }
 
 /* Compact dashboard charts; departments scroll along the x-axis. */
 .dashboard-charts { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: var(--space-sm); }
@@ -1310,3 +1310,28 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   .pager { font-size: var(--type-control); min-width: 0; }
   .pager-controls { gap: var(--space-xs); justify-content: flex-end; max-width: 100%; min-width: 0; flex-wrap: wrap; }
 }
+
+/* Phase 4: shared screen dialog frame and compact form/validation hierarchy. */
+@media screen {
+  .modal { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .modal.modal-confirmation:not(.wide) { width: min(100%, 460px); }
+  .modal-head { flex: none; margin: 0; min-height: calc(var(--tap) + 2 * var(--space-sm)); padding: var(--space-sm) var(--dialog-padding); }
+  .modal-body { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--dialog-padding); }
+  .modal-body > :first-child { margin-block-start: 0; }
+  .modal-body > :last-child { margin-block-end: 0; }
+  .modal-foot { flex: none; align-items: center; margin: 0; padding: var(--space-sm) var(--dialog-padding); border-top: 1px solid var(--border); }
+  .modal-foot > .btn { min-height: var(--tap); }
+  .field { align-content: start; }
+  .field > label { overflow-wrap: anywhere; }
+  .field-required { color: var(--danger); }
+  .field-hint, .field-error { font-size: var(--type-status); line-height: 1.4; overflow-wrap: anywhere; }
+  .form-error { margin: 0; padding: var(--space-sm) var(--space-md); font-size: var(--type-control); line-height: 1.4; overflow-wrap: anywhere; }
+  ul.form-error { padding-inline-start: calc(var(--space-md) + var(--space-lg)); }
+  .form-section > legend { overflow-wrap: anywhere; max-width: 100%; }
+}
+@media screen and (max-height: 480px) {
+  /* A short landscape viewport or software keyboard must not starve the form body. */
+  .modal { display: block; overflow: auto; }
+  .modal-body { overflow: visible; }
+}
+@media print { .field-required { display: none; } }

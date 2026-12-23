@@ -35,7 +35,7 @@ export function DecisionDialog({ request, decision, onClose, onDone }) {
   }
 
   return (
-    <Modal open title={approving ? 'Approve leave' : 'Reject leave'} onClose={() => !busy && onClose()}
+    <Modal confirmation open title={approving ? 'Approve leave' : 'Reject leave'} onClose={() => !busy && onClose()}
       footer={<>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
         <Button variant={approving ? 'primary' : 'danger'} type="submit" form="leave-decision-form" busy={busy}>{approving ? 'Approve' : 'Reject'}</Button>

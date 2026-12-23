@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {Plus} from 'lucide-react';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
+import FormSection from '../components/FormSection.jsx';
 import Modal from '../components/Modal.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
 import { loanStatusTone } from '../components/statusTone.js';
@@ -136,14 +137,14 @@ function LoanEditor({loan,types,onClose,onSaved}){
       :<EmployeePicker employee={employee} onChoose={setEmployee} disabled={busy} error={fields.employeeId}/>}
       <ResourceState {...types} onRetry={types.reload}/>
       {!types.loading&&!types.error&&!options.length&&<p className="muted">Configure an active loan type before registering a loan.</p>}
-      <div className="form-grid">
+      <FormSection title="Loan details" grid>
         <Field as="select" label="Loan type" required placeholder="Choose a loan type" options={options} value={form.loanTypeId} disabled={busy} error={fields.loanTypeId} onChange={e=>set('loanTypeId',e.target.value)}/>
         <Field label="Loan amount (ETB)" inputMode="decimal" required placeholder="0.00" value={form.amount} disabled={busy} error={fields.principalMinor} onChange={e=>set('amount',e.target.value)}/>
         <Field label="Repayment period (months)" type="number" min={1} step={1} required value={form.repaymentMonths} disabled={busy} error={fields.repaymentMonths} onChange={e=>set('repaymentMonths',e.target.value)}/>
         <Field label="First repayment month" type="month" required value={form.startMonth} disabled={busy} error={fields.repaymentStartMonth} onChange={e=>set('startMonth',e.target.value)}/>
         <Field label="Loan purpose" as="textarea" rows={2} className="full" required maxLength={1000} value={form.purpose} disabled={busy} error={fields.purpose} onChange={e=>set('purpose',e.target.value)}/>
         <Field label="Remarks" as="textarea" rows={2} className="full" maxLength={1000} value={form.remarks} disabled={busy} error={fields.remarks} onChange={e=>set('remarks',e.target.value)}/>
-      </div>
+      </FormSection>
       <QuotePreview quote={parsed.quote}/>
     </form>
   </Modal>;
@@ -247,7 +248,7 @@ function LoanActionDialog({loan,action,onClose,onSaved,onReload}){
     try{await post(PATH+'/'+loan.id+'/'+action,parsed.body);toast.success(loanWorkflowLabels[action]+' successfully');onSaved();}
     catch(e){if(e.code==='approval_pending'){toast.success(e.message);onSaved();return;}setError(errorText(e));setFields(e.fields??{});setStale(e.status===409);setBusy(false);}
   }
-  return <Modal wide={isReschedule} open title={loanActionLabels[action]} onClose={onClose} dismissible={!busy} footer={<>
+  return <Modal confirmation wide={isReschedule} open title={loanActionLabels[action]} onClose={onClose} dismissible={!busy} footer={<>
     <Button disabled={busy} onClick={onClose}>Back</Button>
     {stale?<Button variant="primary" onClick={onReload}>Reload loan</Button>:
       <Button variant="primary" type="submit" form="staff-loan-action" busy={busy}>{loanActionLabels[action]}</Button>}

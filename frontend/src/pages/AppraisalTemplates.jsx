@@ -79,7 +79,7 @@ export default function AppraisalTemplates() {
       onClose={() => setWeightTemplate(null)} onSaved={() => { setWeightTemplate(null); templates.reload(); }} />}
     {publishing && <AppraisalPublications key={publishing.id} template={publishing}
       onClose={() => setPublishing(null)} onSaved={() => { setPublishing(null); templates.reload(); }} />}
-    {removing && <Modal open title="Delete template?" onClose={() => !busy && setRemoving(null)} footer={<>
+    {removing && <Modal confirmation open title="Delete template?" onClose={() => !busy && setRemoving(null)} footer={<>
       <Button disabled={busy} onClick={() => setRemoving(null)}>Cancel</Button>
       <Button variant="danger" busy={busy} onClick={remove}>Delete</Button>
     </>}>

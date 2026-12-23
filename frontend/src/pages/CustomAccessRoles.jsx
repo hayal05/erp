@@ -24,7 +24,7 @@ export function RoleEditor({role,onClose,onSaved}){
  async function save(e){e.preventDefault();if(busy)return;setBusy(true);setError('');try{const body={name,activities,...(role.id?{version:role.version}:{})};if(role.id)await put(`/custom-access/roles/${role.id}`,body);else await post('/custom-access/roles',body);toast.success('Access role saved');onSaved();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <Modal open wide title={role.id?'Edit access role':'New access role'} onClose={()=>!busy&&onClose()} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" form="custom-role-form" variant="primary" busy={busy} disabled={!activities.length}>Save role</Button></>}>
   <form id="custom-role-form" className="stack" onSubmit={save}>
-   <Field label="Role name" value={name} required maxLength={80} autoFocus onChange={e=>setName(e.target.value)} disabled={busy}/>
+   <Field label="Role name" value={name} required maxLength={80} onChange={e=>setName(e.target.value)} disabled={busy}/>
    <small className="muted">{limited?'Supports department and employee scopes.':'Department assignments include scoped activities only; company-wide activities are excluded.'} Required viewing and inbox access is included automatically. Approval also requires the corresponding activity.</small>
    <div className="access-activity-grid">{ACTIVITY_GROUPS.map(([title,items])=><fieldset key={title}><legend>{title}</legend>{items.map(([id,label])=>{
     const checked=activities.includes(id),required=!checked&&effective.includes(id);

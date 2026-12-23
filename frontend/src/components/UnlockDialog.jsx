@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Button from './Button.jsx';
 import Field from './Field.jsx';
 import Modal from './Modal.jsx';
@@ -9,6 +9,7 @@ import { describeUnlockError } from '../pages/qrState.js';
 // it is cleared on every failure, on close, and on success, and is never written to storage.
 // The server verifies it, rate-limits attempts, and unlocks this session only.
 export default function UnlockDialog({ open, onClose, onUnlocked }) {
+  const formId = useId();
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -34,14 +35,13 @@ export default function UnlockDialog({ open, onClose, onUnlocked }) {
   }
 
   return (
-    <Modal open={open} title="Unlock this screen" onClose={onClose}>
-      <form className="stack" onSubmit={submit} noValidate>
-        <Field label="Password" type="password" autoComplete="off" autoFocus maxLength={256}
+    <Modal open={open} title="Unlock this screen" onClose={onClose} footer={<>
+      <Button onClick={onClose} disabled={busy}>Cancel</Button>
+      <Button variant="primary" type="submit" form={formId} busy={busy}>Unlock</Button>
+    </>}>
+      <form id={formId} className="stack" onSubmit={submit} noValidate>
+        <Field label="Password" type="password" autoComplete="off" maxLength={256}
           value={password} onChange={(e) => setPassword(e.target.value)} error={error || undefined} />
-        <div className="modal-foot">
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" type="submit" busy={busy}>Unlock</Button>
-        </div>
       </form>
     </Modal>
   );

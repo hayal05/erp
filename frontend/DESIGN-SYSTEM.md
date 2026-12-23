@@ -105,3 +105,28 @@ last pages, ellipses), consistent result count, Previous/Next, and active
 page indication. Keep existing API page sizes, query state and loading
 behavior. Controls wrap at narrow widths and retain the existing touch
 target minimum. Live browser visual/interaction QA remains necessary.
+
+## Phase 4: forms, dialogs and confirmations
+
+Use `Modal` for the existing dialog workflows. On screen it supplies a
+consistent header, independently scrollable body and separated action footer.
+Use the existing footer order, form IDs, submit handlers and busy states;
+never move a submit action outside its form association. Short viewports
+fall back to scrolling the entire dialog to keep compact-height layouts usable.
+Use `confirmation` for short decision dialogs; `wide` still takes precedence
+for detailed decisions. Keep original action labels, icon choices, risk
+variants, reason fields and messages. Do not infer business actions from
+their display names. Only the topmost dialog handles Escape and Tab; scroll
+lock persists until the last dialog closes.
+
+Use `Field` for labeled inputs, select controls and text areas. The required
+indicator reflects the existing native required property only. Hints and
+errors stay adjacent to their controls and are linked through accessible
+descriptions, including caller-supplied IDs. Form-level `.form-error` notices
+retain their existing text, list formatting and alert semantics. Use
+`FormSection` for meaningful groups of related fields in longer forms: compact
+unboxed fieldsets, legible legends, shared responsive two-column grids where
+appropriate. Preserve the existing employee form sections and specialized
+embedded tables or pickers. Do not add new validation or change any data entry
+or submission rules. Test screen geometry, touch sizing and keyboard focus in
+both themes on a live browser before claiming visual parity.
