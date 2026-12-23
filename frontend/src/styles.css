@@ -1030,18 +1030,22 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .dashboard-retirement-counts dd { margin: 0; }
 
 .attachment-form { min-width: 0; margin: 0; }
-.employee-attachments .table { min-width: 380px; table-layout: fixed; }
-.employee-attachments .attachment-type { width: 36%; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
-.employee-attachments .attachment-document { width: 64%; vertical-align: top; }
+/* Keep both attachment columns and their actions together; unused width
+   belongs at the trailing edge, not between the type, file and action. */
+.employee-attachments .table { min-width: 340px; table-layout: fixed; }
+.employee-attachments .table th, .employee-attachments .table td { padding: 4px 6px; }
+.employee-attachments .table .attachment-type { width: 8rem; padding-inline-end: 2px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.employee-attachments .table .attachment-document { padding-inline-start: 2px; vertical-align: top; }
 .attachment-draft { background: var(--surface-2); }
 .attachment-draft .field { min-width: 0; margin: 0; }
 .attachment-draft input { width: 100%; min-width: 0; font-size: .8rem; padding: 5px 6px; }
-.attachment-upload { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: var(--space-xs); }
+.attachment-upload { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-xs); }
+.attachment-upload .field { flex: 0 1 12rem; }
+.attachment-upload > .btn, .attachment-record > .btn { flex-shrink: 0; }
 .attachment-selected { display: block; margin-top: 4px; overflow-wrap: anywhere; white-space: normal; }
 .attachment-limit { display: block; margin-top: 4px; font-size: .72rem; white-space: normal; }
-.attachment-record { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
-.attachment-record > .btn { flex-shrink: 0; }
-.attachment-name { display: grid; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.attachment-record { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-xs); }
+.attachment-name { display: grid; gap: 2px; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 
 
 .access-activity-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-sm); }
