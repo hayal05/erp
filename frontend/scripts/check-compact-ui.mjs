@@ -28,7 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
- 'PerDiem.jsx':['DraftEditor','RateEditor','Rates','RequestDetail','WorkflowDialog'],
+ 'PerDiem.jsx':['DraftEditor','RateEditor','Rates','Requests','RequestDetail','WorkflowDialog','SettlementDialog'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
  name:'offline-compact-markup-review',enforce:'pre',transform(code,id,options){
@@ -140,6 +140,30 @@ try{
  fixtures['/per-diem/1']={...approvedDiem,canPay:false,paymentStatus:'recorded',advance:{amountMinor:300001,paidOn:'2026-12-24',paymentMethod:'bank_transfer',paymentReference:'Reference-1',recordedBy:'Finance User'}};
  const paidDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
  assert.ok(paidDetail.includes('Advance recorded')&&paidDetail.includes('3,000.01')&&paidDetail.includes('Reference-1')&&!paidDetail.includes('Record advance'));
+ const recRequest={...approvedDiem,advanceMinor:300001,canPay:false,canReconcile:true,settlementStatus:'unreconciled',paymentStatus:'recorded'};
+ fixtures['/per-diem/1']=recRequest;
+ const beforeRec=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(beforeRec.includes('Prepare reconciliation')&&beforeRec.includes('Unreconciled')&&!beforeRec.includes('Confirm settlement'));
+ const reconDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'reconcile',request:recRequest,onClose(){},onSaved(){}});
+ for(const label of ['Actual departure','Actual return','Actual eligible days','No travel occurred','Supporting record reference','Actual entitlement','Additional payment','2,000.99','Save reconciliation'])assert.ok(reconDialog.includes(label),label);
+ const recData={status:'pending',actualDepartureDate:'2026-12-01',actualReturnDate:'2026-12-05',actualEligibleDays:4,dailyRateMinor:125025,advanceMinor:300001,actualTotalMinor:500100,balanceMinor:200099,reason:'Verified',evidenceReference:'Trip order',preparedBy:'Finance user',lastPreparedBy:'Finance user'};
+ const awaiting={...recRequest,canSettle:true,settlementStatus:'pending',actualEligibleDays:4,actualTotalMinor:500100,balanceMinor:200099,actualReturnDate:'2026-12-05',reconciliation:recData,settlementEarliest:'2026-12-24'};
+ fixtures['/per-diem/1']=awaiting;
+ fixtures['/per-diem']={items:[awaiting],total:1,summary:{unreconciled:0,pendingSettlement:1,settled:0,additionalDueMinor:'200099',refundDueMinor:'0',settledTotalMinor:'0'}};
+ const settlements=await render('pages/PerDiem.jsx','Requests',{settlementView:true},'/finance/per-diem');
+ for(const label of ['Per diem settlements','All settlement states','Actual (ETB)','Final balance (ETB)','Additional due (ETB)','2,000.99','Awaiting confirmation'])assert.ok(settlements.includes(label),label);
+ assert.ok(!settlements.includes('New request'));
+ const reconDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(reconDetail.includes('Edit reconciliation')&&reconDetail.includes('Confirm settlement')&&reconDetail.includes('Trip order')&&reconDetail.includes('Awaiting confirmation'));
+ const finalDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'settle',request:awaiting,onClose(){},onSaved(){}});
+ assert.ok(finalDialog.includes('Confirm final settlement')&&finalDialog.includes('Payment / refund reference')&&finalDialog.includes('exact additional payment'));
+ const refundDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'settle',request:{...awaiting,reconciliation:{...recData,balanceMinor:-300001,actualTotalMinor:0}},onClose(){},onSaved(){}});
+ assert.ok(refundDialog.includes('Refund to company')&&refundDialog.includes('Refund received date')&&refundDialog.includes('exact refund'));
+ const zeroDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'settle',request:{...awaiting,reconciliation:{...recData,balanceMinor:0,actualTotalMinor:300001}},onClose(){},onSaved(){}});
+ assert.ok(zeroDialog.includes('No transfer')&&zeroDialog.includes('no additional payment or refund')&&!zeroDialog.includes('Payment / refund reference'));
+ fixtures['/per-diem/1']={...awaiting,canReconcile:false,canSettle:false,settlementStatus:'settled',settlementDate:'2026-12-24',reconciliation:{...recData,status:'settled',confirmedBy:'Reviewer',paymentMethod:'bank_transfer',paymentReference:'Final reference'}};
+ const closedDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(closedDetail.includes('Final reference')&&closedDetail.includes('Reviewer')&&!closedDetail.includes('Confirm settlement')&&!closedDetail.includes('Edit reconciliation'));
  const priorDiemUser=globalThis.__compactReview.user;
  const financeDiem={...person,role:'employee',accessRoles:['finance']};financeDiem.permissions=permissionsFor(financeDiem);globalThis.__compactReview.user=financeDiem;
  fixtures['/per-diem/rates']={...fixtures['/per-diem/rates'],canManage:false};
