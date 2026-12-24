@@ -105,8 +105,8 @@ test('database safeguards custom terms, immutable repayment history and exact ba
   assert.equal(Number((await q('SELECT sum(amount_minor) FROM staff_loan_installments WHERE loan_id=$1',[loanId])).rows[0].sum),180001);
   await assert.rejects(q("INSERT INTO staff_loan_installments(loan_id,schedule_version,installment_no,due_month,amount_minor) VALUES($1,1,1,'2028-01-01',1)",[loanId]));
   const balance=async()=>Number((await q('SELECT outstanding_minor FROM staff_loan_balances WHERE loan_id=$1',[loanId])).rows[0].outstanding_minor);
-  const transaction=(kind,amount,key,entry=null)=>q(`INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,request_key,transaction_date,recorded_by_user_id,payroll_entry_id,payment_method,payment_reference)
-    VALUES($1,$2,$3,$4,'2026-12-01',$5,$6,$7,$8) RETURNING id`,[loanId,kind,amount,key,root,entry,kind!=='payroll_repayment'?'cash':null,kind!=='payroll_repayment'?key:null]);
+  const transaction=(kind,amount,key,entry=null,date='2026-12-01')=>q(`INSERT INTO staff_loan_transactions(loan_id,kind,amount_minor,request_key,transaction_date,recorded_by_user_id,payroll_entry_id,payment_method,payment_reference)
+    VALUES($1,$2,$3,$4,$9,$5,$6,$7,$8) RETURNING id`,[loanId,kind,amount,key,root,entry,kind!=='payroll_repayment'?'cash':null,kind!=='payroll_repayment'?key:null,date]);
   assert.equal(await balance(),0);
   await assert.rejects(transaction('direct_repayment',1,'unfunded'));
   await assert.rejects(transaction('disbursement',180001,'unapproved'));
@@ -133,7 +133,7 @@ test('database safeguards custom terms, immutable repayment history and exact ba
   await assert.rejects(q("UPDATE staff_loans SET status='repaid' WHERE id=$1",[loanId]));
   await assert.rejects(q('UPDATE staff_loan_transactions SET amount_minor=1 WHERE id=$1',[disbursement]));
   await assert.rejects(q('DELETE FROM staff_loan_transactions WHERE id=$1',[disbursement]));
-  await transaction('direct_repayment',170001,'payment-final');
+  await transaction('direct_repayment',170001,'payment-final',null,'2026-12-02');
   assert.equal(await balance(),0);
   await q("UPDATE staff_loans SET status='repaid' WHERE id=$1",[loanId]);
   await assert.rejects(transaction('direct_repayment',1,'after-final'));
@@ -186,6 +186,8 @@ test('Phase 2: active employee search is scoped, and direct registration saves o
   const filtered=await reply(scopedManager.get(base+'?search=SL-1&status=draft&loanTypeId='+education.id));
   assert.equal(filtered.total,1);
   assert.equal(filtered.items[0].id,loan.id);
+  assert.equal(filtered.items[0].employeeCode,'SL-1');
+  assert.equal(filtered.items[0].disbursedOn,null);
   assert.equal(filtered.items[0].departmentName,'Operations');
   assert.equal(filtered.items[0].positionName,'Operations officer');
   assert.equal(filtered.items[0].jobTitle,'Previous title');
@@ -238,6 +240,7 @@ test('Phase 3: independent approval and confirmed disbursement activate exactly 
   assert.equal((await reply(scopedReviewer.get(base+'/'+draft.id))).canApprove,true);
   const approved=await reply(action(scopedReviewer,pending,'approve',{note:'Verified terms'}));
   assert.equal(approved.status,'approved');assert.equal(approved.disbursedMinor,0);assert.equal(approved.outstandingMinor,0);
+  assert.equal((await reply(finance.get(base+'?search='+draft.loanCode))).items[0].disbursedOn,null);
   assert.equal((await reply(finance.get(base+'/'+draft.id))).canDisburse,true);
   const payment={paidOn:today,paymentMethod:'bank_transfer',paymentReference:'VOUCHER-164',note:'Payment confirmed'};
   await reply(action(scopedReviewer,approved,'disburse',payment),403);
@@ -249,6 +252,11 @@ test('Phase 3: independent approval and confirmed disbursement activate exactly 
   assert.equal(active.status,'active');assert.equal(active.principalMinor,body.principalMinor);
   assert.equal(active.outstandingMinor,body.principalMinor);assert.equal(active.disbursedMinor,body.principalMinor);
   assert.equal(active.disbursement.paidOn,today);assert.equal(active.disbursement.paymentReference,payment.paymentReference);
+  const fundedList=await reply(finance.get(base+'?search='+active.loanCode));
+  assert.equal(fundedList.total,1);assert.equal(fundedList.items[0].disbursedOn,payment.paidOn);
+  // Fully repaid loans retain the immutable disbursement date, not the latest repayment date.
+  const repaidList=await reply(finance.get(base+'?status=repaid&search=SL-1'));
+  assert.equal(repaidList.total,1);assert.equal(repaidList.items[0].disbursedOn,'2026-12-01');
   assert.deepEqual(active.history.map(e=>e.action),['submit','approve','disburse']);
   assert.equal(active.canDisburse,false);
   await reply(action(finance,approved,'disburse',payment),409);
