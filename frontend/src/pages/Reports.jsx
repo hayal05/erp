@@ -182,7 +182,7 @@ function Preview({ report, today, picker, initialFilters, onSeedConsumed }) {
   const needsLookups = report.filters.some(filter => filter.lookup);
   const lookups = useResource(needsLookups ? report.lookupPath ?? '/attendance-records/lookups' : null);
   const lookupOptions = {
-    ...Object.fromEntries(['departments','cycles','positions','grades','ratings','loanTypes'].map(key => [
+    ...Object.fromEntries(['departments','cycles','positions','grades','ratings','loanTypes','destinations'].map(key => [
       key, (lookups.data?.[key] ?? []).map(item => ({ value: item.id, label: item.name })),
     ])),
     employees: (lookups.data?.employees ?? [])
