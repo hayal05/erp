@@ -29,6 +29,7 @@ before(async()=>{
  const unchanged=await Promise.all(['employees','payroll_periods','payroll_entries','staff_loans','custom_access_roles'].map(count));
  await db.exec(await fs.readFile(new URL('051_per_diem_foundation.sql',dir),'utf8'));
  await db.exec(await fs.readFile(new URL('052_per_diem_workflow.sql',dir),'utf8'));
+ await db.exec(await fs.readFile(new URL('053_per_diem_reconciliation.sql',dir),'utf8'));
  assert.deepEqual(await Promise.all(['employees','payroll_periods','payroll_entries','staff_loans','custom_access_roles'].map(count)),unchanged);
  const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped per diem',activities:['per_diem.read','per_diem.rates.manage']}),201);
  await reply(admin.post('/api/custom-access/employees/'+scopedEmployee.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
@@ -273,4 +274,107 @@ test('Phase 3: custom payment scope does not expand broader request reading or a
  const audit=await reply(scoped.get('/api/audit-history?area=per_diem'));
  assert.ok(audit.items.some(e=>e.recordId===String(paid.id)&&e.action==='per_diem_request.pay'));
  assert.ok(audit.items.every(e=>e.action==='per_diem_request.pay'&&e.recordId!==String(outside.id)));
+});
+
+test('Phase 4: reconcile actual days at the saved rate, independently confirm an exact additional payment, and preserve history',async()=>{
+ const base='/api/per-diem',selected=await reply(admin.post(url).send({travelType:'domestic',destination:'Reconcile-Additional',dailyRateMinor:200005}),201);
+ const body={employeeId:employee.id,rateId:selected.id,rateVersion:selected.version,purpose:'Visit',departureDate:'2026-12-10',returnDate:'2026-12-14',eligibleDays:4};
+ const act=(client,r,action,extra={},status=200)=>reply(client.post(base+'/'+r.id+'/'+action).send({version:r.version,...extra}),status);
+ const draft=await reply(hr.post(base).send(body),201),approved=await act(admin,await act(hr,draft,'submit'),'approve');
+ const advance=await act(finance,approved,'pay',{amountMinor:300001,paidOn:approved.companyToday,paymentMethod:'cash',paymentReference:'Advance-additional',confirmed:true});
+ const actual={actualDepartureDate:'2026-12-10',actualReturnDate:'2026-12-12',actualEligibleDays:3,reason:'Actual return verified',evidenceReference:'Travel order 123'};
+ await act(hr,advance,'reconcile',actual,403);
+ for(const invalid of [{actualEligibleDays:4},{actualEligibleDays:-1},{actualReturnDate:'9999-12-31'},{actualDepartureDate:null},{reason:''},{evidenceReference:''}])
+   await act(finance,advance,'reconcile',{...actual,...invalid},400);
+ await reply(admin.patch(url+'/'+selected.id).send({version:selected.version,dailyRateMinor:300000,active:false}));
+ const rec=await act(finance,advance,'reconcile',{...actual,actualTotalMinor:1,balanceMinor:0});
+ assert.equal(rec.settlementStatus,'pending');assert.equal(rec.reconciliation.dailyRateMinor,200005);
+ assert.equal(rec.totalMinor,800020);assert.equal(rec.reconciliation.actualTotalMinor,600015);assert.equal(rec.reconciliation.balanceMinor,300014);
+ assert.equal(rec.canSettle,false);assert.equal(rec.canPay,false);assert.equal(rec.canReconcile,true);
+ assert.equal(rec.history.at(-1).action,'reconcile');assert.equal((await reply(admin.get(base+'/'+rec.id))).canSettle,true);
+ const payment={direction:'additional_payment',amountMinor:300014,settlementDate:rec.companyToday,paymentMethod:'bank_transfer',paymentReference:'Final-additional',confirmed:true};
+ const list=await reply(finance.get(base+'?search='+rec.requestCode+'&settlementStatus=pending'));
+ assert.equal(list.total,1);assert.equal(list.summary.additionalDueMinor,'300014');assert.equal(list.summary.refundDueMinor,'0');
+ await act(finance,rec,'settle',payment,403);
+ await act(admin,rec,'settle',{...payment,amountMinor:300015},409);
+ await act(admin,rec,'settle',{...payment,direction:'refund'},409);
+ for(const invalid of [{confirmed:false},{settlementDate:'0001-01-01'},{settlementDate:'9999-12-31'},{paymentReference:''},{paymentMethod:null}])
+   await act(admin,rec,'settle',{...payment,...invalid},400);
+ // A stale confirmer cannot accidentally settle a revised amount.
+ const revised=await act(finance,rec,'reconcile',{...actual,actualEligibleDays:2,reason:'One day not eligible'});
+ assert.equal(revised.reconciliation.actualTotalMinor,400010);assert.equal(revised.reconciliation.balanceMinor,100009);
+ await act(admin,rec,'settle',payment,409);
+ const settled=await act(admin,revised,'settle',{...payment,amountMinor:100009});
+ assert.equal(settled.status,'approved');assert.equal(settled.settlementStatus,'settled');assert.equal(settled.canReconcile,false);assert.equal(settled.canSettle,false);
+ assert.equal(settled.totalMinor,800020);assert.equal(settled.advanceMinor,300001);assert.equal(settled.reconciliation.balanceMinor,100009);
+ assert.equal(settled.reconciliation.paymentReference,'Final-additional');assert.equal(settled.history.at(-1).action,'settle');
+ assert.equal(settled.version,revised.version+1);
+ await act(admin,settled,'settle',{...payment,amountMinor:100009},409);
+ await act(finance,settled,'reconcile',actual,409);
+ await assert.rejects(q('UPDATE per_diem_reconciliations SET actual_eligible_days=0 WHERE request_id=$1',[settled.id]));
+ await assert.rejects(q('DELETE FROM per_diem_reconciliations WHERE request_id=$1',[settled.id]));
+ const closedList=await reply(finance.get(base+'?search='+rec.requestCode+'&settlementStatus=settled'));
+ assert.equal(closedList.summary.settledTotalMinor,'400010');assert.equal(closedList.summary.additionalDueMinor,'0');
+ assert.equal(closedList.items[0].balanceMinor,100009);assert.equal(closedList.items[0].settlementDate,rec.companyToday);
+});
+
+test('Phase 4: cancellation refund, no-advance reimbursement and exact zero-balance closure',async()=>{
+ const base='/api/per-diem',selected=await reply(admin.post(url).send({travelType:'domestic',destination:'Reconcile-Multicase',dailyRateMinor:100025}),201);
+ const body={employeeId:employee.id,rateId:selected.id,rateVersion:selected.version,purpose:'Visit',departureDate:'2026-12-10',returnDate:'2026-12-11',eligibleDays:2};
+ const act=(client,r,action,extra={},status=200)=>reply(client.post(base+'/'+r.id+'/'+action).send({version:r.version,...extra}),status);
+ const save=async(advance=0)=>{
+  const draft=await reply(hr.post(base).send(body),201),approved=await act(admin,await act(hr,draft,'submit'),'approve');
+  return advance?act(finance,approved,'pay',{amountMinor:advance,paidOn:approved.companyToday,paymentMethod:'cash',paymentReference:'Advance-multi',confirmed:true}):approved;
+ };
+ const actual={actualDepartureDate:'2026-12-10',actualReturnDate:'2026-12-11',actualEligibleDays:2,reason:'Actual travel confirmed',evidenceReference:'Trip report'};
+ const refundTrip=await save(100001);
+ const refund=await act(finance,refundTrip,'reconcile',{actualDepartureDate:null,actualReturnDate:null,actualEligibleDays:0,reason:'Trip cancelled',evidenceReference:'Cancellation approval'});
+ assert.equal(refund.reconciliation.actualTotalMinor,0);assert.equal(refund.reconciliation.balanceMinor,-100001);
+ const noAdvance=await save();
+ const rec=await act(finance,noAdvance,'reconcile',actual);
+ assert.equal(rec.paymentStatus,'not_required');assert.equal(rec.reconciliation.balanceMinor,200050);assert.equal(rec.canPay,false);
+ await act(finance,rec,'pay',{amountMinor:1,paidOn:rec.companyToday,paymentMethod:'cash',paymentReference:'Late',confirmed:true},409);
+ await assert.rejects(q("INSERT INTO per_diem_advances(request_id,amount_minor,paid_on,payment_method,payment_reference,recorded_by_user_id) VALUES($1,1,$2,'cash','late',$3)",[rec.id,rec.companyToday,financeEmployee.userId]));
+ const equalTrip=await save(200050),equal=await act(finance,equalTrip,'reconcile',actual);
+ assert.equal(equal.reconciliation.balanceMinor,0);
+ const pending=await reply(finance.get(base+'?search=Reconcile-Multicase&settlementStatus=pending&pageSize=1'));
+ assert.equal(pending.total,3);assert.equal(pending.summary.pendingSettlement,3);
+ assert.equal(pending.summary.additionalDueMinor,'200050');assert.equal(pending.summary.refundDueMinor,'100001');
+ await act(admin,equal,'settle',{direction:'no_transfer',amountMinor:0,confirmed:true,paymentReference:'Invalid transfer'},400);
+ const closedZero=await act(admin,equal,'settle',{direction:'no_transfer',amountMinor:0,confirmed:true});
+ assert.equal(closedZero.settlementStatus,'settled');assert.equal(closedZero.reconciliation.paymentReference,null);
+ const closedRefund=await act(admin,refund,'settle',{direction:'refund',amountMinor:100001,settlementDate:refund.companyToday,paymentMethod:'cash',paymentReference:'Refund receipt',confirmed:true});
+ assert.equal(closedRefund.reconciliation.balanceMinor,-100001);assert.equal(closedRefund.reconciliation.paymentReference,'Refund receipt');
+ const final=await act(admin,rec,'settle',{direction:'additional_payment',amountMinor:200050,settlementDate:rec.companyToday,paymentMethod:'cash',paymentReference:'Full reimbursement',confirmed:true});
+ assert.equal(final.reconciliation.actualTotalMinor,200050);assert.equal(final.advanceMinor,0);
+ const totals=await reply(finance.get(base+'?search=Reconcile-Multicase&settlementStatus=settled&pageSize=1'));
+ assert.equal(totals.total,3);assert.equal(totals.summary.settledTotalMinor,'400100');assert.equal(totals.summary.additionalDueMinor,'0');assert.equal(totals.summary.refundDueMinor,'0');
+ assert.equal(await count('payroll_entries'),0);assert.equal(await count('payroll_periods'),0);assert.equal(await count('payroll_settlements'),0);
+});
+
+test('Phase 4: scoped reconciliation permissions, self-settlement and previous preparer controls',async()=>{
+ const base='/api/per-diem',selected=await reply(admin.post(url).send({travelType:'domestic',destination:'Reconcile-Scoped',dailyRateMinor:100000}),201);
+ const {rows:[scopedEmployee]}=await q("SELECT e.id FROM employees e JOIN users u ON u.id=e.user_id WHERE u.username='diem4'");
+ const role=await reply(admin.post('/api/custom-access/roles').send({name:'Settle one employee',activities:['per_diem.settle']}),201);
+ for(const e of [scopedEmployee,employee])await reply(admin.post('/api/custom-access/employees/'+e.id+'/custom-grants').send({roleId:role.id,scopeType:'employees',employeeIds:[employee.id],departmentIds:[]}),201);
+ const body={employeeId:employee.id,rateId:selected.id,rateVersion:selected.version,purpose:'Visit',departureDate:'2026-12-10',returnDate:'2026-12-11',eligibleDays:2};
+ const act=(client,r,action,extra={},status=200)=>reply(client.post(base+'/'+r.id+'/'+action).send({version:r.version,...extra}),status);
+ const save=async employeeId=>act(admin,await act(hr,await reply(hr.post(base).send({...body,employeeId}),201),'submit'),'approve');
+ const inside=await save(employee.id),outside=await save(hrEmployee.id);
+ const actual={actualDepartureDate:'2026-12-10',actualReturnDate:'2026-12-11',actualEligibleDays:2,reason:'Travel verified',evidenceReference:'Trip record'};
+ assert.equal((await reply(scoped.get(base+'/'+outside.id))).canReconcile,false);
+ await act(scoped,outside,'reconcile',actual,404);
+ await act(ordinary,inside,'reconcile',actual,403);
+ const original=await act(finance,inside,'reconcile',actual);
+ const edited=await act(admin,original,'reconcile',{...actual,reason:'Corrected evidence'});
+ const editedAgain=await act(scoped,edited,'reconcile',{...actual,reason:'Verified by another preparer'});
+ const payment={direction:'additional_payment',amountMinor:200000,settlementDate:editedAgain.companyToday,paymentMethod:'cash',paymentReference:'Scope-confirm',confirmed:true};
+ for(const client of [finance,admin,scoped,ordinary])await act(client,editedAgain,'settle',payment,403);
+ // The trigger also blocks bypassing an intermediate preparer restriction.
+ await assert.rejects(q("UPDATE per_diem_reconciliations SET status='settled',confirmed_by_user_id=$2,confirmed_at=now(),settlement_date=$3,payment_method='cash',payment_reference='bypass' WHERE request_id=$1",[inside.id,root,payment.settlementDate]));
+ const other=await act(finance,outside,'reconcile',actual);
+ await act(scoped,other,'settle',payment,404);
+ const audit=await reply(scoped.get('/api/audit-history?area=per_diem'));
+ assert.ok(audit.items.some(e=>e.recordId===String(inside.id)&&e.action==='per_diem_request.reconcile'));
+ assert.ok(audit.items.every(e=>e.recordId!==String(outside.id)));
 });
