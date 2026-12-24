@@ -95,8 +95,17 @@ try{
  assert.match(sectionTablist,/role="tablist"/);
  assert.match(sectionTablist,/id="shared-tab-one" aria-controls="shared-panel-one" aria-selected="false" tabindex="-1"/i);
  assert.match(sectionTablist,/id="shared-tab-two" aria-controls="shared-panel-two" aria-selected="true" tabindex="0"/i);
+ const loanRow={id:1,loanCode:'LN-000001',employeeName:'Loan employee',employeeCode:'SL-1',departmentName:'Operations',positionName:'Loan officer',jobTitle:'Old title',loanTypeName:'Emergency',principalMinor:100000,currencyCode:'ETB',repaymentMonths:12,repaymentStartMonth:'2026-12-01',outstandingMinor:0,status:'draft',disbursedOn:null};
+ fixtures['/staff-loans']={items:[{...loanRow,disbursedOn:'2026-11-20',status:'active',outstandingMinor:100000},{...loanRow,id:2,loanCode:'LN-000002',positionName:null,jobTitle:'Legacy title'},{...loanRow,id:3,loanCode:'LN-000003',departmentName:null,positionName:null,jobTitle:null}],total:3};
  const loansLayout=await render('pages/StaffLoans.jsx');
  assert.match(loansLayout,/<div class="page-toolbar" role="group" aria-label="Staff loan filters and actions">[\s\S]*?type="search"[\s\S]*?All repayment states[\s\S]*?New loan<\/button><\/div>/);
+ assert.match(loansLayout,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th><th[^>]*>Loan type<\/th><th[^>]*>Principal \(ETB\)<\/th><th[^>]*>Disbursed date<\/th>/);
+ assert.match(loansLayout,/<td[^>]*>SL-1<\/td><td[^>]*><strong>Loan employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Loan officer<\/td>/);
+ assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>2026-11-20<\/td>/);
+ assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>—<\/td>/);
+ assert.match(loansLayout,/<td[^>]*>Operations<\/td><td[^>]*>Legacy title<\/td>/);
+ assert.match(loansLayout,/<td[^>]*>—<\/td><td[^>]*>—<\/td>/);
+ delete fixtures['/staff-loans'];
 
  assert.match(trainingMarkup,/<div class="page-toolbar" role="group" aria-label="Training call filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
  const oldTrainingUser=globalThis.__compactReview.user;

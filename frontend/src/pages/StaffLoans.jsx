@@ -44,9 +44,13 @@ export default function StaffLoans(){
   for(const t of list.data?.types??[])if(!typeOptions.some(o=>Number(o.value)===t.id))typeOptions.push({value:t.id,label:t.name+' (historical)'});
   const columns=[
     {key:'loanCode',header:'Loan ID',render:r=><strong className="nowrap">{r.loanCode}</strong>},
-    {key:'employee',header:'Employee',render:r=><><strong>{r.employeeName}</strong><small className="muted block">{r.employeeCode}{r.departmentName?' · '+r.departmentName:''}</small></>},
+    {key:'employeeCode',header:'Employee ID',className:'nowrap'},
+    {key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
+    {key:'departmentName',header:'Department',render:r=>r.departmentName||'—'},
+    {key:'positionName',header:'Position',render:r=>r.positionName||r.jobTitle||'—'},
     {key:'loanTypeName',header:'Loan type'},
     {key:'principalMinor',header:'Principal (ETB)',align:'num',render:r=>r.currencyCode==='ETB'?formatMoney(r.principalMinor):money(r.principalMinor,r.currencyCode)},
+    {key:'disbursedOn',header:'Disbursed date',className:'nowrap',render:r=>r.disbursedOn??'—'},
     {key:'repaymentMonths',header:'Repayment',render:r=><>{r.repaymentMonths} months<small className="muted block">From {r.repaymentStartMonth.slice(0,7)}</small></>},
     {key:'outstandingMinor',header:'Outstanding (ETB)',align:'num',render:r=><>{r.currencyCode==='ETB'?formatMoney(r.outstandingMinor):money(r.outstandingMinor,r.currencyCode)}{r.reservedMinor>0&&<small className="muted block">{money(r.reservedMinor,r.currencyCode)} reserved</small>}</>},
     {key:'status',header:'Status',render:r=><><Status value={r.status}/>{r.overdueMinor>0&&<small className="muted block">{money(r.overdueMinor,r.currencyCode)} overdue</small>}</>},
