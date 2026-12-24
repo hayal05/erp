@@ -10,7 +10,7 @@ import { pageSchema, pageOffset, pageResult, likePattern } from './sql.js';
 const read='per_diem.read', manage='per_diem.rates.manage';
 export const travelTypes=['domestic','international'];
 const fields=['travelType','destination','dailyRateMinor','description','active'];
-export const perDiemRateQuery={...pageSchema,search:v.string({max:160}),travelType:v.enum({values:travelTypes})};
+export const perDiemRateQuery={...pageSchema,search:v.string({max:160}),travelType:v.enum({values:travelTypes}),activeOnly:v.boolean()};
 export const perDiemRateCreate={
   travelType:v.enum({required:true,values:travelTypes}),
   destination:v.string({required:true,max:160}),
@@ -42,7 +42,7 @@ const mapError=err=>{if(err.code==='23505'&&err.constraint==='per_diem_rates_des
 export async function readPerDiemRates(db,user,q){
   if(!hasPermission(user,read))throw new HttpError(403,'Per diem access is not allowed','forbidden');
   const canManage=canConfigurePerDiemRates(user);
-  const args=[canManage,q.travelType??null,likePattern(q.search??'')];
+  const args=[canManage&&!q.activeOnly,q.travelType??null,likePattern(q.search??'')];
   const {rows:[r]}=await db.query(`WITH eligible AS (
     SELECT * FROM per_diem_rates WHERE (active OR $1::boolean)
       AND ($2::text IS NULL OR travel_type=$2) AND destination ILIKE $3 ESCAPE '\\'
