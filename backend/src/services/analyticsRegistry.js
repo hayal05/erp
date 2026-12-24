@@ -6,6 +6,7 @@ import {analyticsCatalog,payrollAnalyticsLookups,payrollAnalyticsSchema,readPayr
 import {workforceAnalyticsCatalog,workforceAnalyticsDefinitions,workforceAnalyticsLookups,workforceSnapshotSchema,workforcePeriodSchema,readWorkforceAnalytics,workforceRange} from './workforceAnalytics.js';
 import {operationsCatalog,operationsDefinitions,operationsSchema,operationsLookups,readOperations} from './operationsAnalytics.js';
 import {loanSettlementCatalog,loanSettlementDefinitions,loanSettlementSchema,loanSettlementLookups,readLoanSettlement} from './loanSettlementAnalytics.js';
+import {perDiemAnalyticsCatalog,perDiemAnalyticsDefinitions,perDiemAnalyticsSchema,perDiemAnalyticsLookups,readPerDiemAnalytics} from './perDiemAnalytics.js';
 
 // One registry for JSON analytics and exports. All readers still apply their
 // original activity-specific scopes and saved-data semantics.
@@ -19,9 +20,11 @@ export const analyticsRegistry=[
     lookups:user=>operationsLookups(user,def),read:(user,filters)=>readOperations(user,def,filters)})),
   ...loanSettlementDefinitions.map(def=>({id:def.id,permissions:[def.permission],schema:loanSettlementSchema(def),snapshot:!!def.snapshot,
     allowFuture:def.id==='settlement-liabilities',lookups:user=>loanSettlementLookups(user,def),read:(user,filters)=>readLoanSettlement(user,def,filters)})),
+  ...perDiemAnalyticsDefinitions.map(def=>({id:def.id,permissions:['per_diem.read'],schema:perDiemAnalyticsSchema(def),snapshot:!!def.snapshot,
+    lookups:user=>perDiemAnalyticsLookups(user,def),read:(user,filters)=>readPerDiemAnalytics(user,def,filters)})),
 ];
 export function availableAnalytics(user){
-  return [...analyticsCatalog(user),...workforceAnalyticsCatalog(user),...operationsCatalog(user),...loanSettlementCatalog(user)];
+  return [...analyticsCatalog(user),...workforceAnalyticsCatalog(user),...operationsCatalog(user),...loanSettlementCatalog(user),...perDiemAnalyticsCatalog(user)];
 }
 export function authorizedAnalysis(user,id){
   const metadata=availableAnalytics(user).find(item=>item.id===id);
