@@ -7,9 +7,9 @@ import {pageSchema,pageOffset,pageResult,likePattern} from './sql.js';
 import {audit,diffFields} from './audit.js';
 import {MAX_MINOR} from './money.js';
 import {companyDate} from './attendance.js';
-import {tripDays,isTripDate,perDiemQuote,perDiemTravelTypes,perDiemStatuses,perDiemPaymentMethods,perDiemPaymentStatuses} from '../../../shared/perDiem.mjs';
+import {tripDays,isTripDate,perDiemQuote,perDiemTravelTypes,perDiemStatuses,perDiemPaymentMethods,perDiemPaymentStatuses,perDiemSettlementStatuses,perDiemReconciliationQuote} from '../../../shared/perDiem.mjs';
 
-const read='per_diem.read',manage='per_diem.manage',override='per_diem.rates.override',approve='per_diem.approve',pay='per_diem.pay';
+const read='per_diem.read',manage='per_diem.manage',override='per_diem.rates.override',approve='per_diem.approve',pay='per_diem.pay',settle='per_diem.settle';
 const terms={
   rateId:v.int({required:true,min:1}),rateVersion:v.int({required:true,min:1,max:2147483647}),
   purpose:v.string({required:true,max:1000}),departureDate:v.date({required:true}),returnDate:v.date({required:true}),
@@ -25,7 +25,14 @@ export const perDiemReject={version,note:v.string({required:true,max:1000})};
 export const perDiemAdvance={...perDiemReview,amountMinor:v.int({required:true,min:1,max:MAX_MINOR}),
   paidOn:v.date({required:true}),paymentMethod:v.enum({required:true,values:perDiemPaymentMethods}),
   paymentReference:v.string({required:true,max:200}),confirmed:v.boolean({required:true})};
-export const perDiemListQuery={...pageSchema,search:v.string({max:160}),travelType:v.enum({values:perDiemTravelTypes}),status:v.enum({values:perDiemStatuses}),paymentStatus:v.enum({values:perDiemPaymentStatuses})};
+export const perDiemReconcile={version,actualDepartureDate:v.date({nullable:true}),actualReturnDate:v.date({nullable:true}),
+  actualEligibleDays:v.int({required:true,min:0,max:3_652_059}),reason:v.string({required:true,max:1000}),
+  evidenceReference:v.string({required:true,max:200})};
+export const perDiemSettle={...perDiemReview,amountMinor:v.int({required:true,min:0,max:MAX_MINOR}),
+  direction:v.enum({required:true,values:['additional_payment','refund','no_transfer']}),
+  settlementDate:v.date({nullable:true}),paymentMethod:v.enum({values:perDiemPaymentMethods,nullable:true}),
+  paymentReference:v.string({max:200,nullable:true}),confirmed:v.boolean({required:true})};
+export const perDiemListQuery={...pageSchema,search:v.string({max:160}),travelType:v.enum({values:perDiemTravelTypes}),status:v.enum({values:perDiemStatuses}),paymentStatus:v.enum({values:perDiemPaymentStatuses,perDiemSettlementStatuses,perDiemReconciliationQuote})};
 export const perDiemEmployeeQuery={...pageSchema,search:v.string({required:true,max:120})};
 const notFound=()=>new HttpError(404,'Per diem request or employee not found in your access scope','not_found');
 const checkPermission=(user,p)=>{if(!hasPermission(user,p))throw new HttpError(403,'This per diem activity is not allowed','forbidden');};
@@ -36,16 +43,27 @@ const canOverride=(user,r)=>allowedManage(user,r)&&coversEmployee(user,override,
 const can=(user,p,r)=>coversEmployee(user,p,r.employee_id,r.department_id);
 const independent=(user,...ids)=>!ids.some(id=>id!=null&&Number(id)===Number(user.id));
 const reviewer=(user,r)=>can(user,approve,r)&&independent(user,r.created_by_user_id,r.submitted_by_user_id,r.beneficiary_user_id);
-const canPay=(user,r)=>r.status==='approved'&&!r.advance_id&&can(user,pay,r)&&independent(user,r.approved_by_user_id,r.beneficiary_user_id);
+const canPay=(user,r)=>r.status==='approved'&&!r.advance_id&&!r.reconciliation_id&&can(user,pay,r)&&independent(user,r.approved_by_user_id,r.beneficiary_user_id);
 const canCancel=(user,r)=>['draft','pending'].includes(r.status)&&allowedManage(user,r);
+const canReconcile=(user,r)=>r.status==='approved'&&r.reconciliation_status!=='settled'&&can(user,settle,r)&&independent(user,r.beneficiary_user_id);
+const canSettle=(user,r)=>r.reconciliation_status==='pending'&&can(user,settle,r)&&
+  independent(user,r.beneficiary_user_id,r.prepared_by_user_id,r.last_prepared_by_user_id,...(r.prior_preparers??[]));
 const columns=`r.*,e.employee_code,u.full_name employee_name,e.department_id,d.name department_name,
   p.name position_name,e.job_title,e.status employee_status,u.is_active account_active,u.id beneficiary_user_id,
   a.id advance_id,COALESCE(a.amount_minor,0) advance_minor,to_char(a.paid_on,'YYYY-MM-DD') advance_paid_on,
-  CASE WHEN a.id IS NOT NULL THEN 'recorded' WHEN r.status='approved' THEN 'awaiting' ELSE 'not_applicable' END payment_status,
+  CASE WHEN a.id IS NOT NULL THEN 'recorded' WHEN s.id IS NOT NULL THEN 'not_required' WHEN r.status='approved' THEN 'awaiting' ELSE 'not_applicable' END payment_status,
+  s.id reconciliation_id,s.status reconciliation_status,s.actual_eligible_days,s.actual_total_minor,s.balance_minor,
+  to_char(s.actual_departure_date,'YYYY-MM-DD') actual_departure_on,to_char(s.actual_return_date,'YYYY-MM-DD') actual_return_on,to_char(s.settlement_date,'YYYY-MM-DD') settled_on,
+  s.confirmed_at settlement_confirmed_at,s.prepared_by_user_id,s.last_prepared_by_user_id,
+  CASE WHEN s.id IS NOT NULL THEN ARRAY(SELECT DISTINCT al.actor_user_id FROM audit_logs al
+    WHERE al.entity_type='per_diem_request' AND al.entity_id=r.id::text AND al.action='per_diem_request.reconcile' AND al.actor_user_id IS NOT NULL)
+    ELSE '{}'::bigint[] END prior_preparers,
+  CASE WHEN s.id IS NOT NULL THEN s.status WHEN r.status='approved' THEN 'unreconciled' ELSE 'not_applicable' END settlement_status,
   to_char(r.departure_date,'YYYY-MM-DD') departure_on,to_char(r.return_date,'YYYY-MM-DD') return_on`;
 const from=`FROM per_diem_requests r JOIN employees e ON e.id=r.employee_id JOIN users u ON u.id=e.user_id
   LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN positions p ON p.id=e.position_id
-  LEFT JOIN per_diem_advances a ON a.request_id=r.id`;
+  LEFT JOIN per_diem_advances a ON a.request_id=r.id
+  LEFT JOIN per_diem_reconciliations s ON s.request_id=r.id`;
 const requestCode=id=>'PD-'+String(id).padStart(6,'0');
 function item(user,r,detail=false){
   return {id:Number(r.id),requestCode:requestCode(r.id),employeeId:Number(r.employee_id),employeeCode:r.employee_code,employeeName:r.employee_name,
@@ -54,6 +72,10 @@ function item(user,r,detail=false){
     dailyRateMinor:Number(r.daily_rate_minor),currencyCode:r.currency_code,departureDate:r.departure_on,returnDate:r.return_on,
     eligibleDays:Number(r.eligible_days),totalMinor:Number(r.total_minor),status:r.status,version:Number(r.version),
     advanceMinor:Number(r.advance_minor),advancePaidOn:r.advance_paid_on,paymentStatus:r.payment_status,
+    settlementStatus:r.settlement_status,actualEligibleDays:r.actual_eligible_days==null?null:Number(r.actual_eligible_days),
+    actualTotalMinor:r.actual_total_minor==null?null:Number(r.actual_total_minor),balanceMinor:r.balance_minor==null?null:Number(r.balance_minor),
+    actualReturnDate:r.actual_return_on,settlementDate:r.settled_on??(r.settlement_confirmed_at?companyDate(new Date(r.settlement_confirmed_at)):null),
+    canReconcile:canReconcile(user,r),canSettle:canSettle(user,r),
     canEdit:editable(user,r),canCancel:canCancel(user,r),canOverride:canOverride(user,r),canSubmit:editable(user,r),
     canApprove:r.status==='pending'&&reviewer(user,r)&&active(r),canReject:r.status==='pending'&&reviewer(user,r),canPay:canPay(user,r),
     ...(detail?{purpose:r.purpose,remarks:r.remarks,overrideReason:r.override_reason,createdAt:r.created_at}:{}),
@@ -61,12 +83,14 @@ function item(user,r,detail=false){
 }
 export async function listPerDiemRequests(db,user,q){
   checkPermission(user,read);
-  const args=[likePattern(q.search??''),q.travelType??null,q.status??null,q.paymentStatus??null],scope=scopeSql(user,read,'e',args);
+  const args=[likePattern(q.search??''),q.travelType??null,q.status??null,q.paymentStatus??null,q.settlementStatus??null],scope=scopeSql(user,read,'e',args);
   const {rows:[result]}=await db.query(`WITH eligible AS (
     SELECT ${columns} ${from} WHERE ${scope}
     AND ($2::text IS NULL OR r.travel_type=$2) AND ($3::text IS NULL OR r.status=$3)
-    AND ($4::text IS NULL OR ($4='recorded' AND a.id IS NOT NULL) OR ($4='awaiting' AND r.status='approved' AND a.id IS NULL)
+    AND ($4::text IS NULL OR ($4='recorded' AND a.id IS NOT NULL) OR ($4='awaiting' AND r.status='approved' AND a.id IS NULL AND s.id IS NULL)
+      OR ($4='not_required' AND a.id IS NULL AND s.id IS NOT NULL)
       OR ($4='not_applicable' AND r.status<>'approved' AND a.id IS NULL))
+    AND ($5::text IS NULL OR ($5='unreconciled' AND r.status='approved' AND s.id IS NULL) OR s.status=$5)
     AND (e.employee_code ILIKE $1 ESCAPE '\\' OR u.full_name ILIKE $1 ESCAPE '\\' OR r.destination ILIKE $1 ESCAPE '\\'
       OR ('PD-'||lpad(r.id::text,greatest(6,length(r.id::text)),'0')) ILIKE $1 ESCAPE '\\')
   ), selected AS (SELECT * FROM eligible ORDER BY id DESC LIMIT $${args.length+1} OFFSET $${args.length+2})
@@ -76,9 +100,17 @@ export async function listPerDiemRequests(db,user,q){
     (SELECT COALESCE(sum(total_minor) FILTER (WHERE status IN ('draft','pending','approved')),0)::text FROM eligible) requested,
     (SELECT count(*)::int FROM eligible WHERE payment_status='awaiting') awaiting,
     (SELECT COALESCE(sum(advance_minor),0)::text FROM eligible) advanced,
+    (SELECT count(*)::int FROM eligible WHERE settlement_status='unreconciled') unreconciled,
+    (SELECT count(*)::int FROM eligible WHERE settlement_status='pending') pending_settlement,
+    (SELECT count(*)::int FROM eligible WHERE settlement_status='settled') settled,
+    (SELECT COALESCE(sum(balance_minor) FILTER (WHERE settlement_status='pending' AND balance_minor>0),0)::text FROM eligible) additional_due,
+    (SELECT COALESCE(sum(-balance_minor) FILTER (WHERE settlement_status='pending' AND balance_minor<0),0)::text FROM eligible) refund_due,
+    (SELECT COALESCE(sum(actual_total_minor) FILTER (WHERE settlement_status='settled'),0)::text FROM eligible) settled_total,
     COALESCE((SELECT json_agg(selected ORDER BY id DESC) FROM selected),'[]'::json) items`,
     [...args,q.pageSize,pageOffset(q)]);
-  return {...pageResult(result.items.map(r=>item(user,r)),q,result.total),summary:{total:result.total,drafts:result.drafts,pending:result.pending,requestedMinor:result.requested,awaitingPayment:result.awaiting,advancedMinor:result.advanced}};
+  return {...pageResult(result.items.map(r=>item(user,r)),q,result.total),summary:{total:result.total,drafts:result.drafts,pending:result.pending,requestedMinor:result.requested,awaitingPayment:result.awaiting,advancedMinor:result.advanced,
+    unreconciled:result.unreconciled,pendingSettlement:result.pending_settlement,settled:result.settled,additionalDueMinor:result.additional_due,
+    refundDueMinor:result.refund_due,settledTotalMinor:result.settled_total}};
 }
 export async function listPerDiemEmployees(db,user,q){
   for(const p of [read,manage,'employees.read'])checkPermission(user,p);
@@ -112,14 +144,25 @@ export async function readPerDiemRequest(db,user,id){
   const r=await loadRequest(db,user,id);
   const {rows:history}=await db.query(`SELECT l.id,l.action,l.occurred_at AS "occurredAt",u.full_name AS "actorName",l.reason AS note
     FROM audit_logs l LEFT JOIN users u ON u.id=l.actor_user_id WHERE l.entity_type='per_diem_request' AND l.entity_id=$1
-    AND l.action IN ('per_diem_request.submit','per_diem_request.approve','per_diem_request.reject','per_diem_request.cancel','per_diem_request.pay')
+    AND l.action IN ('per_diem_request.submit','per_diem_request.approve','per_diem_request.reject','per_diem_request.cancel','per_diem_request.pay','per_diem_request.reconcile','per_diem_request.settle')
     ORDER BY l.occurred_at,l.id`,[String(id)]);
   const {rows:[payment]}=await db.query(`SELECT a.amount_minor AS "amountMinor",to_char(a.paid_on,'YYYY-MM-DD') AS "paidOn",
     a.payment_method AS "paymentMethod",a.payment_reference AS "paymentReference",a.note,u.full_name AS "recordedBy",
     a.recorded_at AS "recordedAt" FROM per_diem_advances a JOIN users u ON u.id=a.recorded_by_user_id WHERE a.request_id=$1`,[id]);
-  return {...item(user,r,true),companyToday:companyDate(),approvalDate:r.approved_at?companyDate(new Date(r.approved_at)):null,
+  const {rows:[reconciliation]}=await db.query(`SELECT s.status,to_char(s.actual_departure_date,'YYYY-MM-DD') AS "actualDepartureDate",
+    to_char(s.actual_return_date,'YYYY-MM-DD') AS "actualReturnDate",s.actual_eligible_days AS "actualEligibleDays",
+    s.daily_rate_minor AS "dailyRateMinor",s.advance_minor AS "advanceMinor",s.actual_total_minor AS "actualTotalMinor",s.balance_minor AS "balanceMinor",
+    s.reason,s.evidence_reference AS "evidenceReference",p.full_name AS "preparedBy",lp.full_name AS "lastPreparedBy",s.updated_at AS "updatedAt",
+    c.full_name AS "confirmedBy",s.confirmed_at AS "confirmedAt",to_char(s.settlement_date,'YYYY-MM-DD') AS "settlementDate",
+    s.payment_method AS "paymentMethod",s.payment_reference AS "paymentReference",s.confirmation_note AS "confirmationNote"
+    FROM per_diem_reconciliations s JOIN users p ON p.id=s.prepared_by_user_id
+    JOIN users lp ON lp.id=s.last_prepared_by_user_id LEFT JOIN users c ON c.id=s.confirmed_by_user_id WHERE s.request_id=$1`,[id]);
+  const approvalDate=r.approved_at?companyDate(new Date(r.approved_at)):null;
+  const settlementEarliest=[approvalDate,r.actual_return_on,r.advance_paid_on].filter(Boolean).sort().at(-1)??null;
+  return {...item(user,r,true),settlementEarliest,companyToday:companyDate(),approvalDate,
     history:history.map(e=>({...e,id:Number(e.id),action:e.action.split('.').at(-1)})),
-    advance:payment?{...payment,amountMinor:Number(payment.amountMinor)}:null};
+    advance:payment?{...payment,amountMinor:Number(payment.amountMinor)}:null,
+    reconciliation:reconciliation?{...reconciliation,...Object.fromEntries(['actualEligibleDays','dailyRateMinor','advanceMinor','actualTotalMinor','balanceMinor'].map(k=>[k,Number(reconciliation[k])]))}:null};
 }
 async function employeeForDraft(db,user,id){
   const {rows:[e]}=await db.query(`SELECT e.id employee_id,e.department_id,e.status employee_status,u.is_active account_active
@@ -182,7 +225,7 @@ export async function transitionPerDiemRequest(db,user,id,action,b){
   if(!can(user,permission,r)||([manage].includes(permission)&&!allowedManage(user,r)))throw notFound();
   if(Number(r.version)!==b.version)throw new HttpError(409,'Per diem request changed. Reload and review.','conflict');
   if(action==='submit'&&r.status!=='draft'||['approve','reject'].includes(action)&&r.status!=='pending'||
-    action==='cancel'&&!['draft','pending'].includes(r.status)||action==='pay'&&(r.status!=='approved'||r.advance_id)){
+    action==='cancel'&&!['draft','pending'].includes(r.status)||action==='pay'&&(r.status!=='approved'||r.advance_id||r.reconciliation_id)){
     throw new HttpError(409,'This action is no longer available for the request','conflict');
   }
   if(['approve','reject'].includes(action)&&!reviewer(user,r))throw new HttpError(403,'Review must be independent of the creator, submitter and employee','forbidden');
@@ -217,3 +260,61 @@ export async function transitionPerDiemRequest(db,user,id,action,b){
   return readPerDiemRequest(db,user,id);
 }
 export const cancelPerDiemRequest=(db,user,id,b)=>transitionPerDiemRequest(db,user,id,'cancel',b);
+
+// Save or revise actual travel facts, then confirm the exact final balance in
+// a separate action by an independent authorized user. Neither action alters
+// the approved request or advance, nor creates payroll or payroll-settlement rows.
+export async function reconcilePerDiemRequest(db,user,id,b){
+  checkPermission(user,settle);
+  const r=await loadRequest(db,user,id,{lock:true});
+  if(!can(user,settle,r))throw notFound();
+  if(Number(r.version)!==b.version||r.status!=='approved'||r.reconciliation_status==='settled')
+    throw new HttpError(409,'Per diem reconciliation changed or is unavailable. Reload and review.','conflict');
+  if(!canReconcile(user,r))throw new HttpError(403,'Employees cannot reconcile their own per diem','forbidden');
+  if((b.actualDepartureDate||b.actualReturnDate)&&(!isTripDate(b.actualDepartureDate)||!isTripDate(b.actualReturnDate)||b.actualReturnDate<b.actualDepartureDate))
+    throw validationError({actualReturnDate:'Select both valid actual travel dates in order'});
+  if(b.actualReturnDate&&b.actualReturnDate>companyDate())throw validationError({actualReturnDate:'Actual travel must have ended by today'});
+  let quote;
+  try{quote=perDiemReconciliationQuote({...b,dailyRateMinor:Number(r.daily_rate_minor),advanceMinor:Number(r.advance_minor)});}
+  catch(err){throw validationError({actualEligibleDays:err.message});}
+  const values=[id,b.actualDepartureDate??null,b.actualReturnDate??null,b.actualEligibleDays,b.reason,b.evidenceReference,user.id];
+  if(r.reconciliation_id){
+    await db.query(`UPDATE per_diem_reconciliations SET actual_departure_date=$2,actual_return_date=$3,actual_eligible_days=$4,
+      reason=$5,evidence_reference=$6,last_prepared_by_user_id=$7,updated_at=now() WHERE request_id=$1`,values);
+  }else{
+    await db.query(`INSERT INTO per_diem_reconciliations(request_id,actual_departure_date,actual_return_date,actual_eligible_days,reason,evidence_reference,
+      prepared_by_user_id,last_prepared_by_user_id,daily_rate_minor,advance_minor,currency_code) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10)`,
+      [...values,r.daily_rate_minor,r.advance_minor,r.currency_code]);
+  }
+  const before={actualDepartureDate:r.actual_departure_on,
+    actualReturnDate:r.actual_return_on,actualEligibleDays:r.actual_eligible_days==null?null:Number(r.actual_eligible_days),
+    actualTotalMinor:r.actual_total_minor==null?null:Number(r.actual_total_minor),balanceMinor:r.balance_minor==null?null:Number(r.balance_minor),settlementStatus:r.settlement_status};
+  const after={actualDepartureDate:b.actualDepartureDate??null,actualReturnDate:b.actualReturnDate??null,actualEligibleDays:b.actualEligibleDays,
+    actualTotalMinor:quote.actualTotalMinor,balanceMinor:quote.balanceMinor,settlementStatus:'pending'};
+  await audit(db,{actorId:user.id,action:'per_diem_request.reconcile',entityType:'per_diem_request',entityId:id,reason:b.reason,
+    details:{...after,advanceMinor:Number(r.advance_minor),changes:diffFields(before,after,Object.keys(after))}});
+  return readPerDiemRequest(db,user,id);
+}
+export async function settlePerDiemRequest(db,user,id,b){
+  checkPermission(user,settle);
+  const r=await loadRequest(db,user,id,{lock:true});
+  if(!can(user,settle,r))throw notFound();
+  if(Number(r.version)!==b.version||r.reconciliation_status!=='pending')throw new HttpError(409,'Settlement changed or is unavailable. Reload and review.','conflict');
+  if(!canSettle(user,r))throw new HttpError(403,'Settlement must be independently confirmed by someone who did not prepare it and is not the beneficiary','forbidden');
+  const balance=Number(r.balance_minor),direction=balance>0?'additional_payment':balance<0?'refund':'no_transfer';
+  if(b.direction!==direction||b.amountMinor!==Math.abs(balance))throw new HttpError(409,'The exact settlement balance changed. Reload and review.','conflict');
+  if(!b.confirmed)throw validationError({confirmed:'Confirm the actual settlement or that no transfer is needed'});
+  if(balance!==0){
+    const earliest=[companyDate(new Date(r.approved_at)),r.actual_return_on,r.advance_paid_on].filter(Boolean).sort().at(-1);
+    if(!isTripDate(b.settlementDate)||b.settlementDate<earliest||b.settlementDate>companyDate())
+      throw validationError({settlementDate:'Choose a date from approval, actual return and advance payment through today'});
+    if(!b.paymentMethod||!b.paymentReference)throw validationError({paymentReference:'Record the method and actual transfer or refund reference'});
+  }else if(b.settlementDate||b.paymentMethod||b.paymentReference)throw validationError({paymentReference:'No transfer details are allowed for a zero balance'});
+  await db.query(`UPDATE per_diem_reconciliations SET status='settled',confirmed_by_user_id=$2,confirmed_at=now(),
+    settlement_date=$3,payment_method=$4,payment_reference=$5,confirmation_note=$6 WHERE request_id=$1`,
+    [id,user.id,b.settlementDate??null,b.paymentMethod??null,b.paymentReference??null,b.note]);
+  await audit(db,{actorId:user.id,action:'per_diem_request.settle',entityType:'per_diem_request',entityId:id,reason:b.note||null,
+    details:{actualTotalMinor:Number(r.actual_total_minor),advanceMinor:Number(r.advance_minor),balanceMinor:balance,settlementDirection:direction,
+      settlementDate:b.settlementDate??null,paymentMethod:b.paymentMethod??null,changes:{settlementStatus:{from:'pending',to:'settled'}}}});
+  return readPerDiemRequest(db,user,id);
+}
