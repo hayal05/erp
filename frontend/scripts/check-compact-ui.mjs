@@ -28,6 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
+ 'PerDiem.jsx':['DraftEditor','RateEditor','Rates','RequestDetail'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
  name:'offline-compact-markup-review',enforce:'pre',transform(code,id,options){
@@ -106,6 +107,31 @@ try{
  assert.match(loansLayout,/<td[^>]*>Operations<\/td><td[^>]*>Legacy title<\/td>/);
  assert.match(loansLayout,/<td[^>]*>—<\/td><td[^>]*>—<\/td>/);
  delete fixtures['/staff-loans'];
+ const diemRate={id:1,version:2,travelType:'domestic',destination:'Adama',dailyRateMinor:125025,currencyCode:'ETB',description:'Destination rate',active:true};
+ const diemRequest={id:1,requestCode:'PD-000001',employeeId:person.id,employeeCode:'E-1',employeeName:'Example Employee',departmentName:'Operations',positionName:'Officer',rateId:1,rateVersion:2,travelType:'domestic',destination:'Adama',departureDate:'2026-12-01',returnDate:'2026-12-05',eligibleDays:4,dailyRateMinor:125025,configuredRateMinor:125025,totalMinor:500100,currencyCode:'ETB',purpose:'Field visit',status:'draft',version:1,canEdit:true,canCancel:true,canOverride:true};
+ fixtures['/per-diem']={items:[diemRequest],total:1,summary:{total:1,drafts:1,pending:0,requestedMinor:'500100'}};
+ fixtures['/per-diem/1']=diemRequest;
+ fixtures['/per-diem/rates']={items:[diemRate],total:1,canManage:true};
+ const diemMarkup=await render('pages/PerDiem.jsx');
+ assert.match(diemMarkup,/<div class="page-toolbar" role="group" aria-label="Per diem request filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?New request<\/button><\/div>/);
+ assert.match(diemMarkup,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th>/);
+ assert.match(diemMarkup,/<td[^>]*>E-1<\/td><td[^>]*><strong>Example Employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Officer<\/td>/);
+ assert.ok(diemMarkup.includes('5,001.00')&&diemMarkup.includes('Per diem rates'));
+ const rateList=await render('pages/PerDiem.jsx','Rates');
+ assert.ok(rateList.includes('Add rate')&&rateList.includes('1,250.25')&&rateList.includes('Adama'));
+ const draftDialog=await render('pages/PerDiem.jsx','DraftEditor',{request:diemRequest,onClose(){},onSaved(){}});
+ for(const label of ['Departure date','Return date','Eligible days','Travel purpose','Rate override','Save draft','ETB 5,001.00'])assert.ok(draftDialog.includes(label),label);
+ const rateDialog=await render('pages/PerDiem.jsx','RateEditor',{rate:diemRate,onClose(){},onSaved(){}});
+ assert.ok(rateDialog.includes('Destination')&&rateDialog.includes('Active rate')&&rateDialog.includes('1,250.25'));
+ const detail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onCancel(){}});
+ assert.ok(detail.includes('Edit draft')&&detail.includes('Cancel draft')&&!detail.includes('Disburse'));
+ const priorDiemUser=globalThis.__compactReview.user;
+ const financeDiem={...person,role:'employee',accessRoles:['finance']};financeDiem.permissions=permissionsFor(financeDiem);globalThis.__compactReview.user=financeDiem;
+ fixtures['/per-diem/rates']={...fixtures['/per-diem/rates'],canManage:false};
+ assert.ok(!(await render('pages/PerDiem.jsx','default',{},'/finance/per-diem')).includes('New request'));
+ assert.ok(!(await render('pages/PerDiem.jsx','Rates',{},'/finance/per-diem')).includes('Add rate'));
+ globalThis.__compactReview.user=priorDiemUser;
+ for(const key of ['/per-diem','/per-diem/1','/per-diem/rates'])delete fixtures[key];
 
  assert.match(trainingMarkup,/<div class="page-toolbar" role="group" aria-label="Training call filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
  const oldTrainingUser=globalThis.__compactReview.user;
