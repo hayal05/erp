@@ -2,6 +2,7 @@ import customAccessRoutes from './routes/customAccess.js';
 import employeeAttachmentRoutes from './routes/employeeAttachments.js';
 import retirementRoutes from './routes/retirement.js';
 import staffLoanRoutes from './routes/staffLoans.js';
+import perDiemRoutes from './routes/perDiem.js';
 import lettersRoutes from './routes/letters.js';
 import trainingRoutes from './routes/training.js';
 import vacancyRoutes from './routes/vacancies.js';
@@ -87,6 +88,7 @@ export function createApp({ serveFrontend = config.isProd, frontendDist } = {}) 
   operations.use('/api/shifts', shiftRoutes);
   operations.use('/api/attendance-records', attendanceRecordRoutes);
   operations.use('/api/staff-loans', staffLoanRoutes);
+  operations.use('/api/per-diem', perDiemRoutes);
   operations.use('/api/leave-admin', leaveAdminRoutes);
   operations.use('/api/settings', settingsRoutes);
   operations.use('/api/payroll-settings', payrollSettingsRoutes);
@@ -102,6 +104,7 @@ export function createApp({ serveFrontend = config.isProd, frontendDist } = {}) 
   app.use('/api/announcements', announcementRoutes);
   app.use('/api/audit-history', auditHistoryRoutes);
   app.use('/api/staff-loans', staffLoanRoutes);
+  app.use('/api/per-diem', perDiemRoutes);
   app.use('/api/letters', lettersRoutes);
   app.use('/api/custom-access', customAccessRoutes);
   app.use('/api/access-management', accessManagementRoutes);
