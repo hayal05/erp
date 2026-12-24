@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {tripDays,perDiemQuote} from '../../shared/perDiem.mjs';
-import {draftForm,updateTripDate,parseDraft,rateForm,parseRateForm,formatPerDiemTotal} from '../src/pages/perDiemForm.js';
+import {draftForm,updateTripDate,parseDraft,rateForm,parseRateForm,formatPerDiemTotal,advanceForm,parseAdvance} from '../src/pages/perDiemForm.js';
 import {canOpenPath} from '../src/api/workspaces.js';
 import {auditScope} from '../src/api/auditScope.js';
 const rate={id:1,version:2,dailyRateMinor:125025,destination:'Adama',travelType:'domestic'},employee={id:7,canOverride:true};
@@ -39,4 +39,21 @@ test('sidebar/deep links and scoped HR audit require independent permissions',()
  assert.equal(canOpenPath({...hr,permissions:['employees.read']},'/hr/per-diem'),false);
  assert.deepEqual(auditScope('/hr/per-diem',hr),{area:'per_diem',label:'Per Diem Management'});
  assert.equal(auditScope('/finance/per-diem',finance),null);
+});
+
+test('confirmed advance form validates exact partial amount, date, evidence and confirmation',()=>{
+ const request={totalMinor:500100,version:3,approvalDate:'2026-12-22',companyToday:'2026-12-24'};
+ const defaultForm=advanceForm(request);
+ assert.equal(defaultForm.amount,'5,001.00');assert.equal(defaultForm.confirmed,false);
+ const form={...defaultForm,amount:'3,000.01',paymentMethod:'bank_transfer',paymentReference:' Confirmation-1 ',confirmed:true};
+ const parsed=parseAdvance(form,request);
+ assert.deepEqual(parsed.fields,{});assert.equal(parsed.body.amountMinor,300001);assert.equal(parsed.body.version,3);assert.equal(parsed.body.paymentReference,'Confirmation-1');
+ for(const [changed,field] of [[{amount:'5,001.01'},'amountMinor'],[{amount:'0'},'amountMinor'],[{paidOn:'2026-12-21'},'paidOn'],[{paidOn:'2026-12-25'},'paidOn'],[{paymentReference:' '},'paymentReference'],[{paymentMethod:'bad'},'paymentMethod'],[{confirmed:false},'confirmed']]){
+  assert.ok(parseAdvance({...form,...changed},request).fields[field]);
+ }
+});
+test('finance payment and independent review both enable scoped per diem audit footer',()=>{
+ for(const permissions of [['per_diem.read','per_diem.pay','audit.finance'],['per_diem.read','per_diem.approve','audit.hr']]){
+  assert.deepEqual(auditScope('/finance/per-diem',{role:'employee',permissions}),{area:'per_diem',label:'Per Diem Management'});
+ }
 });
