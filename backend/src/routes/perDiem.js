@@ -8,7 +8,7 @@ import { wrap as handle,HttpError } from '../middleware/error.js';
 import { idParams } from '../services/hrSchemas.js';
 import { assertPerDiemRateConfiguration,perDiemRateQuery,perDiemRateCreate,perDiemRateUpdate,
   readPerDiemRates,preparePerDiemRateCreate,preparePerDiemRateUpdate,createPerDiemRate,updatePerDiemRate } from '../services/perDiemRates.js';
-import {perDiemCreate,perDiemUpdate,perDiemCancel,perDiemReview,perDiemReject,perDiemAdvance,transitionPerDiemRequest,perDiemListQuery,perDiemEmployeeQuery,listPerDiemRequests,listPerDiemEmployees,readPerDiemRequest,createPerDiemRequest,updatePerDiemRequest,cancelPerDiemRequest} from '../services/perDiemRequests.js';
+import {perDiemCreate,perDiemUpdate,perDiemCancel,perDiemReview,perDiemReject,perDiemAdvance,perDiemReconcile,perDiemSettle,reconcilePerDiemRequest,settlePerDiemRequest,transitionPerDiemRequest,perDiemListQuery,perDiemEmployeeQuery,listPerDiemRequests,listPerDiemEmployees,readPerDiemRequest,createPerDiemRequest,updatePerDiemRequest,cancelPerDiemRequest} from '../services/perDiemRequests.js';
 
 const router=Router();
 router.use(noStore,requirePermission('per_diem.read'));
@@ -42,5 +42,9 @@ for(const [action,permission,schema] of [
 ]){
   router.post('/:id/'+action,requirePermission(permission),...(action==='submit'?[employeeRead]:[]),validate(idParams,'params'),validate(schema),
     draftWrite(async(req,res)=>res.json(await withTransaction(db=>transitionPerDiemRequest(db,req.user,req.params.id,action,req.body)))));
+}
+for(const [action,schema,handler] of [['reconcile',perDiemReconcile,reconcilePerDiemRequest],['settle',perDiemSettle,settlePerDiemRequest]]){
+  router.post('/:id/'+action,requirePermission('per_diem.settle'),validate(idParams,'params'),validate(schema),
+    draftWrite(async(req,res)=>res.json(await withTransaction(db=>handler(db,req.user,req.params.id,req.body)))));
 }
 export default router;
