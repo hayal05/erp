@@ -11,6 +11,7 @@ const appraisalConfigure=user=>hasPermission(user,'appraisals.configure')&&hasPe
 const letterConfigure=user=>hasPermission(user,'letters.templates.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'letters.templates.manage')===null&&permissionScope(user,'audit.hr')===null;
 const staffLoanConfigure=user=>hasPermission(user,'staff_loans.types.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'staff_loans.types.manage')===null&&permissionScope(user,'audit.hr')===null;
 const perDiemConfigure=user=>hasPermission(user,'per_diem.rates.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'per_diem.rates.manage')===null&&permissionScope(user,'audit.hr')===null;
+const perDiemRegistrar=user=>['per_diem.read','per_diem.manage','employees.read','audit.hr'].every(p=>hasPermission(user,p));
 const staffLoanAuditPairs=[['staff_loans.manage','audit.hr'],['staff_loans.approve','audit.hr'],['staff_loans.disburse','audit.finance'],['staff_loans.repay','audit.finance'],['staff_loans.adjust','audit.hr'],['payroll.pay','audit.finance']];
 const staffLoanAuditGrants=user=>staffLoanAuditPairs.filter(([p,a])=>hasPermission(user,p)&&hasPermission(user,a)&&hasPermission(user,'staff_loans.read'));
 const appraisalReview=user=>hasPermission(user,'audit.hr')&&['appraisals.review','appraisals.approve'].some(p=>hasPermission(user,p));
@@ -38,6 +39,7 @@ const sources={
  staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','schedulePrincipalMinor','scheduleRepaidMinor','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
  staff_loan_type:{entity:'staff_loan_type',fields:['name','description','active','version'],allowed:staffLoanConfigure},
  per_diem_rate:{entity:'per_diem_rate',fields:['travelType','destination','dailyRateMinor','currencyCode','description','active','version'],allowed:perDiemConfigure},
+ per_diem_request:{entity:'per_diem_request',fields:['rateId','rateVersion','travelType','destination','departureDate','returnDate','eligibleDays','configuredRateMinor','dailyRateMinor','totalMinor','status','version'],allowed:perDiemRegistrar},
  letter_document:extra('employee_letter','letters.read',['audit.hr'],['kind','status','reference','version']),
  letter_template:{entity:'letter_template',fields:['name','kind','active','version'],allowed:letterConfigure},
  letter_settings:{entity:'letter_settings',fields:['companyName','referencePrefix','version'],allowed:letterConfigure},
@@ -57,14 +59,20 @@ const sources={
  request:extra('change_request','approvals.read',['audit.hr','audit.finance'],['department','requestedBy']),
 };
 export const AUDIT_AREAS={
- all:Object.keys(sources),per_diem:['per_diem_rate'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
+ all:Object.keys(sources),per_diem:['per_diem_rate','per_diem_request'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
  employees_progress:['employee'],appraisals:['appraisal_template','appraisal_cycle','appraisal_review'],leave:['leave','balance','leave_type'],announcements:['announcement'],payroll:['payroll','entry','deduction'],
  payroll_settings:['calculation','brackets','tax'],settlements:['settlement'],access:['access','custom_role','custom_grant'],settings:['shift','holiday'],approvals:['request'],
 };
 // Permission predicates use the same record capabilities as individual history.
 // The area is only a filter: choosing another area can never widen access.
 export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
- const selected=(AUDIT_AREAS[query.area]??[]).map(key=>sources[key]).filter(s=>s.allowed(user));
+ let selected=(AUDIT_AREAS[query.area]??[]).map(key=>sources[key]).filter(s=>s.allowed(user));
+ // Pre-051 schemas cannot contain per diem request events. Keep older
+ // migration fixtures and rolling deployments fail-closed without a new join.
+ if(selected.some(s=>s.entity==='per_diem_request')){
+  const {rows:[r]}=await db.query("SELECT to_regclass('per_diem_requests') IS NOT NULL available");
+  if(!r.available)selected=selected.filter(s=>s.entity!=='per_diem_request');
+ }
  if(!selected.length||(query.area==='employees_progress'&&!hasPermission(user,'employees.progress.read')))throw new HttpError(403,'You do not have access to this section audit history','forbidden');
  const roles=hasPermission(user,'access.manage')?['hr','finance']:(user.accessRoles??[]).filter(r=>['hr','finance'].includes(r));
  const args=[selected.map(s=>s.entity),user.id,roles,user.permissions??[]];
@@ -76,6 +84,8 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
   `AND (a.entity_type<>'employee_letter' OR EXISTS(SELECT 1 FROM employee_letters l JOIN employees le ON le.id=l.employee_id WHERE l.id::text=a.entity_id AND ${scopeSql(user,'letters.read','le',args)} AND ${scopeSql(user,'audit.hr','le',args)}))`:'';
  const loanCondition=selected.some(s=>s.entity==='staff_loan')?
   `AND (a.entity_type<>'staff_loan' OR EXISTS(SELECT 1 FROM staff_loans l JOIN employees le ON le.id=l.employee_id WHERE l.id::text=a.entity_id AND ${scopeSql(user,'staff_loans.read','le',args)} AND (${staffLoanAuditGrants(user).map(([p,a])=>`(${scopeSql(user,p,'le',args)} AND ${scopeSql(user,a,'le',args)})`).join(' OR ')})))`:'';
+ const perDiemCondition=selected.some(s=>s.entity==='per_diem_request')?
+  `AND (a.entity_type<>'per_diem_request' OR EXISTS(SELECT 1 FROM per_diem_requests pd JOIN employees pe ON pe.id=pd.employee_id WHERE pd.id::text=a.entity_id AND ${['per_diem.read','per_diem.manage','employees.read','audit.hr'].map(p=>scopeSql(user,p,'pe',args)).join(' AND ')}))`:'';
 
  const dateConditions=[];
  if(query.from){args.push(query.from);dateConditions.push(`AND a.occurred_at >= ($${args.length}::date::timestamp AT TIME ZONE 'UTC')`);}
@@ -84,7 +94,7 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  EXISTS(SELECT 1 FROM access_grants g WHERE g.user_id=a.actor_user_id AND g.access_role='admin'
    AND g.granted_at<=a.occurred_at AND (g.revoked_at IS NULL OR g.revoked_at>a.occurred_at)) AS was_admin
  FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
- WHERE $2::bigint IS NOT NULL AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ${employeeAudit} AND a.entity_type=ANY($1::text[]) AND a.action<>'attendance.photo_view' ${areaCondition} ${appraisalCondition} ${letterCondition} ${loanCondition} ${dateConditions.join(' ')}
+ WHERE $2::bigint IS NOT NULL AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ${employeeAudit} AND a.entity_type=ANY($1::text[]) AND a.action<>'attendance.photo_view' ${areaCondition} ${appraisalCondition} ${letterCondition} ${loanCondition} ${perDiemCondition} ${dateConditions.join(' ')}
  AND (a.entity_type<>'attendance_record' OR EXISTS(SELECT 1 FROM attendance_records sr JOIN employees se ON se.id=sr.employee_id WHERE sr.id::text=a.entity_id AND ${attendanceScope} AND ${auditScope}))
  AND (a.entity_type<>'change_request' OR EXISTS(SELECT 1 FROM change_requests c WHERE c.id::text=a.entity_id
    AND (${requests}))))`;
