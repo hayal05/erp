@@ -1,10 +1,12 @@
-# Per Diem Management — Phases 1–3
+# Per Diem Management — Phases 1–4
 
 Phase 1 adds an independent, initially empty PostgreSQL foundation through migration
 `051_per_diem_foundation.sql`. It does not create payroll entries, payments, settlements
 or documents, change existing custom roles, or migrate existing employee records.
 Phase 2 adds HR/Finance navigation, the rate catalog and the scoped travel-request register.
 Phase 3 adds migration `052_per_diem_workflow.sql` for independent review and confirmed advances.
+Phase 4 adds migration `053_per_diem_reconciliation.sql` for actual-day reconciliation
+and independent confirmation of the final balance.
 
 ## Rate catalog
 
@@ -38,7 +40,7 @@ issue payments or create requests through ad hoc database writes.
 
 Admin has all activities. HR may read, register, independently review, configure
 rates and authorize individual overrides. Finance may read and record confirmed advances, independently of the approver
-and beneficiary. Reconciliation will be enabled in Phase 4.
+and beneficiary, and prepare or independently confirm reconciliation and final settlement.
 Custom roles select `per_diem.*` activities independently. Rate configuration is
 company-wide (All employees); employee-related activities can be scoped by
 department or employee. Request routes enforce the current employee scope for every record operation;
@@ -47,7 +49,8 @@ registration also requires employee-read access and override permission is check
 ## Request register
 
 - GET `/api/per-diem` lists scoped requests, with search, travel-type and status
-  and payment-state filters, pagination and scoped summary counts and amounts.
+  and payment-state and settlement-state filters, pagination and scoped summary counts and amounts.
+  The Settlements tab uses approved requests and shows actual, advance, balance and closure information.
 - GET `/api/per-diem/employees` provides a paginated active-employee picker within
   the intersection of read, registration and employee-read scope.
 - GET `/api/per-diem/:id` returns a scoped request.
@@ -57,8 +60,8 @@ registration also requires employee-read access and override permission is check
 - Existing draft rate snapshots can be kept even if the catalog changes;
   selecting a current rate version explicitly refreshes the snapshot.
 - Request creation, editing and cancellation write scoped audit records.
-  The register provides the audit footer. Supporting documents and final reconciliation
-  are not implemented yet.
+  The register provides the audit footer. Reconciliation records supporting document
+  references; file uploads remain a later enhancement.
 
 ## Review and payment
 
@@ -74,17 +77,52 @@ registration also requires employee-read access and override permission is check
   already-executed payment; no external transfer or payroll entry is initiated.
 - Database triggers enforce legal transitions, immutable submitted terms and an
   immutable single advance; request locks and optimistic versioning protect
-  against stale edits and duplicate payment requests. Approved requests cannot
-  be cancelled in Phase 3; reconciliation and any adjustment of actual amounts
-  belong to Phase 4.
+  against stale edits and duplicate payment requests. Approved requests cannot be deleted or cancelled; use the
+  reconciliation procedure (including zero-day cancellation) to close them.
 - The review status stays approved after payment; paymentStatus is separate
-  (awaiting, recorded, not_applicable). Detail includes scoped workflow history
+  (awaiting, recorded, not_required, not_applicable). Detail includes scoped workflow history
   and payment evidence. HR audit access requires registrar or review scope;
-  Finance audit access requires payment and finance audit scope and shows payment
-  events only (unless the user also holds HR permissions).
+  Finance audit access requires payment or settlement activity and finance audit scope,
+  and shows only the corresponding financial events (unless the user also holds HR permissions).
+
+## Reconciliation and final settlement
+
+- POST `/api/per-diem/:id/reconcile`: request version, actualDepartureDate and
+  actualReturnDate (both nullable for no travel), whole actualEligibleDays (zero
+  permitted), required reason and evidenceReference. Finance or another
+  scoped `per_diem.settle` user records or revises actual travel before confirmation.
+  Actual return must be no later than company today; actual days must fit the
+  actual travel range. Changes, including extensions, must carry a reason and
+  a supporting record reference. A no-travel cancellation is zero entitlement.
+- Calculation uses the **saved approved daily rate** and confirmed advance, never
+  the current catalog: actual entitlement = actual days × saved rate; signed
+  balance = actual entitlement − advance. A positive balance is payable to the
+  employee; negative is refundable to the company; zero requires no transfer.
+  Actuals may differ from the estimate but do not modify approved request history.
+  A request with no advance may be reconciled for full reimbursement.
+- After first reconciliation, no new advance can be recorded. Pending
+  reconciliations can be revised using the current request version; all
+  preparation actors are retained in the append-only audit history.
+- POST `/api/per-diem/:id/settle`: request version, exact nonnegative amountMinor
+  (absolute balance), direction (additional_payment, refund or no_transfer),
+  confirmed=true, optional note. For a nonzero balance require settlementDate,
+  paymentMethod and paymentReference for the completed external transaction;
+  date must be no earlier than approval, actual return or advance payment and no
+  later than company today. For zero balance no transfer fields are accepted.
+- Confirming requires a different scoped `per_diem.settle` user who has never
+  prepared/revised that reconciliation and is not the employee. If all
+  authorized users participate in preparation another authorized user is
+  required to confirm. Confirmation is terminal, with no partial final transfer,
+  edit, deletion or repeat confirmation. Request/advance/settlement are serialized
+  under the same lock with database checks and request version increments.
+- Settlement uses a separate pending/settled record, retaining the request's
+  approval and payment statuses. Financial summary distinguishes pending
+  additional payments and refunds from settled actual entitlement across all
+  filtered records. This is a register of actual external transactions, not a
+  bank integration or authorization to pay. No payroll entries, deductions or
+  existing payroll-settlement records are created.
 
 ## Remaining phases
 
-4. Advance reconciliation and final settlement without duplicate payment or payroll deductions.
 5. Reports, BI and expanded activity coverage.
 6. Regression and browser verification.
