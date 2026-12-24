@@ -1,6 +1,8 @@
 // One source of truth for whole-day ETB quotes in the draft editor and API.
 export const PER_DIEM_MAX_MINOR=9_999_999_999_999;
 export const perDiemTravelTypes=['domestic','international'];
+export const perDiemPaymentMethods=['bank_transfer','cash','other'];
+export const perDiemPaymentStatuses=['awaiting','recorded','not_applicable'];
 export const perDiemStatuses=['draft','pending','approved','rejected','cancelled'];
 const dayMs=86_400_000;
 export function isTripDate(value){
