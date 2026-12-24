@@ -1426,3 +1426,18 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
     .position-name-row > .btn { margin-top: 0; justify-self: start; }
   }
 }
+
+/* Per diem uses the existing compact table, toolbar, form and theme tokens. */
+.per-diem-page, .per-diem-register, .per-diem-rates { min-width:0; grid-template-columns:minmax(0,1fr); }
+.per-diem-register > .table-wrap .table { min-width:1100px; }
+.per-diem-rates > .table-wrap .table { min-width:580px; }
+.per-diem-register > .table-wrap td:not(.nowrap):not(.num):not(.table-action-cell) { overflow-wrap:anywhere; }
+.per-diem-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-md); }
+.per-diem-metric { display:grid; gap:4px; min-width:0; }
+.per-diem-metric strong, .per-diem-result strong { font-size:1.25rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.per-diem-result { display:flex; justify-content:space-between; align-items:center; gap:var(--space-sm); flex-wrap:wrap; }
+.per-diem-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-md); margin:0; }
+.per-diem-details .full { grid-column:1/-1; }
+.per-diem-details dt { color:var(--muted); font-size:.8rem; }
+.per-diem-details dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:700px) { .per-diem-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
