@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {tripDays,perDiemQuote} from '../../shared/perDiem.mjs';
-import {draftForm,updateTripDate,parseDraft,rateForm,parseRateForm,formatPerDiemTotal,advanceForm,parseAdvance} from '../src/pages/perDiemForm.js';
+import {tripDays,perDiemQuote,perDiemReconciliationQuote} from '../../shared/perDiem.mjs';
+import {draftForm,updateTripDate,parseDraft,rateForm,parseRateForm,formatPerDiemTotal,advanceForm,parseAdvance,reconciliationForm,parseReconciliation,settlementForm,parseSettlement,updateActualTripDate} from '../src/pages/perDiemForm.js';
 import {canOpenPath} from '../src/api/workspaces.js';
 import {auditScope} from '../src/api/auditScope.js';
 const rate={id:1,version:2,dailyRateMinor:125025,destination:'Adama',travelType:'domestic'},employee={id:7,canOverride:true};
@@ -56,4 +56,40 @@ test('finance payment and independent review both enable scoped per diem audit f
  for(const permissions of [['per_diem.read','per_diem.pay','audit.finance'],['per_diem.read','per_diem.approve','audit.hr']]){
   assert.deepEqual(auditScope('/finance/per-diem',{role:'employee',permissions}),{area:'per_diem',label:'Per Diem Management'});
  }
+});
+
+test('reconciliation quote handles partial advances, excess advances, no advance and zero balance exactly',()=>{
+ const facts={actualDepartureDate:'2026-12-01',actualReturnDate:'2026-12-05',actualEligibleDays:4,dailyRateMinor:125025,advanceMinor:300001};
+ const quote=perDiemReconciliationQuote(facts);
+ assert.deepEqual(quote,{actualTotalMinor:500100,balanceMinor:200099,additionalMinor:200099,refundMinor:0,direction:'additional_payment'});
+ assert.equal(perDiemReconciliationQuote({...facts,advanceMinor:500100}).direction,'no_transfer');
+ assert.equal(perDiemReconciliationQuote({...facts,advanceMinor:0}).balanceMinor,500100);
+ assert.deepEqual(perDiemReconciliationQuote({...facts,actualDepartureDate:null,actualReturnDate:null,actualEligibleDays:0}),
+ {actualTotalMinor:0,balanceMinor:-300001,additionalMinor:0,refundMinor:300001,direction:'refund'});
+ assert.throws(()=>perDiemReconciliationQuote({...facts,actualEligibleDays:6}));
+ assert.throws(()=>perDiemReconciliationQuote({...facts,actualReturnDate:null}));
+ assert.throws(()=>perDiemReconciliationQuote({...facts,dailyRateMinor:9999999999999}));
+});
+test('reconciliation form validates actual dates, verification reference and exact saved amounts',()=>{
+ const request={version:5,departureDate:'2026-12-01',returnDate:'2026-12-05',eligibleDays:4,companyToday:'2026-12-24',dailyRateMinor:125025,advanceMinor:300001};
+ const form={...reconciliationForm(request),reason:'Verified',evidenceReference:'Trip 1'};
+ const parsed=parseReconciliation(form,request);
+ assert.deepEqual(parsed.fields,{});assert.equal(parsed.quote.balanceMinor,200099);assert.equal(parsed.body.version,5);assert.ok(!Object.hasOwn(parsed.body,'balanceMinor'));
+ assert.equal(parseReconciliation({...form,noTravel:true},request).quote.refundMinor,300001);
+ assert.equal(parseReconciliation({...form,noTravel:true},request).body.actualReturnDate,null);
+ assert.ok(parseReconciliation({...form,actualReturnDate:'2027-01-01'},request).fields.actualReturnDate);
+ assert.ok(parseReconciliation({...form,evidenceReference:''},request).fields.evidenceReference);
+ assert.ok(parseReconciliation({...form,actualEligibleDays:'6'},request).fields.actualEligibleDays);
+ assert.equal(updateActualTripDate({...form,actualEligibleDays:'5'},'actualReturnDate','2026-12-06').actualEligibleDays,'6');
+});
+test('final confirmation requires exact direction, recorded date/reference and explicit independent confirmation; zero balance has no transfer',()=>{
+ const request={version:6,companyToday:'2026-12-24',settlementEarliest:'2026-12-10',reconciliation:{balanceMinor:-300001}};
+ const form={...settlementForm(request),paymentMethod:'cash',paymentReference:'Refund receipt',confirmed:true};
+ const parsed=parseSettlement(form,request);assert.deepEqual(parsed.fields,{});assert.equal(parsed.body.amountMinor,300001);assert.equal(parsed.body.direction,'refund');
+ assert.ok(parseSettlement({...form,confirmed:false},request).fields.confirmed);
+ assert.ok(parseSettlement({...form,settlementDate:'2026-12-09'},request).fields.settlementDate);
+ assert.ok(parseSettlement({...form,paymentReference:''},request).fields.paymentReference);
+ const zero=parseSettlement({...settlementForm(request),confirmed:true},{...request,reconciliation:{balanceMinor:0}});
+ assert.deepEqual(zero.fields,{});assert.equal(zero.body.direction,'no_transfer');assert.equal(zero.body.amountMinor,0);assert.ok(!Object.hasOwn(zero.body,'paymentReference'));
+ assert.deepEqual(auditScope('/finance/per-diem',{role:'employee',permissions:['per_diem.read','per_diem.settle','audit.finance']}),{area:'per_diem',label:'Per Diem Management'});
 });
