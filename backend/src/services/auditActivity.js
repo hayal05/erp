@@ -45,6 +45,7 @@ const sources={
  staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','schedulePrincipalMinor','scheduleRepaidMinor','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
  staff_loan_type:{entity:'staff_loan_type',fields:['name','description','active','version'],allowed:staffLoanConfigure},
  per_diem_rate:{entity:'per_diem_rate',fields:['travelType','destination','dailyRateMinor','currencyCode','description','active','version'],allowed:perDiemConfigure},
+ per_diem_report:{entity:'report',fields:['report','format','rowCount','analytics'],allowed:user=>perDiemAuditAllowed(user)||perDiemConfigure(user)},
  per_diem_request:{entity:'per_diem_request',fields:['rateId','rateVersion','travelType','destination','departureDate','returnDate','eligibleDays','configuredRateMinor','dailyRateMinor','totalMinor','status','version','advanceMinor','paidOn','paymentMethod','actualDepartureDate','actualReturnDate','actualEligibleDays','actualTotalMinor','balanceMinor','settlementStatus','settlementDirection','settlementDate'],allowed:perDiemAuditAllowed},
  letter_document:extra('employee_letter','letters.read',['audit.hr'],['kind','status','reference','version']),
  letter_template:{entity:'letter_template',fields:['name','kind','active','version'],allowed:letterConfigure},
@@ -65,7 +66,7 @@ const sources={
  request:extra('change_request','approvals.read',['audit.hr','audit.finance'],['department','requestedBy']),
 };
 export const AUDIT_AREAS={
- all:Object.keys(sources),per_diem:['per_diem_rate','per_diem_request'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
+ all:Object.keys(sources),per_diem:['per_diem_rate','per_diem_request','per_diem_report'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
  employees_progress:['employee'],appraisals:['appraisal_template','appraisal_cycle','appraisal_review'],leave:['leave','balance','leave_type'],announcements:['announcement'],payroll:['payroll','entry','deduction'],
  payroll_settings:['calculation','brackets','tax'],settlements:['settlement'],access:['access','custom_role','custom_grant'],settings:['shift','holiday'],approvals:['request'],
 };
@@ -93,6 +94,12 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  const perDiemCondition=selected.some(s=>s.entity==='per_diem_request')?
   `AND (a.entity_type<>'per_diem_request' OR EXISTS(SELECT 1 FROM per_diem_requests pd JOIN employees pe ON pe.id=pd.employee_id WHERE pd.id::text=a.entity_id AND ${scopeSql(user,'per_diem.read','pe',args)} AND (${perDiemAuditGrants(user).map(ps=>`(${ps.map(p=>scopeSql(user,p,'pe',args)).join(' AND ')}${ps.includes('per_diem.pay')?" AND a.action='per_diem_request.pay'":ps.includes('per_diem.settle')?" AND a.action IN ('per_diem_request.reconcile','per_diem_request.settle')":''})`).join(' OR ')})))`:'';
 
+ // Only the per diem exports are visible here; a scoped auditor can see
+ // their own exports, not another actor's potentially broader report.
+ const allPerDiemExports=hasPermission(user,'per_diem.read')&&permissionScope(user,'per_diem.read')===null&&
+   ['audit.hr','audit.finance'].some(p=>hasPermission(user,p)&&permissionScope(user,p)===null);
+ const perDiemReportCondition=selected.some(s=>s.entity==='report')?
+  `AND (a.entity_type<>'report' OR (a.action='report.export' AND a.entity_id IN ('per-diem-register','per-diem-activity','per-diem-portfolio','per-diem-expenditure') AND ${allPerDiemExports?'true':'a.actor_user_id=$2'}))`:'';
  const dateConditions=[];
  if(query.from){args.push(query.from);dateConditions.push(`AND a.occurred_at >= ($${args.length}::date::timestamp AT TIME ZONE 'UTC')`);}
  if(query.to){args.push(query.to);dateConditions.push(`AND a.occurred_at < (($${args.length}::date+1)::timestamp AT TIME ZONE 'UTC')`);}
@@ -100,7 +107,7 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  EXISTS(SELECT 1 FROM access_grants g WHERE g.user_id=a.actor_user_id AND g.access_role='admin'
    AND g.granted_at<=a.occurred_at AND (g.revoked_at IS NULL OR g.revoked_at>a.occurred_at)) AS was_admin
  FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
- WHERE $2::bigint IS NOT NULL AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ${employeeAudit} AND a.entity_type=ANY($1::text[]) AND a.action<>'attendance.photo_view' ${areaCondition} ${appraisalCondition} ${letterCondition} ${loanCondition} ${perDiemCondition} ${dateConditions.join(' ')}
+ WHERE $2::bigint IS NOT NULL AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ${employeeAudit} AND a.entity_type=ANY($1::text[]) AND a.action<>'attendance.photo_view' ${areaCondition} ${appraisalCondition} ${letterCondition} ${loanCondition} ${perDiemCondition} ${perDiemReportCondition} ${dateConditions.join(' ')}
  AND (a.entity_type<>'attendance_record' OR EXISTS(SELECT 1 FROM attendance_records sr JOIN employees se ON se.id=sr.employee_id WHERE sr.id::text=a.entity_id AND ${attendanceScope} AND ${auditScope}))
  AND (a.entity_type<>'change_request' OR EXISTS(SELECT 1 FROM change_requests c WHERE c.id::text=a.entity_id
    AND (${requests}))))`;
@@ -115,7 +122,7 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  }
  const summaryFilter=query.area==='approvals'?'true':"entity_type<>'change_request' AND action<>'vacancy.apply'";
  const {rows:[metadata]}=await db.query(`${cte}, latest_modified AS (
- SELECT * FROM events WHERE ${summaryFilter} AND action !~ '(^|\\.)(approve|pay)$' AND action NOT IN ('staff_loan.disburse','staff_loan.payroll_repayment','staff_loan.direct_repayment') ORDER BY at DESC,id DESC LIMIT 1
+ SELECT * FROM events WHERE ${summaryFilter} AND action !~ '(^|\\.)(approve|pay)$' AND action NOT IN ('staff_loan.disburse','staff_loan.payroll_repayment','staff_loan.direct_repayment','report.export') ORDER BY at DESC,id DESC LIMIT 1
  ) SELECT (SELECT count(*)::int FROM events) AS total,
  (SELECT row_to_json(x) FROM (SELECT CASE WHEN was_admin THEN COALESCE(username,actor) ELSE actor END AS actor,at,entity_type AS type,entity_id AS id FROM latest_modified)x) AS modified,
  COALESCE((SELECT row_to_json(x) FROM (SELECT CASE WHEN e.was_admin THEN COALESCE(e.username,e.actor) ELSE e.actor END AS actor,e.at,e.entity_type AS type,e.entity_id AS id FROM events e JOIN latest_modified m
