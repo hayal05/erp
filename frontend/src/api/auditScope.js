@@ -12,7 +12,7 @@ export function auditScope(pathname,user){
   const registrar=allowed(user,'per_diem.manage')&&allowed(user,'employees.read');
   const rates=allowed(user,'per_diem.rates.manage')&&companyHrAudit(user);
   const hr=allowed(user,'audit.hr')&&(registrar||rates||allowed(user,'per_diem.approve'));
-  const finance=allowed(user,'audit.finance')&&allowed(user,'per_diem.pay');
+  const finance=allowed(user,'audit.finance')&&(allowed(user,'per_diem.pay')||allowed(user,'per_diem.settle'));
   return allowed(user,'per_diem.read')&&(hr||finance)?{area:'per_diem',label:'Per Diem Management'}:null;
  }
  if(path==='/staff-loans'||path.startsWith('/staff-loans/')){
