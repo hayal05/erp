@@ -153,6 +153,9 @@ test('deactivating or renaming a loan type does not change existing loan history
 
 test('Phase 2: active employee search is scoped, and direct registration saves only a draft',async()=>{
   const base='/api/staff-loans';
+  const position=(await q("INSERT INTO positions(department_id,name) VALUES($1,'Operations officer') RETURNING id",[employee.departmentId])).rows[0];
+  await q("UPDATE employees SET position_id=$2,job_title='Previous title' WHERE id=$1",[employee.id,position.id]);
+  await q("UPDATE employees SET job_title='Legacy title' WHERE id=$1",[outside.id]);
   const education=(await reply(admin.get(url))).items.find(t=>t.name==='Education');
   const body={employeeId:employee.id,loanTypeId:education.id,purpose:'Course fees',principalMinor:100001,repaymentMonths:24,repaymentStartMonth:'2026-12-01',remarks:'Private note'};
   await reply(employeeClient.get(base),403);
@@ -183,10 +186,19 @@ test('Phase 2: active employee search is scoped, and direct registration saves o
   const filtered=await reply(scopedManager.get(base+'?search=SL-1&status=draft&loanTypeId='+education.id));
   assert.equal(filtered.total,1);
   assert.equal(filtered.items[0].id,loan.id);
+  assert.equal(filtered.items[0].departmentName,'Operations');
+  assert.equal(filtered.items[0].positionName,'Operations officer');
+  assert.equal(filtered.items[0].jobTitle,'Previous title');
+  await q("UPDATE positions SET name='Senior operations officer' WHERE id=$1",[position.id]);
+  const refreshed=await reply(scopedManager.get(base+'?search=SL-1&status=draft&loanTypeId='+education.id));
+  assert.equal(refreshed.items[0].positionName,'Senior operations officer');
   assert.deepEqual(filtered.summary,{total:1,drafts:1,active:0,paused:0,overdue:0,reservedMinor:'0',outstandingMinor:'0'});
   assert.equal((await reply(scopedManager.get(base+'?search=Outside'))).total,0);
   const allFinance=await reply(finance.get(base+'?search='+outsideLoan.loanCode));
   assert.equal(allFinance.total,1);assert.equal(allFinance.items[0].id,outsideLoan.id);
+  assert.equal(allFinance.items[0].departmentName,'Other department');
+  assert.equal(allFinance.items[0].positionName,null);
+  assert.equal(allFinance.items[0].jobTitle,'Legacy title');
   const edit={...body,version:loan.version,repaymentMonths:36,purpose:'Updated course fees'};
   await reply(finance.patch(base+'/'+loan.id).send(edit),403);
   await reply(scopedManager.patch(base+'/'+outsideLoan.id).send(edit),404);
