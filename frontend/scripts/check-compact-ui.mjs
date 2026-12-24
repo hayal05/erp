@@ -28,7 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
- 'PerDiem.jsx':['DraftEditor','RateEditor','Rates','RequestDetail'],
+ 'PerDiem.jsx':['DraftEditor','RateEditor','Rates','RequestDetail','WorkflowDialog'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
  name:'offline-compact-markup-review',enforce:'pre',transform(code,id,options){
@@ -108,8 +108,8 @@ try{
  assert.match(loansLayout,/<td[^>]*>—<\/td><td[^>]*>—<\/td>/);
  delete fixtures['/staff-loans'];
  const diemRate={id:1,version:2,travelType:'domestic',destination:'Adama',dailyRateMinor:125025,currencyCode:'ETB',description:'Destination rate',active:true};
- const diemRequest={id:1,requestCode:'PD-000001',employeeId:person.id,employeeCode:'E-1',employeeName:'Example Employee',departmentName:'Operations',positionName:'Officer',rateId:1,rateVersion:2,travelType:'domestic',destination:'Adama',departureDate:'2026-12-01',returnDate:'2026-12-05',eligibleDays:4,dailyRateMinor:125025,configuredRateMinor:125025,totalMinor:500100,currencyCode:'ETB',purpose:'Field visit',status:'draft',version:1,canEdit:true,canCancel:true,canOverride:true};
- fixtures['/per-diem']={items:[diemRequest],total:1,summary:{total:1,drafts:1,pending:0,requestedMinor:'500100'}};
+ const diemRequest={id:1,requestCode:'PD-000001',employeeId:person.id,employeeCode:'E-1',employeeName:'Example Employee',departmentName:'Operations',positionName:'Officer',rateId:1,rateVersion:2,travelType:'domestic',destination:'Adama',departureDate:'2026-12-01',returnDate:'2026-12-05',eligibleDays:4,dailyRateMinor:125025,configuredRateMinor:125025,totalMinor:500100,currencyCode:'ETB',purpose:'Field visit',status:'draft',version:1,canEdit:true,canCancel:true,canOverride:true,canSubmit:true,paymentStatus:'not_applicable',advanceMinor:0,companyToday:'2026-12-24',history:[]};
+ fixtures['/per-diem']={items:[diemRequest],total:1,summary:{total:1,drafts:1,pending:0,requestedMinor:'500100',awaitingPayment:0,advancedMinor:'0'}};
  fixtures['/per-diem/1']=diemRequest;
  fixtures['/per-diem/rates']={items:[diemRate],total:1,canManage:true};
  const diemMarkup=await render('pages/PerDiem.jsx');
@@ -124,7 +124,22 @@ try{
  const rateDialog=await render('pages/PerDiem.jsx','RateEditor',{rate:diemRate,onClose(){},onSaved(){}});
  assert.ok(rateDialog.includes('Destination')&&rateDialog.includes('Active rate')&&rateDialog.includes('1,250.25'));
  const detail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onCancel(){}});
- assert.ok(detail.includes('Edit draft')&&detail.includes('Cancel draft')&&!detail.includes('Disburse'));
+ assert.ok(detail.includes('Edit draft')&&detail.includes('Cancel draft')&&detail.includes('Submit for approval')&&!detail.includes('Record advance'));
+ const pendingDiem={...diemRequest,status:'pending',canEdit:false,canCancel:false,canSubmit:false,canApprove:true,canReject:true,history:[{id:1,action:'submit',actorName:'Registrar',occurredAt:'2026-12-24T09:00:00Z',note:'For approval'}]};
+ fixtures['/per-diem/1']=pendingDiem;
+ const pendingDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(pendingDetail.includes('Workflow history')&&pendingDetail.includes('Submitted')&&pendingDetail.includes('>Approve</button>')&&pendingDetail.includes('>Reject</button>')&&!pendingDetail.includes('Edit draft'));
+ const approvalDialog=await render('pages/PerDiem.jsx','WorkflowDialog',{action:'approve',request:pendingDiem,onClose(){},onSaved(){}});
+ assert.ok(approvalDialog.includes('Approve request')&&approvalDialog.includes('does not release funds'));
+ const approvedDiem={...pendingDiem,status:'approved',canApprove:false,canReject:false,canPay:true,paymentStatus:'awaiting',approvalDate:'2026-12-24'};
+ fixtures['/per-diem/1']=approvedDiem;
+ const approvedDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(approvedDetail.includes('Record advance')&&approvedDetail.includes('Awaiting advance')&&!approvedDetail.includes('>Reject</button>'));
+ const advanceDialog=await render('pages/PerDiem.jsx','WorkflowDialog',{action:'pay',request:approvedDiem,onClose(){},onSaved(){}});
+ for(const label of ['Advance amount (ETB)','Payment date','Payment method','Payment reference','actually been paid','5,001.00'])assert.ok(advanceDialog.includes(label),label);
+ fixtures['/per-diem/1']={...approvedDiem,canPay:false,paymentStatus:'recorded',advance:{amountMinor:300001,paidOn:'2026-12-24',paymentMethod:'bank_transfer',paymentReference:'Reference-1',recordedBy:'Finance User'}};
+ const paidDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(paidDetail.includes('Advance recorded')&&paidDetail.includes('3,000.01')&&paidDetail.includes('Reference-1')&&!paidDetail.includes('Record advance'));
  const priorDiemUser=globalThis.__compactReview.user;
  const financeDiem={...person,role:'employee',accessRoles:['finance']};financeDiem.permissions=permissionsFor(financeDiem);globalThis.__compactReview.user=financeDiem;
  fixtures['/per-diem/rates']={...fixtures['/per-diem/rates'],canManage:false};
