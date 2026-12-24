@@ -575,6 +575,22 @@ try{
   for(const label of [...labels,'ETB','As of 2026-12-22'])assert.ok(markup.includes(label),id+' '+label);
   assert.match(markup,/conic-gradient/);
  }
+ const diemAnalyses=[
+  {id:'per-diem-portfolio',group:'Per diem',title:'Travel & settlement monitoring'},
+  {id:'per-diem-expenditure',group:'Per diem',title:'Per diem expenditure & cash flow'}];
+ for(const item of diemAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}],destinations:[{id:'Bahir Dar',name:'Bahir Dar'}]};
+ const diemToolbar=await render('pages/ReportAnalytics.jsx','default',{items:diemAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Travel &amp; settlement monitoring','Travel type','Destination','Settlement status','Bahir Dar'])assert.ok(diemToolbar.includes(label),label);
+ assert.ok(!diemToolbar.includes('Previous period'));
+ const flowToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[diemAnalyses[1]],today:'2026-12-22',onReport(){}});
+ assert.ok(flowToolbar.includes('Previous period'));assert.ok(!flowToolbar.includes('Settlement status'));
+ const diemTotals={approvedCount:3,unreconciledCount:1,pendingSettlementCount:1,settledCount:1,approvedMinor:'600000',advanceMinor:'300000',openAdvanceMinor:'100000',unreconciledAdvanceMinor:'50000',additionalDueMinor:'20000',refundDueMinor:'10000',settledEntitlementMinor:'200000',additionalPaidMinor:'100000',refundReceivedMinor:'20000',cashPaidMinor:'400000',netCashMinor:'380000'};
+ const diemDataset={key:'currency:ETB',currency:'ETB',current:diemTotals,departments:[{id:1,departmentId:1,departmentName:'Operations',...diemTotals}],destinations:[{id:'Bahir Dar',label:'Bahir Dar',...diemTotals}],types:[{id:'domestic',label:'Domestic',...diemTotals}],statuses:[{id:'pending',label:'Awaiting confirmation',...diemTotals}],trend:[{month:'2026-12',totals:diemTotals}]};
+ for(const analysis of diemAnalyses){
+  const markup=await render('pages/PerDiemAnalytics.jsx','PerDiemAnalyticsResults',{analysisId:analysis.id,data:{asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12'},dataset:diemDataset,dirty:true,onReport(){}});
+  for(const label of ['ETB','Confirmed entitlement','Bahir Dar','Operations',analysis.id==='per-diem-portfolio'?'View travel register':'View activity report'])assert.ok(markup.includes(label),analysis.id+' '+label);
+  assert.match(markup,/disabled=""[^>]*>View (travel register|activity report)/);
+ }
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
  fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
