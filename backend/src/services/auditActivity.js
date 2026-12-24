@@ -15,6 +15,7 @@ const perDiemAuditGrants=user=>[
  ['per_diem.manage','employees.read','audit.hr'],
  ['per_diem.approve','audit.hr'],
  ['per_diem.pay','audit.finance'],
+ ['per_diem.settle','audit.finance'],
 ].filter(ps=>['per_diem.read',...ps].every(p=>hasPermission(user,p)));
 const perDiemAuditAllowed=user=>perDiemAuditGrants(user).length>0;
 const staffLoanAuditPairs=[['staff_loans.manage','audit.hr'],['staff_loans.approve','audit.hr'],['staff_loans.disburse','audit.finance'],['staff_loans.repay','audit.finance'],['staff_loans.adjust','audit.hr'],['payroll.pay','audit.finance']];
@@ -44,7 +45,7 @@ const sources={
  staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','schedulePrincipalMinor','scheduleRepaidMinor','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
  staff_loan_type:{entity:'staff_loan_type',fields:['name','description','active','version'],allowed:staffLoanConfigure},
  per_diem_rate:{entity:'per_diem_rate',fields:['travelType','destination','dailyRateMinor','currencyCode','description','active','version'],allowed:perDiemConfigure},
- per_diem_request:{entity:'per_diem_request',fields:['rateId','rateVersion','travelType','destination','departureDate','returnDate','eligibleDays','configuredRateMinor','dailyRateMinor','totalMinor','status','version','advanceMinor','paidOn','paymentMethod'],allowed:perDiemAuditAllowed},
+ per_diem_request:{entity:'per_diem_request',fields:['rateId','rateVersion','travelType','destination','departureDate','returnDate','eligibleDays','configuredRateMinor','dailyRateMinor','totalMinor','status','version','advanceMinor','paidOn','paymentMethod','actualDepartureDate','actualReturnDate','actualEligibleDays','actualTotalMinor','balanceMinor','settlementStatus','settlementDirection','settlementDate'],allowed:perDiemAuditAllowed},
  letter_document:extra('employee_letter','letters.read',['audit.hr'],['kind','status','reference','version']),
  letter_template:{entity:'letter_template',fields:['name','kind','active','version'],allowed:letterConfigure},
  letter_settings:{entity:'letter_settings',fields:['companyName','referencePrefix','version'],allowed:letterConfigure},
@@ -90,7 +91,7 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  const loanCondition=selected.some(s=>s.entity==='staff_loan')?
   `AND (a.entity_type<>'staff_loan' OR EXISTS(SELECT 1 FROM staff_loans l JOIN employees le ON le.id=l.employee_id WHERE l.id::text=a.entity_id AND ${scopeSql(user,'staff_loans.read','le',args)} AND (${staffLoanAuditGrants(user).map(([p,a])=>`(${scopeSql(user,p,'le',args)} AND ${scopeSql(user,a,'le',args)})`).join(' OR ')})))`:'';
  const perDiemCondition=selected.some(s=>s.entity==='per_diem_request')?
-  `AND (a.entity_type<>'per_diem_request' OR EXISTS(SELECT 1 FROM per_diem_requests pd JOIN employees pe ON pe.id=pd.employee_id WHERE pd.id::text=a.entity_id AND ${scopeSql(user,'per_diem.read','pe',args)} AND (${perDiemAuditGrants(user).map(ps=>`(${ps.map(p=>scopeSql(user,p,'pe',args)).join(' AND ')}${ps.includes('per_diem.pay')?" AND a.action='per_diem_request.pay'":''})`).join(' OR ')})))`:'';
+  `AND (a.entity_type<>'per_diem_request' OR EXISTS(SELECT 1 FROM per_diem_requests pd JOIN employees pe ON pe.id=pd.employee_id WHERE pd.id::text=a.entity_id AND ${scopeSql(user,'per_diem.read','pe',args)} AND (${perDiemAuditGrants(user).map(ps=>`(${ps.map(p=>scopeSql(user,p,'pe',args)).join(' AND ')}${ps.includes('per_diem.pay')?" AND a.action='per_diem_request.pay'":ps.includes('per_diem.settle')?" AND a.action IN ('per_diem_request.reconcile','per_diem_request.settle')":''})`).join(' OR ')})))`:'';
 
  const dateConditions=[];
  if(query.from){args.push(query.from);dateConditions.push(`AND a.occurred_at >= ($${args.length}::date::timestamp AT TIME ZONE 'UTC')`);}
