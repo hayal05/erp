@@ -44,7 +44,9 @@ export default function StaffLoans(){
   for(const t of list.data?.types??[])if(!typeOptions.some(o=>Number(o.value)===t.id))typeOptions.push({value:t.id,label:t.name+' (historical)'});
   const columns=[
     {key:'loanCode',header:'Loan ID',render:r=><strong className="nowrap">{r.loanCode}</strong>},
-    {key:'employee',header:'Employee',render:r=><><strong>{r.employeeName}</strong><small className="muted block">{r.employeeCode}{r.departmentName?' · '+r.departmentName:''}</small></>},
+    {key:'employee',header:'Employee',render:r=><><strong>{r.employeeName}</strong><small className="muted block">{r.employeeCode}</small></>},
+    {key:'departmentName',header:'Department',render:r=>r.departmentName||'—'},
+    {key:'positionName',header:'Position',render:r=>r.positionName||r.jobTitle||'—'},
     {key:'loanTypeName',header:'Loan type'},
     {key:'principalMinor',header:'Principal (ETB)',align:'num',render:r=>r.currencyCode==='ETB'?formatMoney(r.principalMinor):money(r.principalMinor,r.currencyCode)},
     {key:'repaymentMonths',header:'Repayment',render:r=><>{r.repaymentMonths} months<small className="muted block">From {r.repaymentStartMonth.slice(0,7)}</small></>},
