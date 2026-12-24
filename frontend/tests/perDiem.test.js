@@ -93,3 +93,9 @@ test('final confirmation requires exact direction, recorded date/reference and e
  assert.deepEqual(zero.fields,{});assert.equal(zero.body.direction,'no_transfer');assert.equal(zero.body.amountMinor,0);assert.ok(!Object.hasOwn(zero.body,'paymentReference'));
  assert.deepEqual(auditScope('/finance/per-diem',{role:'employee',permissions:['per_diem.read','per_diem.settle','audit.finance']}),{area:'per_diem',label:'Per Diem Management'});
 });
+
+test('a per diem reader can access Reports without unrelated HR or payroll permissions',()=>{
+ const user={role:'employee',permissions:['per_diem.read'],customGrants:[{scopeType:'employees',permissions:['per_diem.read']}]};
+ assert.equal(canOpenPath(user,'/hr/reports'),true);
+ assert.equal(canOpenPath(user,'/hr/payroll'),false);
+});
