@@ -6,9 +6,10 @@ import {hasPermission} from './permissions.js';
 import {pageSchema,pageOffset,pageResult,likePattern} from './sql.js';
 import {audit,diffFields} from './audit.js';
 import {MAX_MINOR} from './money.js';
-import {tripDays,perDiemQuote,perDiemTravelTypes,perDiemStatuses} from '../../../shared/perDiem.mjs';
+import {companyDate} from './attendance.js';
+import {tripDays,isTripDate,perDiemQuote,perDiemTravelTypes,perDiemStatuses,perDiemPaymentMethods,perDiemPaymentStatuses} from '../../../shared/perDiem.mjs';
 
-const read='per_diem.read',manage='per_diem.manage',override='per_diem.rates.override';
+const read='per_diem.read',manage='per_diem.manage',override='per_diem.rates.override',approve='per_diem.approve',pay='per_diem.pay';
 const terms={
   rateId:v.int({required:true,min:1}),rateVersion:v.int({required:true,min:1,max:2147483647}),
   purpose:v.string({required:true,max:1000}),departureDate:v.date({required:true}),returnDate:v.date({required:true}),
@@ -19,7 +20,12 @@ const version=v.int({required:true,min:1,max:2147483647});
 export const perDiemCreate={employeeId:v.int({required:true,min:1}),...terms};
 export const perDiemUpdate={version,...terms};
 export const perDiemCancel={version,reason:v.string({required:true,max:1000})};
-export const perDiemListQuery={...pageSchema,search:v.string({max:160}),travelType:v.enum({values:perDiemTravelTypes}),status:v.enum({values:perDiemStatuses})};
+export const perDiemReview={version,note:v.string({default:'',max:1000})};
+export const perDiemReject={version,note:v.string({required:true,max:1000})};
+export const perDiemAdvance={...perDiemReview,amountMinor:v.int({required:true,min:1,max:MAX_MINOR}),
+  paidOn:v.date({required:true}),paymentMethod:v.enum({required:true,values:perDiemPaymentMethods}),
+  paymentReference:v.string({required:true,max:200}),confirmed:v.boolean({required:true})};
+export const perDiemListQuery={...pageSchema,search:v.string({max:160}),travelType:v.enum({values:perDiemTravelTypes}),status:v.enum({values:perDiemStatuses}),paymentStatus:v.enum({values:perDiemPaymentStatuses})};
 export const perDiemEmployeeQuery={...pageSchema,search:v.string({required:true,max:120})};
 const notFound=()=>new HttpError(404,'Per diem request or employee not found in your access scope','not_found');
 const checkPermission=(user,p)=>{if(!hasPermission(user,p))throw new HttpError(403,'This per diem activity is not allowed','forbidden');};
@@ -27,11 +33,19 @@ const allowedManage=(user,r)=>[read,manage,'employees.read'].every(p=>coversEmpl
 const active=r=>r.employee_status==='active'&&r.account_active;
 const editable=(user,r)=>r.status==='draft'&&active(r)&&allowedManage(user,r);
 const canOverride=(user,r)=>allowedManage(user,r)&&coversEmployee(user,override,r.employee_id,r.department_id);
+const can=(user,p,r)=>coversEmployee(user,p,r.employee_id,r.department_id);
+const independent=(user,...ids)=>!ids.some(id=>id!=null&&Number(id)===Number(user.id));
+const reviewer=(user,r)=>can(user,approve,r)&&independent(user,r.created_by_user_id,r.submitted_by_user_id,r.beneficiary_user_id);
+const canPay=(user,r)=>r.status==='approved'&&!r.advance_id&&can(user,pay,r)&&independent(user,r.approved_by_user_id,r.beneficiary_user_id);
+const canCancel=(user,r)=>['draft','pending'].includes(r.status)&&allowedManage(user,r);
 const columns=`r.*,e.employee_code,u.full_name employee_name,e.department_id,d.name department_name,
-  p.name position_name,e.job_title,e.status employee_status,u.is_active account_active,
+  p.name position_name,e.job_title,e.status employee_status,u.is_active account_active,u.id beneficiary_user_id,
+  a.id advance_id,COALESCE(a.amount_minor,0) advance_minor,to_char(a.paid_on,'YYYY-MM-DD') advance_paid_on,
+  CASE WHEN a.id IS NOT NULL THEN 'recorded' WHEN r.status='approved' THEN 'awaiting' ELSE 'not_applicable' END payment_status,
   to_char(r.departure_date,'YYYY-MM-DD') departure_on,to_char(r.return_date,'YYYY-MM-DD') return_on`;
 const from=`FROM per_diem_requests r JOIN employees e ON e.id=r.employee_id JOIN users u ON u.id=e.user_id
-  LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN positions p ON p.id=e.position_id`;
+  LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN positions p ON p.id=e.position_id
+  LEFT JOIN per_diem_advances a ON a.request_id=r.id`;
 const requestCode=id=>'PD-'+String(id).padStart(6,'0');
 function item(user,r,detail=false){
   return {id:Number(r.id),requestCode:requestCode(r.id),employeeId:Number(r.employee_id),employeeCode:r.employee_code,employeeName:r.employee_name,
@@ -39,16 +53,20 @@ function item(user,r,detail=false){
     rateId:Number(r.rate_id),rateVersion:Number(r.rate_version),configuredRateMinor:Number(r.configured_rate_minor),
     dailyRateMinor:Number(r.daily_rate_minor),currencyCode:r.currency_code,departureDate:r.departure_on,returnDate:r.return_on,
     eligibleDays:Number(r.eligible_days),totalMinor:Number(r.total_minor),status:r.status,version:Number(r.version),
-    canEdit:editable(user,r),canCancel:r.status==='draft'&&allowedManage(user,r),canOverride:canOverride(user,r),
+    advanceMinor:Number(r.advance_minor),advancePaidOn:r.advance_paid_on,paymentStatus:r.payment_status,
+    canEdit:editable(user,r),canCancel:canCancel(user,r),canOverride:canOverride(user,r),canSubmit:editable(user,r),
+    canApprove:r.status==='pending'&&reviewer(user,r)&&active(r),canReject:r.status==='pending'&&reviewer(user,r),canPay:canPay(user,r),
     ...(detail?{purpose:r.purpose,remarks:r.remarks,overrideReason:r.override_reason,createdAt:r.created_at}:{}),
   };
 }
 export async function listPerDiemRequests(db,user,q){
   checkPermission(user,read);
-  const args=[likePattern(q.search??''),q.travelType??null,q.status??null],scope=scopeSql(user,read,'e',args);
+  const args=[likePattern(q.search??''),q.travelType??null,q.status??null,q.paymentStatus??null],scope=scopeSql(user,read,'e',args);
   const {rows:[result]}=await db.query(`WITH eligible AS (
     SELECT ${columns} ${from} WHERE ${scope}
     AND ($2::text IS NULL OR r.travel_type=$2) AND ($3::text IS NULL OR r.status=$3)
+    AND ($4::text IS NULL OR ($4='recorded' AND a.id IS NOT NULL) OR ($4='awaiting' AND r.status='approved' AND a.id IS NULL)
+      OR ($4='not_applicable' AND r.status<>'approved' AND a.id IS NULL))
     AND (e.employee_code ILIKE $1 ESCAPE '\\' OR u.full_name ILIKE $1 ESCAPE '\\' OR r.destination ILIKE $1 ESCAPE '\\'
       OR ('PD-'||lpad(r.id::text,greatest(6,length(r.id::text)),'0')) ILIKE $1 ESCAPE '\\')
   ), selected AS (SELECT * FROM eligible ORDER BY id DESC LIMIT $${args.length+1} OFFSET $${args.length+2})
@@ -56,9 +74,11 @@ export async function listPerDiemRequests(db,user,q){
     (SELECT count(*)::int FROM eligible WHERE status='draft') drafts,
     (SELECT count(*)::int FROM eligible WHERE status='pending') pending,
     (SELECT COALESCE(sum(total_minor) FILTER (WHERE status IN ('draft','pending','approved')),0)::text FROM eligible) requested,
+    (SELECT count(*)::int FROM eligible WHERE payment_status='awaiting') awaiting,
+    (SELECT COALESCE(sum(advance_minor),0)::text FROM eligible) advanced,
     COALESCE((SELECT json_agg(selected ORDER BY id DESC) FROM selected),'[]'::json) items`,
     [...args,q.pageSize,pageOffset(q)]);
-  return {...pageResult(result.items.map(r=>item(user,r)),q,result.total),summary:{total:result.total,drafts:result.drafts,pending:result.pending,requestedMinor:result.requested}};
+  return {...pageResult(result.items.map(r=>item(user,r)),q,result.total),summary:{total:result.total,drafts:result.drafts,pending:result.pending,requestedMinor:result.requested,awaitingPayment:result.awaiting,advancedMinor:result.advanced}};
 }
 export async function listPerDiemEmployees(db,user,q){
   for(const p of [read,manage,'employees.read'])checkPermission(user,p);
@@ -77,11 +97,30 @@ export async function listPerDiemEmployees(db,user,q){
 async function loadRequest(db,user,id,{lock=false}={}){
   checkPermission(user,read);
   const args=[id],scope=scopeSql(user,read,'e',args);
-  const {rows:[r]}=await db.query(`SELECT ${columns} ${from} WHERE r.id=$1 AND ${scope}${lock?' FOR UPDATE OF r FOR SHARE OF e,u':''}`,args);
+  // Acquire the request lock before reading the derived advance state: a concurrent
+  // payment that commits during the lock wait must be visible to the next read.
+  if(lock){
+    const {rows}=await db.query(`SELECT r.id FROM per_diem_requests r JOIN employees e ON e.id=r.employee_id
+      JOIN users u ON u.id=e.user_id WHERE r.id=$1 AND ${scope} FOR UPDATE OF r FOR SHARE OF e,u`,args);
+    if(!rows.length)throw notFound();
+  }
+  const {rows:[r]}=await db.query(`SELECT ${columns} ${from} WHERE r.id=$1 AND ${scope}`,args);
   if(!r)throw notFound();
   return r;
 }
-export async function readPerDiemRequest(db,user,id){return item(user,await loadRequest(db,user,id),true);}
+export async function readPerDiemRequest(db,user,id){
+  const r=await loadRequest(db,user,id);
+  const {rows:history}=await db.query(`SELECT l.id,l.action,l.occurred_at AS "occurredAt",u.full_name AS "actorName",l.reason AS note
+    FROM audit_logs l LEFT JOIN users u ON u.id=l.actor_user_id WHERE l.entity_type='per_diem_request' AND l.entity_id=$1
+    AND l.action IN ('per_diem_request.submit','per_diem_request.approve','per_diem_request.reject','per_diem_request.cancel','per_diem_request.pay')
+    ORDER BY l.occurred_at,l.id`,[String(id)]);
+  const {rows:[payment]}=await db.query(`SELECT a.amount_minor AS "amountMinor",to_char(a.paid_on,'YYYY-MM-DD') AS "paidOn",
+    a.payment_method AS "paymentMethod",a.payment_reference AS "paymentReference",a.note,u.full_name AS "recordedBy",
+    a.recorded_at AS "recordedAt" FROM per_diem_advances a JOIN users u ON u.id=a.recorded_by_user_id WHERE a.request_id=$1`,[id]);
+  return {...item(user,r,true),companyToday:companyDate(),approvalDate:r.approved_at?companyDate(new Date(r.approved_at)):null,
+    history:history.map(e=>({...e,id:Number(e.id),action:e.action.split('.').at(-1)})),
+    advance:payment?{...payment,amountMinor:Number(payment.amountMinor)}:null};
+}
 async function employeeForDraft(db,user,id){
   const {rows:[e]}=await db.query(`SELECT e.id employee_id,e.department_id,e.status employee_status,u.is_active account_active
     FROM employees e JOIN users u ON u.id=e.user_id WHERE e.id=$1 FOR SHARE OF e,u`,[id]);
@@ -136,10 +175,45 @@ export async function updatePerDiemRequest(db,user,id,b){
   await audit(db,{actorId:user.id,action:'per_diem_request.update',entityType:'per_diem_request',entityId:id,details:{changes:diffFields(before,result,auditFields),version:result.version}});
   return result;
 }
-export async function cancelPerDiemRequest(db,user,id,b){
-  checkPermission(user,manage);
-  const r=await loadRequest(db,user,id,{lock:true});assertDraft(user,r,b.version);
-  await db.query("UPDATE per_diem_requests SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1",[id]);
-  await audit(db,{actorId:user.id,action:'per_diem_request.cancel',entityType:'per_diem_request',entityId:id,reason:b.reason,details:{changes:{status:{from:'draft',to:'cancelled'}}}});
+export async function transitionPerDiemRequest(db,user,id,action,b){
+  const permission=action==='submit'||action==='cancel'?manage:action==='pay'?pay:approve;
+  checkPermission(user,permission);
+  const r=await loadRequest(db,user,id,{lock:true});
+  if(!can(user,permission,r)||([manage].includes(permission)&&!allowedManage(user,r)))throw notFound();
+  if(Number(r.version)!==b.version)throw new HttpError(409,'Per diem request changed. Reload and review.','conflict');
+  if(action==='submit'&&r.status!=='draft'||['approve','reject'].includes(action)&&r.status!=='pending'||
+    action==='cancel'&&!['draft','pending'].includes(r.status)||action==='pay'&&(r.status!=='approved'||r.advance_id)){
+    throw new HttpError(409,'This action is no longer available for the request','conflict');
+  }
+  if(['approve','reject'].includes(action)&&!reviewer(user,r))throw new HttpError(403,'Review must be independent of the creator, submitter and employee','forbidden');
+  if(['submit','approve'].includes(action)&&!active(r))throw validationError({employeeId:'Employee is no longer active'});
+  let target=r.status;
+  if(action==='submit'){
+    // An override already saved by an authorized manager is reviewed as part
+    // of the immutable snapshot; the reviewer cannot change the rate.
+    target='pending';
+    await db.query("UPDATE per_diem_requests SET status='pending',submitted_by_user_id=$2,submitted_at=now(),version=version+1,updated_at=now() WHERE id=$1",[id,user.id]);
+  } else if(action==='approve'){
+    target='approved';
+    await db.query("UPDATE per_diem_requests SET status='approved',approved_by_user_id=$2,approved_at=now(),version=version+1,updated_at=now() WHERE id=$1",[id,user.id]);
+  } else if(action==='reject'){
+    target='rejected';
+    await db.query("UPDATE per_diem_requests SET status='rejected',rejected_by_user_id=$2,rejected_at=now(),rejection_reason=$3,version=version+1,updated_at=now() WHERE id=$1",[id,user.id,b.note]);
+  } else if(action==='cancel'){
+    target='cancelled';
+    await db.query("UPDATE per_diem_requests SET status='cancelled',version=version+1,updated_at=now() WHERE id=$1",[id]);
+  } else if(action==='pay'){
+    if(!canPay(user,r))throw new HttpError(403,'Payment recorder must be independent of the approver and employee','forbidden');
+    if(!b.confirmed)throw validationError({confirmed:'Confirm that the advance has actually been paid'});
+    if(!isTripDate(b.paidOn)||b.paidOn<companyDate(new Date(r.approved_at))||b.paidOn>companyDate())throw validationError({paidOn:'Payment date must be between approval and today'});
+    if(b.amountMinor>Number(r.total_minor))throw validationError({amountMinor:'Advance cannot exceed the approved per diem total'});
+    await db.query(`INSERT INTO per_diem_advances(request_id,amount_minor,paid_on,payment_method,payment_reference,note,recorded_by_user_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,b.amountMinor,b.paidOn,b.paymentMethod,b.paymentReference,b.note,user.id]);
+  } else throw new Error('Unknown per diem workflow action');
+  const details=action==='pay'?{advanceMinor:b.amountMinor,paidOn:b.paidOn,paymentMethod:b.paymentMethod}:{
+    changes:{status:{from:r.status,to:target}}};
+  await audit(db,{actorId:user.id,action:'per_diem_request.'+action,entityType:'per_diem_request',entityId:id,
+    reason:action==='cancel'?b.reason:b.note||null,details});
   return readPerDiemRequest(db,user,id);
 }
+export const cancelPerDiemRequest=(db,user,id,b)=>transitionPerDiemRequest(db,user,id,'cancel',b);
