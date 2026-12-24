@@ -160,18 +160,18 @@ const dimensionFilters=[
 const dates=required=>[{key:'from',label:'From date',type:'date',required,...(!required?{default:''}:{})},
   {key:'to',label:'To date',type:'date',required,...(!required?{default:''}:{})}];
 const commonColumns=[
-  {key:'employeeCode',header:'Employee ID',width:14},{key:'fullName',header:'Employee',width:24},{key:'departmentName',header:'Department',width:18},
-  {key:'requestCode',header:'Request ID',width:15},{key:'travelType',header:'Travel type',width:13},{key:'destination',header:'Destination',width:19},{key:'currency',header:'Currency',width:10}];
-const mc=(key,header)=>({key,header,width:16,type:'money'});
-const baseDefinition={group:'Per diem',permission:perDiemRead,lookupPath:'/reports/per-diem-lookups',exports:{xlsx:attendanceWorkbook,pdf:attendancePdf}};
+  {key:'employeeCode',header:'Employee ID',width:15,pdfFit:true},{key:'fullName',header:'Employee',width:24},{key:'departmentName',header:'Department',width:18},
+  {key:'requestCode',header:'Request ID',width:16,pdfFit:true},{key:'travelType',header:'Travel type',width:17,pdfFit:true},{key:'destination',header:'Destination',width:19},{key:'currency',header:'Currency',width:16,pdfFit:true}];
+const mc=(key,header)=>({key,header,width:18,type:'money',pdfFit:true});
+const baseDefinition={group:'Per diem',permission:perDiemRead,lookupPath:'/reports/per-diem-lookups',exports:{xlsx:attendanceWorkbook,pdf:data=>attendancePdf({...data,paperSize:'A3'})}};
 export const perDiemReports=[
   ['per-diem-register',{...baseDefinition,title:'Per diem travel & settlement register',
     description:'Current request outcomes and settlement balances. Optional date range uses planned departure; current employee department and saved destination are used. Approved estimates are not actual expenses. Pending additional/refund amounts include only prepared, unconfirmed reconciliations; confirmed entitlement is separate from advances.',
     filters:[...dates(false),...dimensionFilters,{key:'status',label:'Request status',type:'select',options:options(perDiemStatuses,statusLabels),placeholder:'All request statuses'},
       {key:'settlementStatus',label:'Settlement status',type:'select',options:perDiemSettlementOptions,placeholder:'All settlement states'}],
     schema:{...pageSchema,...perDiemDimensionSchema,search:v.string({max:160}),from:v.date(),to:v.date(),status:v.enum({values:perDiemStatuses}),settlementStatus:v.enum({values:perDiemSettlementStatuses})},
-    // Keep PDF width practical; individual actual dates and payment details live in Per Diem Management.
-    columns:[...commonColumns,{key:'departureDate',header:'Planned departure',width:15},
+    // Wide register prints on landscape A3; individual actual dates and payment details live in Per Diem Management.
+    columns:[...commonColumns,{key:'departureDate',header:'Planned departure',width:16,pdfFit:true},
       mc('plannedAmount','Planned estimate'),mc('approvedAmount','Approved estimate'),mc('advanceAmount','Advance'),mc('actualAmount','Actual entitlement'),
       mc('additionalDue','Additional due'),mc('refundDue','Refund due'),mc('settledEntitlement','Confirmed entitlement'),
       {key:'status',header:'Request status',width:16},{key:'settlementStatus',header:'Settlement status',width:18}],
@@ -180,7 +180,7 @@ export const perDiemReports=[
     description:'Date range uses actual advance/payment/refund dates for cash, and company-local final confirmation date for entitlement. A confirmed entitlement is a separate non-cash record, never another payment. Refunds are positive receipts and reduce net cash outflow. Current employee department and saved destination are used.',
     filters:[...dates(true),...dimensionFilters,{key:'eventKind',label:'Activity',type:'select',options:perDiemEventOptions,placeholder:'All activity'}],
     schema:{...pageSchema,...perDiemDimensionSchema,search:v.string({max:160}),from:v.date({required:true}),to:v.date({required:true}),eventKind:v.enum({values:eventKinds})},
-    columns:[...commonColumns,{key:'eventDate',header:'Activity date',width:15},{key:'eventKind',header:'Activity',width:25},
+    columns:[...commonColumns,{key:'eventDate',header:'Activity date',width:16,pdfFit:true},{key:'eventKind',header:'Activity',width:25},
       mc('cashOut','Cash paid'),mc('refundReceived','Refund received'),mc('netCash','Net cash outflow'),mc('settledEntitlement','Confirmed entitlement')],
     preview:readActivity}],
 ];

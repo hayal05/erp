@@ -1,0 +1,212 @@
+// Optional live-browser regression. Run after frontend build with Playwright
+// and Chromium available; never connects to or modifies an external database.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {PGlite} from '@electric-sql/pglite';
+import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
+import ExcelJS from 'exceljs';
+
+process.env.NODE_ENV='test';
+process.env.DATABASE_URL='postgres://unused/per_diem_browser_test';
+process.env.COOKIE_SAMESITE='lax';
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const db=new PGlite({extensions:{btree_gist}});
+const {pool}=await import('../src/db/pool.js');
+const q=(sql,args)=>db.query(sql,args);
+pool.query=q;pool.connect=async()=>({query:q,release(){}});
+const {config}=await import('../src/config.js');
+const {createApp}=await import('../src/server.js');
+const {seedAdmin}=await import('../src/db/seed.js');
+const {signIn}=await import('../tests/hrClient.js');
+const {companyDate}=await import('../src/services/attendance.js');
+const artifacts=process.env.PER_DIEM_BROWSER_ARTIFACTS||await fs.mkdtemp(path.join(os.tmpdir(),'per-diem-browser-'));
+await fs.mkdir(artifacts,{recursive:true});
+const today=companyDate(),month=today.slice(0,7);
+const prior=new Date(today+'T00:00:00Z');prior.setUTCDate(prior.getUTCDate()-1);
+const departure=prior.toISOString().slice(0,10);
+const password='Synthetic-Only-123';
+const apiApp=createApp();
+const app=createApp({serveFrontend:true});
+let tail=Promise.resolve();
+// PGlite is a single connection. Serialize API requests only in this test
+// fixture so browser parallel reads cannot interleave independent transactions.
+const server=createServer((req,res)=>{
+  if(!req.url.startsWith('/api/'))return app(req,res);
+  tail=tail.then(()=>new Promise(resolve=>{res.once('finish',resolve);res.once('close',resolve);app(req,res);}));
+});
+let browser;
+const reply=async(p,status=200)=>{const r=await p;assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+const noPayroll=async()=>{for(const table of ['payroll_periods','payroll_entries','payroll_settlements','staff_loans']){
+  const r=await q('SELECT count(*) FROM '+table);assert.equal(Number(r.rows[0].count),0,table);
+}};
+const problems=[];
+const log=message=>console.log(message);
+const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
+const dialog=p=>p.getByRole('dialog');
+const inside=(p,name)=>dialog(p).getByRole('button',{name,exact:true}).click();
+const visible=locator=>locator.waitFor({state:'visible',timeout:30000});
+const dismiss=async p=>{await dialog(p).locator('.modal-foot').getByRole('button',{name:'Close',exact:true}).click();await dialog(p).waitFor({state:'hidden'});};
+const capture=async(p,name)=>{await p.screenshot({path:path.join(artifacts,name+'.png'),fullPage:true});};
+const downloaded=async(p,action,name)=>{
+  const [download]=await Promise.all([p.waitForEvent('download'),action()]);
+  const file=path.join(artifacts,name);await download.saveAs(file);
+  const data=await fs.readFile(file);
+  if(name.endsWith('.pdf'))assert.equal(data.subarray(0,5).toString(),'%PDF-');
+  else {const wb=new ExcelJS.Workbook();await wb.xlsx.load(data);assert.ok(wb.worksheets.length>=2);}
+  return file;
+};
+try {
+  const migrations=new URL('../../database/migrations/',import.meta.url);
+  for(const file of (await fs.readdir(migrations)).filter(n=>n.endsWith('.sql')).sort())await db.exec(await fs.readFile(new URL(file,migrations),'utf8'));
+  const root=await seedAdmin({username:'qa-admin',password,name:'QA Administrator'});
+  const admin=await signIn(apiApp,{username:'qa-admin',password});
+  const shift=(await q("INSERT INTO shifts(name,start_time,end_time) VALUES('QA Day','08:00','17:00') RETURNING id")).rows[0].id;
+  const dept=await reply(admin.post('/api/departments').send({name:'QA Operations'}),201);
+  const other=await reply(admin.post('/api/departments').send({name:'QA Restricted'}),201);
+  async function person(username,code,name,departmentId){
+    const e=await reply(admin.post('/api/employees').send({username,employeeCode:code,fullName:name,gender:'male',dateOfBirth:'1990-01-01',fieldOfStudy:'QA',startDate:'2020-01-01',password,shiftId:Number(shift),departmentId}),201);
+    await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);return e;
+  }
+  const hr=await person('qa-hr','QA-HR','QA Human Resources',dept.id);
+  const finance=await person('qa-finance','QA-FIN','QA Finance',dept.id);
+  const employee=await person('qa-traveler','QA-001','QA Traveler',dept.id);
+  const scoped=await person('qa-reader','QA-002','QA Reader',dept.id);
+  const outside=await person('qa-private','QA-999','QA Restricted Traveler',other.id);
+  for(const [e,role] of [[hr,'hr'],[finance,'finance']])await q('INSERT INTO access_grants(user_id,access_role,granted_by_user_id) VALUES($1,$2,$3)',[e.userId,role,root.id]);
+  const role=await reply(admin.post('/api/custom-access/roles').send({name:'QA per diem reader',activities:['per_diem.read']}),201);
+  await reply(admin.post('/api/custom-access/employees/'+scoped.id+'/custom-grants').send({roleId:role.id,scopeType:'employees',departmentIds:[],employeeIds:[employee.id]}),201);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base='http://127.0.0.1:'+server.address().port;config.frontendUrl=base;
+  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+  async function login(username,area='hr'){
+    const ctx=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
+    const page=await ctx.newPage();page.setDefaultTimeout(30000);
+    page.on('pageerror',error=>problems.push(username+': '+error.message));
+    page.on('response',res=>{if(res.url().includes('/api/')&&res.status()>=500)problems.push(username+': '+res.status()+' '+res.url());});
+    await page.goto(base+'/'+area+'/per-diem');
+    await page.getByLabel('Username').fill(username);await page.locator('input[type=password]').fill(password);
+    await click(page,'Sign in');await visible(page.getByRole('heading',{name:'Per Diem Management',exact:true}));
+    return page;
+  }
+  const a=await login('qa-admin');
+  await click(a,'Per diem rates');await click(a,'Add rate');
+  await dialog(a).getByLabel('Travel type',{exact:true}).selectOption('domestic');
+  await dialog(a).getByLabel('Destination',{exact:true}).fill('QA Hawassa');
+  await dialog(a).getByLabel('Daily rate (ETB)').fill('1500.25');
+  await inside(a,'Save');await dialog(a).waitFor({state:'hidden'});
+  await visible(a.getByRole('row').filter({hasText:'QA Hawassa'}));
+  log('PASS: Admin created a configurable rate through the actual UI');
+  const h=await login('qa-hr');
+  await click(h,'New request');
+  await dialog(h).getByLabel('Search employee ID or name').fill('QA-001');
+  await dialog(h).getByLabel('Matching employees').selectOption(String(employee.id));
+  const rate=(await reply(admin.get('/api/per-diem/rates?search=QA%20Hawassa'))).items[0];
+  await dialog(h).getByLabel('Matching rates').selectOption(String(rate.id));
+  await dialog(h).getByLabel('Departure date').fill(departure);await dialog(h).getByLabel('Return date').fill(today);
+  await dialog(h).getByLabel('Eligible days').fill('2');
+  await dialog(h).getByLabel('Travel purpose').fill('QA field visit');
+  await visible(dialog(h).getByText('ETB 3,000.50',{exact:true}));
+  await inside(h,'Save draft');await visible(dialog(h).getByRole('button',{name:'Submit for approval',exact:true}));
+  const requestCode=await dialog(h).getByRole('heading',{level:2}).innerText();
+  await inside(h,'Submit for approval');await inside(h,'Submit for approval');
+  await visible(dialog(h).getByText('Pending approval',{exact:true}));
+  assert.equal(await dialog(h).getByRole('button',{name:'Approve',exact:true}).count(),0);
+  await capture(h,'01-pending-approval');await dismiss(h);
+  log('PASS: HR searched for employee/rate, registered an exact draft and submitted without self-approval');
+  await click(a,'Travel requests');
+  async function openRequest(p){
+    await p.getByLabel('Search per diem requests').fill(requestCode);
+    await p.getByRole('row').filter({hasText:requestCode}).getByRole('button',{name:'View'}).click();
+    await visible(dialog(p).getByRole('heading',{name:requestCode,exact:true}));
+  }
+  await openRequest(a);await inside(a,'Approve');await inside(a,'Approve request');
+  await visible(dialog(a).getByText('Approved',{exact:true}));await dismiss(a);
+  const f=await login('qa-finance','finance');await openRequest(f);
+  await inside(f,'Record advance');
+  await dialog(f).getByLabel('Advance amount (ETB)').fill('1000.01');
+  await dialog(f).getByLabel('Payment method').selectOption('cash');
+  await dialog(f).getByLabel('Payment reference').fill('QA-ADV-1');
+  await dialog(f).getByLabel('I confirm that this advance has actually been paid.').check();
+  await inside(f,'Record confirmed advance');
+  await visible(dialog(f).getByText('QA-ADV-1',{exact:true}));
+  await inside(f,'Prepare reconciliation');
+  await dialog(f).getByLabel('Reason / verification note').fill('QA actual travel verified');
+  await dialog(f).getByLabel('Supporting record reference').fill('QA-TRAVEL-1');
+  await visible(dialog(f).getByText('ETB 2,000.49',{exact:true}));
+  await inside(f,'Save reconciliation');
+  await visible(dialog(f).getByText('Awaiting confirmation',{exact:true}));
+  assert.equal(await dialog(f).getByRole('button',{name:'Confirm settlement',exact:true}).count(),0);
+  await capture(f,'02-reconciliation-pending');await dismiss(f);
+  await openRequest(a);await inside(a,'Confirm settlement');
+  await dialog(a).getByLabel('Transfer method').selectOption('cash');
+  await dialog(a).getByLabel('Payment / refund reference').fill('QA-FINAL-1');
+  await dialog(a).getByLabel('I confirm the exact additional payment has been made.').check();
+  await inside(a,'Confirm final settlement');await visible(dialog(a).getByText('QA-FINAL-1',{exact:true}));
+  await dismiss(a);await click(a,'Settlements');
+  await visible(a.getByRole('row').filter({hasText:requestCode}).getByText('Settled',{exact:true}));
+  log('PASS: independent approval, actual advance, reconciliation and final settlement through browser; preparer cannot confirm');
+  const restrictedRate=await reply(admin.post('/api/per-diem/rates').send({travelType:'domestic',destination:'QA Private Destination',dailyRateMinor:180000}),201);
+  const hrApi=await signIn(apiApp,{username:'qa-hr',password});
+  await reply(hrApi.post('/api/per-diem').send({employeeId:outside.id,rateId:restrictedRate.id,rateVersion:restrictedRate.version,purpose:'QA restricted trip',departureDate:departure,returnDate:today,eligibleDays:2}),201);
+  const s=await login('qa-reader');
+  await visible(s.getByRole('row').filter({hasText:requestCode}));
+  assert.equal(await s.getByText('QA Restricted Traveler',{exact:true}).count(),0);
+  assert.equal(await s.getByRole('button',{name:'New request',exact:true}).count(),0);
+  await click(s,'Per diem rates');await visible(s.getByText('QA Hawassa',{exact:true}));
+  assert.equal(await s.getByRole('button',{name:'Add rate',exact:true}).count(),0);
+  const ordinary=await signIn(apiApp,{username:'qa-traveler',password});
+  await reply(ordinary.get('/api/per-diem'),403);
+  await reply(ordinary.get('/api/reports/analytics/per-diem-portfolio'),403);
+  log('PASS: scoped reader cannot see another employee trip or write; ordinary employee denied');
+  // Use the real reports page, save a view, drill to the table and download.
+  await a.goto(base+'/hr/reports');
+  await visible(a.getByRole('button',{name:/Switch to .* theme/}));
+  if(await a.evaluate(()=>document.documentElement.dataset.theme)==='dark')await a.getByRole('button',{name:'Switch to light theme'}).click();
+  await a.getByLabel('Category',{exact:true}).filter({visible:true}).selectOption('Per diem');
+  await a.getByLabel('Analysis',{exact:true}).selectOption('per-diem-expenditure');
+  await visible(a.getByRole('heading',{name:'Monthly confirmed entitlement'}));
+  await a.getByLabel('Destination',{exact:true}).filter({visible:true}).selectOption('QA Hawassa');
+  await click(a,'Apply');
+  await visible(a.getByText('QA Hawassa',{exact:true}).first());
+  await visible(a.getByRole('heading',{name:'Monthly cash payments and refunds'}));
+  await click(a,'Save view');await dialog(a).getByLabel('View name').fill('QA travel expenditure');await inside(a,'Save view');
+  await dialog(a).waitFor({state:'hidden'});
+  assert.equal(await a.evaluate(()=>document.documentElement.dataset.theme),'light');
+  await capture(a,'03-bi-day');
+  const toggle=a.getByRole('button',{name:/Switch to .* theme/});await toggle.click();
+  assert.equal(await a.evaluate(()=>document.documentElement.dataset.theme),'dark');
+  await capture(a,'04-bi-night');
+  await a.getByLabel('Export format').selectOption('pdf');
+  await downloaded(a,()=>click(a,'Export analytics'),'analytics.pdf');
+  await a.getByLabel('Export format').selectOption('xlsx');
+  await downloaded(a,()=>click(a,'Export analytics'),'analytics.xlsx');
+  await click(a,'View activity report');
+  await visible(a.getByRole('heading',{name:'Per diem cash movements & confirmed entitlement',exact:true}));
+  const activity=await reply(admin.get('/api/reports/per-diem-activity/preview?destination=QA%20Hawassa&from='+month+'-01&to='+today));
+  assert.equal(activity.total,3);
+  const totals=Object.fromEntries(activity.summaryMetrics.map(x=>[x.label,x.value]));
+  assert.equal(totals['Cash paid (ETB)'],'3,000.50');assert.equal(totals['Confirmed entitlement (ETB)'],'3,000.50');
+  await click(a,'Export');await downloaded(a,()=>click(a,'PDF'),'activity.pdf');
+  await click(a,'Export');await downloaded(a,()=>click(a,'Excel'),'activity.xlsx');
+  const register=(await a.request.get(base+'/api/reports/per-diem-register/export.pdf?destination=QA%20Hawassa'));
+  assert.ok(register.ok());await fs.writeFile(path.join(artifacts,'register.pdf'),await register.body());
+  log('PASS: BI filter/save, drill-through to detailed report, actual Excel and PDF downloads');
+  await a.setViewportSize({width:390,height:844});await a.goto(base+'/hr/per-diem');await visible(a.getByRole('heading',{name:'Per Diem Management',exact:true}));
+  await a.getByRole('row').filter({hasText:requestCode}).waitFor({state:'visible'});
+  assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile page must not overflow');
+  await capture(a,'05-mobile-register');
+  await noPayroll();
+  assert.deepEqual(problems,[]);
+  log('PASS: 390px viewport, no page overflow or uncaught browser/API errors; payroll unchanged');
+  log('Artifacts: '+artifacts);
+} catch(error) {
+  if(browser)for(const [i,ctx] of browser.contexts().entries())for(const p of ctx.pages())await capture(p,'failure-'+i).catch(()=>{});
+  throw error;
+} finally {
+  await browser?.close();await new Promise(resolve=>server.close(resolve));await db.close();
+}

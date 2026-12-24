@@ -1,4 +1,4 @@
-# Per Diem Management — Phases 1–5
+# Per Diem Management — Phases 1–6
 
 Phase 1 adds an independent, initially empty PostgreSQL foundation through migration
 `051_per_diem_foundation.sql`. It does not create payroll entries, payments, settlements
@@ -144,6 +144,53 @@ registration also requires employee-read access and override permission is check
   their own exports. Migration 054 adds reporting indexes without editing records.
 - No payroll or external bank transfer is created. Currency remains ETB.
 
-## Remaining phase
+## Phase 6: regression and print verification
 
-6. Regression and browser verification.
+- All 16 targeted embedded tests pass: complete Per Diem workflows, scoped access,
+  audits, saved BI views, export reconciliation, every advertised report (35)
+  preview/export, and the existing 1,000-employee export test.
+- Both wide Per Diem registers use landscape A3 PDF with opt-in cell text fitting
+  for dates, identifiers and amounts. Other reports keep A4 and their existing
+  behavior. Synthetic register, activity and analytics PDFs were rendered and
+  checked: dates, currency totals and request IDs are intact and protected
+  destinations/references are excluded. Analytics retains its existing A4 format.
+- Production frontend and backend builds pass; all 282 frontend tests and 418
+  offline rendering checks pass.
+- Full backend suite before the catalog assertion correction: 561 passed,
+  9 failed, 317 skipped. The corrected catalog test passes on rerun. The other
+  eight failures were reproduced against main (three employee attachment and
+  five training/migration fixture failures). They are not fixed by this feature.
+- Optional embedded compatibility sweep for tests that require a database:
+  186 passed, 128 failed, and 13 native multi-connection scenarios were excluded.
+  A six-test sample of legacy failures also failed on main; the entire sweep
+  has not been baseline-verified. This is not equivalent to a native PostgreSQL
+  run. The full standard suite still needs an available TEST_DATABASE_URL.
+
+### Reproducible final checks
+
+From the repository root:
+
+```sh
+npm --prefix frontend run build
+npm --prefix backend run build
+(cd backend && node --test tests/perDiemFoundationEmbedded.test.js tests/reportsRolloutEmbedded.test.js)
+```
+
+Set PER_DIEM_PDF_ARTIFACTS to a writable directory to retain synthetic PDFs.
+When Poppler's pdftotext is available the targeted tests assert exact extracted
+amounts, dates, identifiers and absence of sensitive details.
+
+The optional browser regression uses an isolated in-memory PGlite database,
+synthetic users, a loopback server and the real built frontend. Install
+Playwright separately (or set PLAYWRIGHT_MODULE to its module path), provide
+its Chromium installation or set CHROMIUM_PATH to an executable, then run:
+
+```sh
+node backend/test-support/per-diem-browser.mjs
+```
+
+Set PER_DIEM_BROWSER_ARTIFACTS to retain screenshots and downloads. The browser
+script's fixture initialization succeeded but the local Chromium executable was
+missing; the live UI assertions (including light/dark and mobile) remain
+unverified. Run the browser and native PostgreSQL checks before production
+deployment. No production employee data was accessed or changed.

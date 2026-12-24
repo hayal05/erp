@@ -1,6 +1,8 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import {PGlite} from '@electric-sql/pglite';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
 import {activityScopePlan} from '../../shared/accessActivities.mjs';
@@ -437,14 +439,36 @@ test('Phase 5: scope applies to destinations, saved views, all exported rows and
  await all.xlsx.load(await binary(ordinary,base+'per-diem-activity/export.xlsx'+range+'&pageSize=1'));
  const summary=JSON.stringify(all.getWorksheet('Overview').getSheetValues());
  assert.ok(summary.includes('4,001.00'));assert.ok(!JSON.stringify(all.getWorksheet('Per diem').getSheetValues()).includes('Refund receipt'));
- assert.ok((await binary(ordinary,base+'per-diem-register/export.pdf?destination=Reconcile-Multicase')).subarray(0,5).equals(Buffer.from('%PDF-')));
+ const pdfs={
+  'register.pdf':await binary(ordinary,base+'per-diem-register/export.pdf?destination=Reconcile-Multicase'),
+  'activity.pdf':await binary(ordinary,base+'per-diem-activity/export.pdf'+range)
+ };
  const flow=new ExcelJS.Workbook(),period='?destination=Reconcile-Multicase&fromMonth='+month+'&toMonth='+month+'&comparison=none&datasetKey=currency%3AETB';
  await flow.xlsx.load(await binary(ordinary,base+'analytics/per-diem-expenditure/export.xlsx'+period));
  const values=flow.getWorksheet('Analytics data').getSheetValues().slice(2).map(r=>r.slice(1));
  const metric=key=>values.find(r=>r[1]==='Overview'&&r[2]==='Current'&&r[4]===key)?.[5];
  assert.equal(metric('Net cash outflow'),4001);assert.equal(metric('Confirmed entitlement'),4001);
  assert.ok(values.some(r=>r[1]==='Destination'&&r[2]==='Reconcile-Multicase'));
- assert.ok((await binary(ordinary,base+'analytics/per-diem-expenditure/export.pdf'+period)).subarray(0,5).equals(Buffer.from('%PDF-')));
+ pdfs['analytics.pdf']=await binary(ordinary,base+'analytics/per-diem-expenditure/export.pdf'+period);
+ for(const [name,bytes] of Object.entries(pdfs)){
+  assert.equal(bytes.subarray(0,5).toString(),'%PDF-',name);
+  const read=spawnSync('pdftotext',['-layout','-','-'],{input:bytes,encoding:'utf8'});
+  if(!read.error){
+   assert.equal(read.status,0,read.stderr);
+   assert.ok(read.stdout.replace(/\s+/g,' ').includes('4,001.00'),name+' exact entitlement total');
+   assert.ok(!read.stdout.includes('Restricted-destination')&&!read.stdout.includes('Refund receipt'),name+' protected details omitted');
+   if(name!=='analytics.pdf'){
+    assert.match(read.stdout,/PD-\d{6}/,name+' request IDs stay intact');
+    assert.ok(read.stdout.includes('2,000.50')&&read.stdout.includes(name==='register.pdf'?'2026-12-10':today),name+' dates and money stay intact');
+    assert.ok(read.stdout.includes('Currency')&&read.stdout.includes('Domestic'),name+' readable travel type and currency');
+   }
+  }
+  // Opt-in QA artifacts from synthetic fixtures only. No employee data is used.
+  if(process.env.PER_DIEM_PDF_ARTIFACTS){
+   await fs.mkdir(process.env.PER_DIEM_PDF_ARTIFACTS,{recursive:true});
+   await fs.writeFile(path.join(process.env.PER_DIEM_PDF_ARTIFACTS,name),bytes);
+  }
+ }
  const audit=await reply(admin.get('/api/audit-history?area=per_diem&pageSize=100'));
  assert.ok(audit.items.some(r=>r.action==='report.export'&&r.recordId==='per-diem-expenditure'));
  assert.ok(audit.items.filter(r=>r.action==='report.export').every(r=>r.recordId.startsWith('per-diem-')));
