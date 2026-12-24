@@ -10,6 +10,7 @@ const extra=(entity,permission,domains,fields)=>({entity,fields,allowed:user=>ha
 const appraisalConfigure=user=>hasPermission(user,'appraisals.configure')&&hasPermission(user,'audit.hr')&&permissionScope(user,'appraisals.configure')===null&&permissionScope(user,'audit.hr')===null;
 const letterConfigure=user=>hasPermission(user,'letters.templates.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'letters.templates.manage')===null&&permissionScope(user,'audit.hr')===null;
 const staffLoanConfigure=user=>hasPermission(user,'staff_loans.types.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'staff_loans.types.manage')===null&&permissionScope(user,'audit.hr')===null;
+const perDiemConfigure=user=>hasPermission(user,'per_diem.rates.manage')&&hasPermission(user,'audit.hr')&&permissionScope(user,'per_diem.rates.manage')===null&&permissionScope(user,'audit.hr')===null;
 const staffLoanAuditPairs=[['staff_loans.manage','audit.hr'],['staff_loans.approve','audit.hr'],['staff_loans.disburse','audit.finance'],['staff_loans.repay','audit.finance'],['staff_loans.adjust','audit.hr'],['payroll.pay','audit.finance']];
 const staffLoanAuditGrants=user=>staffLoanAuditPairs.filter(([p,a])=>hasPermission(user,p)&&hasPermission(user,a)&&hasPermission(user,'staff_loans.read'));
 const appraisalReview=user=>hasPermission(user,'audit.hr')&&['appraisals.review','appraisals.approve'].some(p=>hasPermission(user,p));
@@ -36,6 +37,7 @@ const sources={
  attachment:record('employee_attachment'),employee:record('employee'),salary:record('salary_profile'),department:record('department'),position:record('position'),
  staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','schedulePrincipalMinor','scheduleRepaidMinor','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
  staff_loan_type:{entity:'staff_loan_type',fields:['name','description','active','version'],allowed:staffLoanConfigure},
+ per_diem_rate:{entity:'per_diem_rate',fields:['travelType','destination','dailyRateMinor','currencyCode','description','active','version'],allowed:perDiemConfigure},
  letter_document:extra('employee_letter','letters.read',['audit.hr'],['kind','status','reference','version']),
  letter_template:{entity:'letter_template',fields:['name','kind','active','version'],allowed:letterConfigure},
  letter_settings:{entity:'letter_settings',fields:['companyName','referencePrefix','version'],allowed:letterConfigure},
@@ -55,7 +57,7 @@ const sources={
  request:extra('change_request','approvals.read',['audit.hr','audit.finance'],['department','requestedBy']),
 };
 export const AUDIT_AREAS={
- all:Object.keys(sources),staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
+ all:Object.keys(sources),per_diem:['per_diem_rate'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
  employees_progress:['employee'],appraisals:['appraisal_template','appraisal_cycle','appraisal_review'],leave:['leave','balance','leave_type'],announcements:['announcement'],payroll:['payroll','entry','deduction'],
  payroll_settings:['calculation','brackets','tax'],settlements:['settlement'],access:['access','custom_role','custom_grant'],settings:['shift','holiday'],approvals:['request'],
 };
