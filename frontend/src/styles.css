@@ -1431,6 +1431,9 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .per-diem-page, .per-diem-register, .per-diem-rates { min-width:0; grid-template-columns:minmax(0,1fr); }
 .per-diem-register > .table-wrap .table { min-width:1450px; }
 .per-diem-rates > .table-wrap .table { min-width:580px; }
+.per-diem-settlements > .table-wrap .table { min-width:1250px; }
+.per-diem-reconciliation-preview { display:grid; gap:var(--space-sm); }
+.per-diem-reconciliation-preview .per-diem-result { padding-top:var(--space-sm); border-top:1px solid var(--border); }
 .per-diem-register > .table-wrap td:not(.nowrap):not(.num):not(.table-action-cell) { overflow-wrap:anywhere; }
 .per-diem-summary { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:var(--space-md); }
 .per-diem-metric { display:grid; gap:4px; min-width:0; }
