@@ -1,4 +1,4 @@
-# Per Diem Management — Phases 1–4
+# Per Diem Management — Phases 1–5
 
 Phase 1 adds an independent, initially empty PostgreSQL foundation through migration
 `051_per_diem_foundation.sql`. It does not create payroll entries, payments, settlements
@@ -122,7 +122,28 @@ registration also requires employee-read access and override permission is check
   bank integration or authorization to pay. No payroll entries, deductions or
   existing payroll-settlement records are created.
 
-## Remaining phases
+## Phase 5: reports and business intelligence
 
-5. Reports, BI and expanded activity coverage.
+- Reports → Per diem offers the travel and settlement register (optional planned
+  departure range) and cash movements & confirmed entitlement register (required
+  actual activity date range). Employee ID, employee, department, trip, destination
+  and status/amount fields are separate. Aggregates cover every filtered row,
+  independently of pagination. Exports reuse the exact scope and filters.
+- BI offers a current approved-trip portfolio with open advances, awaiting
+  confirmation, additional amounts due, refunds due and confirmed entitlement,
+  and a monthly expenditure and cash-flow analysis with comparison, department,
+  destination and travel type breakdowns. Cash paid includes advances and confirmed
+  additional transfers; net cash outflow subtracts confirmed refunds. Entitlement
+  is counted once on the company-local final confirmation date, separately from
+  cash. Zero-transfer closures still count toward confirmed trips.
+- Employee-scoped per_diem.read is required before querying reports, lookups, BI
+  or exports. Saved views and drill-downs cannot widen that scope. Historical
+  destination and rate are retained; department reflects current assignments.
+  Excel and PDF exports are supported, capped by existing report limits. Per diem
+  exports appear in the permitted audit activity history; scoped auditors see only
+  their own exports. Migration 054 adds reporting indexes without editing records.
+- No payroll or external bank transfer is created. Currency remains ETB.
+
+## Remaining phase
+
 6. Regression and browser verification.
