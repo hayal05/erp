@@ -11,16 +11,17 @@ import {usePermission} from '../api/auth.jsx';
 import {useToast} from '../components/Toast.jsx';
 import {post,patch} from '../api/client.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
-import {travelOptions,statusOptions,travelLabel,statusLabel,statusTone,moneyText,formatPerDiemTotal,draftForm,updateTripDate,parseDraft,rateForm,parseRateForm} from './perDiemForm.js';
+import {travelOptions,statusOptions,travelLabel,statusLabel,statusTone,moneyText,formatPerDiemTotal,draftForm,updateTripDate,parseDraft,rateForm,parseRateForm,paymentOptions,paymentMethods,paymentLabel,paymentMethodLabel,advanceForm,parseAdvance} from './perDiemForm.js';
 
 const PATH='/per-diem',PAGE=20;
 const money=n=>'ETB '+moneyText(n);
 const errorText=e=>Object.values(e.fields??{})[0]||e.message;
 const Status=({value})=><Badge tone={statusTone(value)}>{statusLabel(value)}</Badge>;
+const PaymentStatus=({value})=><Badge tone={value==='recorded'?'ok':value==='awaiting'?'warn':'neutral'}>{paymentLabel(value)}</Badge>;
 function Summary({summary,loading}){
   const s=summary??{};
   return <div className="per-diem-summary" aria-label="Summary for filtered per diem requests" aria-busy={loading||undefined}>
-    {[['Travel requests',s.total],['Drafts',s.drafts],['Pending approval',s.pending],['Requested (ETB)',s.requestedMinor==null?null:formatPerDiemTotal(s.requestedMinor)]].map(([label,value])=>
+    {[['Travel requests',s.total],['Drafts',s.drafts],['Pending approval',s.pending],['Requested (ETB)',s.requestedMinor==null?null:formatPerDiemTotal(s.requestedMinor)],['Awaiting advance',s.awaitingPayment],['Advances (ETB)',s.advancedMinor==null?null:formatPerDiemTotal(s.advancedMinor)]].map(([label,value])=>
       <div className="card per-diem-metric" key={label}><small className="muted">{label}</small><strong>{loading?'—':value??'—'}</strong></div>)}
   </div>;
 }
@@ -33,8 +34,8 @@ export default function PerDiem(){
 }
 function Requests(){
   const manage=usePermission('per_diem.manage'),employeeRead=usePermission('employees.read');
-  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[travelType,setTravelType]=useState(''),[status,setStatus]=useState(''),[dialog,setDialog]=useState(null);
-  const list=useResource(PATH,{page,pageSize:PAGE,search,travelType,status});
+  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[travelType,setTravelType]=useState(''),[status,setStatus]=useState(''),[paymentStatus,setPaymentStatus]=useState(''),[dialog,setDialog]=useState(null);
+  const list=useResource(PATH,{page,pageSize:PAGE,search,travelType,status,paymentStatus});
   const columns=[
     {key:'requestCode',header:'Request ID',render:r=><strong className="nowrap">{r.requestCode}</strong>},
     {key:'employeeCode',header:'Employee ID',className:'nowrap'},
@@ -49,6 +50,9 @@ function Requests(){
     {key:'dailyRateMinor',header:'Daily rate (ETB)',align:'num',render:r=><>{moneyText(r.dailyRateMinor)}{r.dailyRateMinor!==r.configuredRateMinor&&<small className="muted block">Override</small>}</>},
     {key:'totalMinor',header:'Total (ETB)',align:'num',render:r=>moneyText(r.totalMinor)},
     {key:'status',header:'Status',render:r=><Status value={r.status}/>},
+    {key:'paymentStatus',header:'Payment',render:r=><PaymentStatus value={r.paymentStatus}/>},
+    {key:'advanceMinor',header:'Advance (ETB)',align:'num',render:r=>r.advanceMinor?moneyText(r.advanceMinor):'—'},
+    {key:'advancePaidOn',header:'Payment date',className:'nowrap',render:r=>r.advancePaidOn||'—'},
     {key:'actions',align:'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>View</Button>}
   ];
   function saved(request){list.reload();setPage(1);setDialog({kind:'detail',id:request.id});}
@@ -58,14 +62,15 @@ function Requests(){
       <Field label="Search per diem requests" type="search" placeholder="Request ID, employee ID, name or destination" value={search} maxLength={160} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
       <Field as="select" hideLabel label="Travel type" options={travelOptions} placeholder="All travel types" value={travelType} onChange={e=>{setTravelType(e.target.value);setPage(1);}}/>
       <Field as="select" hideLabel label="Status" options={statusOptions} placeholder="All statuses" value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}/>
+      <Field as="select" hideLabel label="Payment status" options={paymentOptions} placeholder="All payments" value={paymentStatus} onChange={e=>{setPaymentStatus(e.target.value);setPage(1);}}/>
       {manage&&employeeRead&&<Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16}/> New request</Button>}
     </PageToolbar>
     <Table caption="Per diem travel requests" columns={columns} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No per diem requests found."/>
     <Pager page={page} pageSize={PAGE} total={list.data?.total??0} onPage={setPage} loading={list.loading} error={list.error}/>
     {dialog?.kind==='new'&&<DraftEditor onClose={()=>setDialog(null)} onSaved={saved}/>}
     {dialog?.kind==='edit'&&<DraftEditor key={dialog.request.id} request={dialog.request} onClose={()=>setDialog({kind:'detail',id:dialog.request.id})} onSaved={saved}/>}
-    {dialog?.kind==='detail'&&<RequestDetail key={dialog.id} id={dialog.id} onClose={()=>setDialog(null)} onEdit={request=>setDialog({kind:'edit',request})} onCancel={request=>setDialog({kind:'cancel',request})}/>}
-    {dialog?.kind==='cancel'&&<CancelDraft request={dialog.request} onClose={()=>setDialog({kind:'detail',id:dialog.request.id})} onSaved={saved}/>}
+    {dialog?.kind==='detail'&&<RequestDetail key={dialog.id} id={dialog.id} onClose={()=>setDialog(null)} onEdit={request=>setDialog({kind:'edit',request})} onAction={(action,request)=>setDialog({kind:'workflow',action,request})}/>}
+    {dialog?.kind==='workflow'&&<WorkflowDialog action={dialog.action} request={dialog.request} onClose={()=>setDialog({kind:'detail',id:dialog.request.id})} onSaved={saved}/>}
   </div>;
 }
 function Matches({kind,search,page,onPage,onChoose,disabled}){
@@ -139,13 +144,17 @@ function DraftEditor({request,onClose,onSaved}){
     </form>
   </Modal>;
 }
-function RequestDetail({id,onClose,onEdit,onCancel}){
+function RequestDetail({id,onClose,onEdit,onAction}){
   const resource=useResource(PATH+'/'+id),r=resource.data;
   const available=r&&!resource.loading&&!resource.error;
   return <Modal wide open title={r?.requestCode??'Per diem request'} onClose={onClose} footer={<>
     <Button onClick={onClose}>Close</Button>
-    {available&&r.canCancel&&<Button variant="danger" onClick={()=>onCancel(r)}>Cancel draft</Button>}
-    {available&&r.canEdit&&<Button variant="primary" onClick={()=>onEdit(r)}>Edit draft</Button>}
+    {available&&r.canCancel&&<Button variant="danger" onClick={()=>onAction('cancel',r)}>{r.status==='draft'?'Cancel draft':'Withdraw request'}</Button>}
+    {available&&r.canReject&&<Button variant="danger" onClick={()=>onAction('reject',r)}>Reject</Button>}
+    {available&&r.canEdit&&<Button onClick={()=>onEdit(r)}>Edit draft</Button>}
+    {available&&r.canSubmit&&<Button variant="primary" onClick={()=>onAction('submit',r)}>Submit for approval</Button>}
+    {available&&r.canApprove&&<Button variant="primary" onClick={()=>onAction('approve',r)}>Approve</Button>}
+    {available&&r.canPay&&<Button variant="primary" onClick={()=>onAction('pay',r)}>Record advance</Button>}
   </>}>
     <ResourceState {...resource} onRetry={resource.reload}/>
     {available&&<div className="stack">
@@ -156,21 +165,61 @@ function RequestDetail({id,onClose,onEdit,onCancel}){
         {r.overrideReason&&<div className="full"><dt>Rate override reason</dt><dd>{r.overrideReason}</dd></div>}
         <div className="full"><dt>Travel purpose</dt><dd>{r.purpose}</dd></div>{r.remarks&&<div className="full"><dt>Remarks</dt><dd>{r.remarks}</dd></div>}
       </dl>
+      {r.status==='approved'&&<FormSection title="Advance payment">
+        <div className="row between wrap"><PaymentStatus value={r.paymentStatus}/>{r.advance&&<strong>{money(r.advance.amountMinor)}</strong>}</div>
+        {r.advance&&<dl className="per-diem-details">
+          {[['Payment date',r.advance.paidOn],['Method',paymentMethodLabel(r.advance.paymentMethod)],['Payment reference',r.advance.paymentReference],['Recorded by',r.advance.recordedBy]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          {r.advance.note&&<div className="full"><dt>Payment note</dt><dd>{r.advance.note}</dd></div>}
+        </dl>}
+        {!r.advance&&<small className="muted">No confirmed advance has been recorded.</small>}
+      </FormSection>}
+      {!!r.history?.length&&<FormSection title="Workflow history">
+        <Table caption="Per diem workflow history" rows={r.history} columns={[
+          {key:'action',header:'Action',render:e=>workflowLabels[e.action]||e.action},
+          {key:'actorName',header:'By',render:e=>e.actorName||'System / not recorded'},
+          {key:'occurredAt',header:'Recorded at (UTC)',render:e=>e.occurredAt?new Date(e.occurredAt).toISOString().slice(0,16).replace('T',' '):'—'},
+          {key:'note',header:'Note',render:e=>e.note||'—'}
+        ]}/>
+      </FormSection>}
     </div>}
   </Modal>;
 }
-function CancelDraft({request,onClose,onSaved}){
-  const [reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+const workflowLabels={submit:'Submitted',approve:'Approved',reject:'Rejected',cancel:'Cancelled',pay:'Advance recorded'};
+function WorkflowDialog({action,request,onClose,onSaved}){
+  const isPayment=action==='pay',reasonRequired=['cancel','reject'].includes(action);
+  const [form,setForm]=useState(()=>isPayment?advanceForm(request):{note:''}),[fields,setFields]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const title=action==='cancel'?(request.status==='draft'?'Cancel draft':'Withdraw request'):
+    {submit:'Submit for approval',approve:'Approve request',reject:'Reject request',pay:'Record confirmed advance'}[action];
+  const instructions={submit:'Submitting locks the travel terms for independent review.',approve:'Approve these saved travel terms. Approval does not release funds.',
+    reject:'Reject this request. The submitted terms and reason will be kept in history.',cancel:'The request will be cancelled and retained in history.',
+    pay:'Confirm an actual payment already made outside the ERP. This does not initiate a bank transfer or affect payroll.'};
+  const set=(key,value)=>{setForm(f=>({...f,[key]:value}));setFields({});};
   async function submit(e){
-    e.preventDefault();if(busy)return;if(!reason.trim()){setError('Enter a cancellation reason');return;}setBusy(true);setError('');
-    try{onSaved(await post(PATH+'/'+request.id+'/cancel',{version:request.version,reason:reason.trim()}));}
-    catch(e){setError(errorText(e));setBusy(false);}
+    e.preventDefault();if(busy)return;setError('');
+    const parsed=isPayment?parseAdvance(form,request):{fields:reasonRequired&&!form.note.trim()?{note:'Enter a reason'}:{},
+      body:{version:request.version,...(action==='cancel'?{reason:form.note.trim()}:{note:form.note.trim()})}};
+    setFields(parsed.fields);if(Object.keys(parsed.fields).length)return;
+    setBusy(true);
+    try{onSaved(await post(PATH+'/'+request.id+'/'+action,parsed.body));}
+    catch(e){setError(errorText(e));setFields(e.fields??{});setBusy(false);}
   }
-  return <Modal confirmation open title="Cancel per diem draft" onClose={onClose} dismissible={!busy} footer={<>
-    <Button disabled={busy} onClick={onClose}>Back</Button><Button variant="danger" type="submit" form="per-diem-cancel" busy={busy}>Cancel draft</Button>
+  return <Modal wide={isPayment} confirmation={!isPayment} open title={title} onClose={onClose} dismissible={!busy} footer={<>
+    <Button disabled={busy} onClick={onClose}>Back</Button>
+    <Button variant={reasonRequired?'danger':'primary'} type="submit" form="per-diem-workflow" busy={busy}>{title}</Button>
   </>}>
-    <form id="per-diem-cancel" className="stack" onSubmit={submit} noValidate><p>{request.requestCode} · {request.employeeName}</p><p>The draft will be cancelled and retained in history.</p>
-      <Field label="Reason" required as="textarea" rows={3} maxLength={1000} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/>
+    <form id="per-diem-workflow" className="stack" onSubmit={submit} noValidate>
+      <p>{request.requestCode} · {request.employeeName}</p>
+      <div className="card per-diem-result"><span className="muted">Request total</span><strong>{money(request.totalMinor)}</strong></div>
+      <p>{instructions[action]}</p>
+      {isPayment&&<div className="form-grid">
+        <Field label="Advance amount (ETB)" inputMode="decimal" required value={form.amount} disabled={busy} error={fields.amountMinor} onChange={e=>set('amount',e.target.value)}/>
+        <Field label="Payment date" type="date" required min={request.approvalDate??undefined} max={request.companyToday??undefined} value={form.paidOn} disabled={busy} error={fields.paidOn} onChange={e=>set('paidOn',e.target.value)}/>
+        <Field as="select" label="Payment method" placeholder="Select method" options={paymentMethods} required value={form.paymentMethod} disabled={busy} error={fields.paymentMethod} onChange={e=>set('paymentMethod',e.target.value)}/>
+        <Field label="Payment reference" required maxLength={200} value={form.paymentReference} disabled={busy} error={fields.paymentReference} onChange={e=>set('paymentReference',e.target.value)}/>
+      </div>}
+      <Field label={reasonRequired?'Reason':'Note'} required={reasonRequired} as="textarea" rows={3} maxLength={1000} value={form.note} disabled={busy} error={fields.note??fields.reason} onChange={e=>set('note',e.target.value)}/>
+      {isPayment&&<><label className="row"><input type="checkbox" checked={form.confirmed} disabled={busy} onChange={e=>set('confirmed',e.target.checked)}/> I confirm that this advance has actually been paid.</label>
+        {fields.confirmed&&<small className="field-error" role="alert">{fields.confirmed}</small>}</>}
       {error&&<p className="form-error" role="alert">{error}</p>}
     </form>
   </Modal>;
