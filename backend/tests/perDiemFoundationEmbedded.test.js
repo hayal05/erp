@@ -28,6 +28,7 @@ before(async()=>{
  existingRole=await reply(admin.post('/api/custom-access/roles').send({name:'Existing reader',activities:['employees.read']}),201);
  const unchanged=await Promise.all(['employees','payroll_periods','payroll_entries','staff_loans','custom_access_roles'].map(count));
  await db.exec(await fs.readFile(new URL('051_per_diem_foundation.sql',dir),'utf8'));
+ await db.exec(await fs.readFile(new URL('052_per_diem_workflow.sql',dir),'utf8'));
  assert.deepEqual(await Promise.all(['employees','payroll_periods','payroll_entries','staff_loans','custom_access_roles'].map(count)),unchanged);
  const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped per diem',activities:['per_diem.read','per_diem.rates.manage']}),201);
  await reply(admin.post('/api/custom-access/employees/'+scopedEmployee.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
@@ -91,7 +92,7 @@ test('HR rate changes use independent approval and record audit history',async()
  const audit=await reply(admin.get('/api/audit-history?area=per_diem'));
  assert.ok(audit.items.some(r=>r.action==='per_diem_rate.create'));
  assert.ok(audit.items.some(r=>r.action==='per_diem_rate.update'&&r.changes.some(c=>c.field==='dailyRateMinor'&&c.to===170075)));
- await reply(finance.get('/api/audit-history?area=per_diem'),403);
+ assert.equal((await reply(finance.get('/api/audit-history?area=per_diem'))).total,0);
  await reply(scoped.get('/api/audit-history?area=per_diem'),403);
 });
 
@@ -107,9 +108,9 @@ test('trip snapshots retain historical rates, exact totals, constraints and inde
  for(const b of [{days:6},{days:0},{returnDate:'2026-11-30'},{daily:99},{reason:'Unnecessary'},{rateVersion:1},{configured:100},{destination:'Wrong'}])await assert.rejects(insert(b));
  const rec=(await insert()).rows[0];assert.equal(Number(rec.total_minor),850375);
  const override=(await insert({daily:200001,reason:'Approved policy exception'})).rows[0];assert.equal(Number(override.total_minor),1000005);
- await q("UPDATE per_diem_requests SET status='pending',submitted_by_user_id=$2,submitted_at=now() WHERE id=$1",[rec.id,root]);
- await assert.rejects(q("UPDATE per_diem_requests SET status='approved',approved_by_user_id=$2,approved_at=now() WHERE id=$1",[rec.id,root]));
- await q("UPDATE per_diem_requests SET status='approved',approved_by_user_id=$2,approved_at=now() WHERE id=$1",[rec.id,hrEmployee.userId]);
+ await q("UPDATE per_diem_requests SET status='pending',submitted_by_user_id=$2,submitted_at=now(),version=version+1 WHERE id=$1",[rec.id,root]);
+ await assert.rejects(q("UPDATE per_diem_requests SET status='approved',approved_by_user_id=$2,approved_at=now(),version=version+1 WHERE id=$1",[rec.id,root]));
+ await q("UPDATE per_diem_requests SET status='approved',approved_by_user_id=$2,approved_at=now(),version=version+1 WHERE id=$1",[rec.id,hrEmployee.userId]);
  await assert.rejects(q("UPDATE per_diem_requests SET daily_rate_minor=900,override_reason='Change' WHERE id=$1",[rec.id]));
  const updated=await reply(admin.patch(url+'/'+rate.id).send({version:rate.version,dailyRateMinor:190000,active:false}));
  assert.equal(updated.active,false);
@@ -167,4 +168,109 @@ test('Phase 2: scoped employees, exact draft registration, filters, rate overrid
  assert.ok(audit.items.every(r=>r.type==='per_diem_request'&&r.recordId!==String(other.id)));
  assert.ok(!JSON.stringify(audit).includes('Internal note'));
  assert.equal(await count('payroll_periods'),0);assert.equal(await count('payroll_entries'),0);
+});
+
+test('Phase 3: independent review, immutable submitted terms, scoped confirmation and one exact advance',async()=>{
+ const base='/api/per-diem';
+ const selected=await reply(admin.post(url).send({travelType:'domestic',destination:'Bahir Dar',dailyRateMinor:200005}),201);
+ const body={employeeId:employee.id,rateId:selected.id,rateVersion:selected.version,purpose:'Field visit',departureDate:'2026-12-10',returnDate:'2026-12-14',eligibleDays:4};
+ const route=(r,action)=>base+'/'+r.id+'/'+action;
+ const act=(client,r,action,extra={},status=200)=>reply(client.post(route(r,action)).send({version:r.version,...extra}),status);
+ const draft=await reply(hr.post(base).send(body),201);
+ assert.equal(draft.canSubmit,true);
+ await act(finance,draft,'submit',{},403);
+ await act(admin,draft,'approve',{},409);
+ await act(finance,draft,'pay',{amountMinor:10000,paidOn:draft.companyToday,paymentMethod:'cash',paymentReference:'Cash-1',confirmed:true},409);
+ const pending=await act(hr,draft,'submit',{note:'For review'});
+ assert.equal(pending.status,'pending');assert.equal(pending.canEdit,false);assert.equal(pending.canApprove,false);
+ assert.equal(pending.history.at(-1).action,'submit');
+ await act(hr,pending,'approve',{},403);
+ await act(hr,pending,'reject',{note:'Self review'},403);
+ await act(finance,pending,'approve',{},403);
+ await act(admin,draft,'approve',{},409);
+ await reply(hr.patch(base+'/'+draft.id).send({...body,version:pending.version,purpose:'Changed'}),409);
+ await assert.rejects(q("UPDATE per_diem_requests SET remarks='tampered' WHERE id=$1",[draft.id]));
+ await assert.rejects(q("UPDATE per_diem_requests SET status='approved',approved_by_user_id=$2,approved_at=now(),version=version+1 WHERE id=$1",[draft.id,employee.userId]));
+ const approved=await act(admin,pending,'approve',{note:'Approved travel'});
+ assert.equal(approved.status,'approved');assert.equal(approved.paymentStatus,'awaiting');assert.equal(approved.canPay,false);
+ assert.deepEqual(approved.history.map(h=>h.action),['submit','approve']);
+ assert.equal((await reply(finance.get(base+'/'+draft.id))).canPay,true);
+ assert.equal((await reply(finance.get(base+'?search='+draft.requestCode+'&paymentStatus=awaiting'))).summary.awaitingPayment,1);
+ await act(admin,approved,'pay',{amountMinor:10000,paidOn:approved.companyToday,paymentMethod:'cash',paymentReference:'Cash-1',confirmed:true},403);
+ await act(hr,approved,'cancel',{reason:'Not allowed after approval'},409);
+ const payment={amountMinor:300001,paidOn:approved.companyToday,paymentMethod:'bank_transfer',paymentReference:'TEST-TRANSFER-1',confirmed:true,note:'Bank confirmed'};
+ for(const invalid of [{amountMinor:0},{amountMinor:approved.totalMinor+1},{paidOn:'0001-01-01'},{paidOn:'9999-12-31'},{confirmed:false},{paymentReference:' '},{paymentMethod:'card'}]){
+  await act(finance,approved,'pay',{...payment,...invalid},400);
+ }
+ await act(hr,approved,'pay',payment,403);
+ await assert.rejects(q("INSERT INTO per_diem_advances(request_id,amount_minor,paid_on,payment_method,payment_reference,recorded_by_user_id) VALUES($1,1,$2,'cash','self',$3)",[approved.id,approved.companyToday,employee.userId]));
+ const paid=await act(finance,approved,'pay',payment);
+ assert.equal(paid.version,approved.version+1);assert.equal(paid.status,'approved');assert.equal(paid.paymentStatus,'recorded');assert.equal(paid.canPay,false);
+ assert.equal(paid.advance.amountMinor,300001);assert.equal(paid.advance.paymentReference,payment.paymentReference);assert.equal(paid.totalMinor,800020);
+ assert.deepEqual(paid.history.map(h=>h.action),['submit','approve','pay']);
+ await act(finance,approved,'pay',payment,409);
+ await act(finance,paid,'pay',payment,409);
+ await assert.rejects(q("UPDATE per_diem_advances SET amount_minor=1 WHERE request_id=$1",[paid.id]));
+ await assert.rejects(q("DELETE FROM per_diem_advances WHERE request_id=$1",[paid.id]));
+ await assert.rejects(q("INSERT INTO per_diem_advances(request_id,amount_minor,paid_on,payment_method,payment_reference,recorded_by_user_id) VALUES($1,1,$2,'cash','duplicate',$3)",[paid.id,approved.companyToday,financeEmployee.userId]));
+ const register=await reply(finance.get(base+'?search='+draft.requestCode+'&paymentStatus=recorded'));
+ assert.equal(register.total,1);assert.equal(register.summary.advancedMinor,'300001');assert.equal(register.summary.awaitingPayment,0);
+ assert.equal((await reply(finance.get(base+'?search='+draft.requestCode+'&paymentStatus=awaiting'))).total,0);
+ assert.equal(register.items[0].advancePaidOn,payment.paidOn);assert.ok(!Object.hasOwn(register.items[0],'advance'));
+ const audit=await reply(finance.get('/api/audit-history?area=per_diem'));
+ assert.ok(audit.items.some(e=>e.recordId===String(paid.id)&&e.action==='per_diem_request.pay'));
+ assert.ok(audit.items.every(e=>e.action==='per_diem_request.pay'));
+ assert.ok(!JSON.stringify(audit).includes(payment.paymentReference));
+ assert.equal(await count('payroll_entries'),0);assert.equal(await count('payroll_periods'),0);
+ assert.equal(await count('per_diem_advances'),1);
+});
+
+test('Phase 3: rejection and withdrawal history, scoped approvers and beneficiaries cannot self-review',async()=>{
+ const base='/api/per-diem';
+ const selected=(await reply(admin.get(url+'?search=Bahir'))).items[0];
+ const body={employeeId:employee.id,rateId:selected.id,rateVersion:selected.version,purpose:'Visit',departureDate:'2026-12-10',returnDate:'2026-12-11',eligibleDays:2};
+ const act=(client,r,action,extra={},status=200)=>reply(client.post(base+'/'+r.id+'/'+action).send({version:r.version,...extra}),status);
+ const role=await reply(admin.post('/api/custom-access/roles').send({name:'Review one employee',activities:['per_diem.approve']}),201);
+ await reply(admin.post('/api/custom-access/employees/'+employee.id+'/custom-grants').send({roleId:role.id,scopeType:'employees',employeeIds:[employee.id],departmentIds:[]}),201);
+ const draft=await reply(hr.post(base).send(body),201);
+ const pending=await act(hr,draft,'submit');
+ assert.equal((await reply(ordinary.get(base+'/'+pending.id))).canApprove,false);
+ await act(ordinary,pending,'approve',{},403);
+ await act(admin,pending,'reject',{note:''},400);
+ const rejected=await act(admin,pending,'reject',{note:'Trip not necessary'});
+ assert.equal(rejected.status,'rejected');assert.equal(rejected.history.at(-1).note,'Trip not necessary');
+ await act(admin,rejected,'approve',{},409);
+ const second=await reply(hr.post(base).send({...body,employeeId:hrEmployee.id}),201);
+ const waiting=await act(hr,second,'submit');
+ await act(ordinary,waiting,'approve',{},404);
+ const cancelled=await act(hr,waiting,'cancel',{reason:'Travel cancelled'});
+ assert.equal(cancelled.status,'cancelled');assert.equal(cancelled.history.at(-1).note,'Travel cancelled');
+ await act(admin,cancelled,'approve',{},409);
+ await assert.rejects(q("DELETE FROM per_diem_requests WHERE id=$1",[cancelled.id]));
+});
+
+test('Phase 3: custom payment scope does not expand broader request reading or audit scope',async()=>{
+ const base='/api/per-diem';
+ const selected=(await reply(admin.get(url+'?search=Bahir'))).items[0];
+ const {rows:[scopedEmployee]}=await q("SELECT e.id FROM employees e JOIN users u ON u.id=e.user_id WHERE u.username='diem4'");
+ const role=await reply(admin.post('/api/custom-access/roles').send({name:'Pay one employee',activities:['per_diem.pay']}),201);
+ await reply(admin.post('/api/custom-access/employees/'+scopedEmployee.id+'/custom-grants').send({roleId:role.id,scopeType:'employees',employeeIds:[employee.id],departmentIds:[]}),201);
+ const body={employeeId:employee.id,rateId:selected.id,rateVersion:selected.version,purpose:'Visit',departureDate:'2026-12-10',returnDate:'2026-12-11',eligibleDays:2};
+ const act=(client,r,action,extra={},status=200)=>reply(client.post(base+'/'+r.id+'/'+action).send({version:r.version,...extra}),status);
+ const save=async employeeId=>{
+   const draft=await reply(hr.post(base).send({...body,employeeId}),201);
+   return act(admin,await act(hr,draft,'submit'),'approve');
+ };
+ const outside=await save(financeEmployee.id),inside=await save(employee.id);
+ const payment=r=>({amountMinor:10000,paidOn:r.companyToday,paymentMethod:'cash',paymentReference:'Scoped-cash',confirmed:true});
+ assert.equal((await reply(scoped.get(base+'/'+outside.id))).canPay,false);
+ assert.equal((await reply(scoped.get(base+'/'+inside.id))).canPay,true);
+ await act(scoped,outside,'pay',payment(outside),404);
+ const paid=await act(scoped,inside,'pay',payment(inside));
+ assert.equal(paid.advanceMinor,10000);
+ const otherPaid=await act(admin,outside,'pay',payment(outside),403); // independent reviewer cannot pay
+ assert.ok(otherPaid);
+ const audit=await reply(scoped.get('/api/audit-history?area=per_diem'));
+ assert.ok(audit.items.some(e=>e.recordId===String(paid.id)&&e.action==='per_diem_request.pay'));
+ assert.ok(audit.items.every(e=>e.action==='per_diem_request.pay'&&e.recordId!==String(outside.id)));
 });
