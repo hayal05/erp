@@ -28,8 +28,8 @@ export async function storeSavedView(user,body,id=null){
   if(errors)throw new HttpError(400,'Invalid saved view','validation',{fields:errors});
   const def=authorizedAnalysis(user,value.analysisId),filters=presetFilters(def,body.filters);
   const lookups=await def.lookups(user);
-  for(const [field,key] of [['departmentId','departments'],['loanTypeId','loanTypes'],['cycleId','cycles']]){
-    if(filters[field]!=null&&!lookups[key]?.some(row=>Number(row.id)===filters[field]))
+  for(const [field,key] of [['departmentId','departments'],['loanTypeId','loanTypes'],['cycleId','cycles'],['destination','destinations']]){
+    if(filters[field]!=null&&!lookups[key]?.some(row=>String(row.id)===String(filters[field])))
       throw new HttpError(400,'A selected filter is no longer available within your access scope','validation',{fields:{[field]:'Choose an available option'}});
   }
   const currencyKey=value.currencyKey??null;

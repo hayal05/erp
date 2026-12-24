@@ -24,6 +24,8 @@ const bases={
   'loan-portfolio':'Current funded loans and saved repayment schedule. Overdue/due monitoring excludes paused loans; reservations are approved unpaid payroll and do not reduce principal.',
   'loan-ledger':'Posted principal ledger by transaction date. Opening balance includes prior activity, closing adds disbursements and subtracts direct/payroll repayments; fund transfers excluded.',
   'settlement-liabilities':'Paid payroll month liabilities with all currently recorded transfers. Pension includes employee and employer portions; missing paid periods are not zero.',
+  'per-diem-portfolio':'Current approved per diem requests only. Open advances, pending additional payments and refunds are separate; confirmed entitlement is actual travel at the saved rate and does not include unreconciled estimates.',
+  'per-diem-expenditure':'Actual advance/payment/refund dates for cash; company-local confirmation date for final entitlement, a separate non-cash measure. Refunds reduce net cash outflow. No payroll entries or duplicate settlement transfers.',
   'settlement-transfers':'Recorded payments by actual payment date and originating paid payroll month. Loan-fund transfers are not a second principal repayment.',
 };
 const names={
@@ -39,11 +41,14 @@ const names={
   overdueMinor:'Prior-month overdue principal',reservedMinor:'Approved unpaid payroll reservations',dueMinor:'Due amount',
   loanFundMinor:'Staff loan fund',loanDueMinor:'Loan fund due',loanSettledMinor:'Loan fund transferred',
   loanOutstandingMinor:'Loan fund outstanding',taxMinor:'Income tax',pensionDueMinor:'Pension due',
+  approvedMinor:'Approved estimates',advanceMinor:'Advances recorded',openAdvanceMinor:'Open advances',unreconciledAdvanceMinor:'Unreconciled advances',
+  additionalDueMinor:'Additional payable',refundDueMinor:'Refund receivable',settledEntitlementMinor:'Confirmed entitlement',
+  additionalPaidMinor:'Additional paid',refundReceivedMinor:'Refund received',cashPaidMinor:'Cash paid',netCashMinor:'Net cash outflow',
   comparisonTotalMinor:'Comparison total',comparisonGrossMinor:'Comparison gross payroll',entitled:'Entitled days',
   adjusted:'Adjusted days',used:'Approved days used',pending:'Pending',remaining:'Remaining days',
 };
 const labels={gender:'Gender (active)',employment:'Employment type (active)',age:'Age (active)',tenure:'Tenure (active)',
-  trend:'Monthly trend',departments:'Department',types:'Type',statuses:'Status',periods:'Payroll month',
+  trend:'Monthly trend',departments:'Department',destinations:'Destination',types:'Type',statuses:'Status',periods:'Payroll month',
   cycles:'Appraisal cycle',ratings:'Approved rating',earningsTypes:'Earnings type',items:'Breakdown'};
 const metadataKeys=new Set(['id','departmentId','departmentName','loanTypeId','cycleId','vacancyId','vacancyTitle','label','kind','taxable','month','paidOn','comparison','totals']);
 const percents=new Set(['punctuality','absenceShare','approvalRate','completionRate','utilization']);
@@ -106,7 +111,7 @@ export function analyticsExportRows(id,data,datasetKey,{limit=5000}={}){
     for(const key of ['gender','employment','age','tenure']){
       if(d[key])for(const [name,value] of Object.entries(d[key]))measure(labels[key],dimensionLabel(key,name),currentPeriod,'value',value);
     }
-    for(const key of ['trend','departments','types','statuses','periods','cycles','ratings','earningsTypes','items']){
+    for(const key of ['trend','departments','destinations','types','statuses','periods','cycles','ratings','earningsTypes','items']){
       if(!Array.isArray(d[key]))continue;
       const section=key==='items'?(id==='workforce-recruitment'?'Vacancy':'Department'):labels[key];
       for(const row of d[key]){

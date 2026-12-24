@@ -28,6 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
+ 'PerDiem.jsx':['DraftEditor','RateEditor','Rates','Requests','RequestDetail','WorkflowDialog','SettlementDialog'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
  name:'offline-compact-markup-review',enforce:'pre',transform(code,id,options){
@@ -106,6 +107,70 @@ try{
  assert.match(loansLayout,/<td[^>]*>Operations<\/td><td[^>]*>Legacy title<\/td>/);
  assert.match(loansLayout,/<td[^>]*>—<\/td><td[^>]*>—<\/td>/);
  delete fixtures['/staff-loans'];
+ const diemRate={id:1,version:2,travelType:'domestic',destination:'Adama',dailyRateMinor:125025,currencyCode:'ETB',description:'Destination rate',active:true};
+ const diemRequest={id:1,requestCode:'PD-000001',employeeId:person.id,employeeCode:'E-1',employeeName:'Example Employee',departmentName:'Operations',positionName:'Officer',rateId:1,rateVersion:2,travelType:'domestic',destination:'Adama',departureDate:'2026-12-01',returnDate:'2026-12-05',eligibleDays:4,dailyRateMinor:125025,configuredRateMinor:125025,totalMinor:500100,currencyCode:'ETB',purpose:'Field visit',status:'draft',version:1,canEdit:true,canCancel:true,canOverride:true,canSubmit:true,paymentStatus:'not_applicable',advanceMinor:0,companyToday:'2026-12-24',history:[]};
+ fixtures['/per-diem']={items:[diemRequest],total:1,summary:{total:1,drafts:1,pending:0,requestedMinor:'500100',awaitingPayment:0,advancedMinor:'0'}};
+ fixtures['/per-diem/1']=diemRequest;
+ fixtures['/per-diem/rates']={items:[diemRate],total:1,canManage:true};
+ const diemMarkup=await render('pages/PerDiem.jsx');
+ assert.match(diemMarkup,/<div class="page-toolbar" role="group" aria-label="Per diem request filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?New request<\/button><\/div>/);
+ assert.match(diemMarkup,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th>/);
+ assert.match(diemMarkup,/<td[^>]*>E-1<\/td><td[^>]*><strong>Example Employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Officer<\/td>/);
+ assert.ok(diemMarkup.includes('5,001.00')&&diemMarkup.includes('Per diem rates'));
+ const rateList=await render('pages/PerDiem.jsx','Rates');
+ assert.ok(rateList.includes('Add rate')&&rateList.includes('1,250.25')&&rateList.includes('Adama'));
+ const draftDialog=await render('pages/PerDiem.jsx','DraftEditor',{request:diemRequest,onClose(){},onSaved(){}});
+ for(const label of ['Departure date','Return date','Eligible days','Travel purpose','Rate override','Save draft','ETB 5,001.00'])assert.ok(draftDialog.includes(label),label);
+ const rateDialog=await render('pages/PerDiem.jsx','RateEditor',{rate:diemRate,onClose(){},onSaved(){}});
+ assert.ok(rateDialog.includes('Destination')&&rateDialog.includes('Active rate')&&rateDialog.includes('1,250.25'));
+ const detail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onCancel(){}});
+ assert.ok(detail.includes('Edit draft')&&detail.includes('Cancel draft')&&detail.includes('Submit for approval')&&!detail.includes('Record advance'));
+ const pendingDiem={...diemRequest,status:'pending',canEdit:false,canCancel:false,canSubmit:false,canApprove:true,canReject:true,history:[{id:1,action:'submit',actorName:'Registrar',occurredAt:'2026-12-24T09:00:00Z',note:'For approval'}]};
+ fixtures['/per-diem/1']=pendingDiem;
+ const pendingDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(pendingDetail.includes('Workflow history')&&pendingDetail.includes('Submitted')&&pendingDetail.includes('>Approve</button>')&&pendingDetail.includes('>Reject</button>')&&!pendingDetail.includes('Edit draft'));
+ const approvalDialog=await render('pages/PerDiem.jsx','WorkflowDialog',{action:'approve',request:pendingDiem,onClose(){},onSaved(){}});
+ assert.ok(approvalDialog.includes('Approve request')&&approvalDialog.includes('does not release funds'));
+ const approvedDiem={...pendingDiem,status:'approved',canApprove:false,canReject:false,canPay:true,paymentStatus:'awaiting',approvalDate:'2026-12-24'};
+ fixtures['/per-diem/1']=approvedDiem;
+ const approvedDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(approvedDetail.includes('Record advance')&&approvedDetail.includes('Awaiting advance')&&!approvedDetail.includes('>Reject</button>'));
+ const advanceDialog=await render('pages/PerDiem.jsx','WorkflowDialog',{action:'pay',request:approvedDiem,onClose(){},onSaved(){}});
+ for(const label of ['Advance amount (ETB)','Payment date','Payment method','Payment reference','actually been paid','5,001.00'])assert.ok(advanceDialog.includes(label),label);
+ fixtures['/per-diem/1']={...approvedDiem,canPay:false,paymentStatus:'recorded',advance:{amountMinor:300001,paidOn:'2026-12-24',paymentMethod:'bank_transfer',paymentReference:'Reference-1',recordedBy:'Finance User'}};
+ const paidDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(paidDetail.includes('Advance recorded')&&paidDetail.includes('3,000.01')&&paidDetail.includes('Reference-1')&&!paidDetail.includes('Record advance'));
+ const recRequest={...approvedDiem,advanceMinor:300001,canPay:false,canReconcile:true,settlementStatus:'unreconciled',paymentStatus:'recorded'};
+ fixtures['/per-diem/1']=recRequest;
+ const beforeRec=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(beforeRec.includes('Prepare reconciliation')&&beforeRec.includes('Unreconciled')&&!beforeRec.includes('Confirm settlement'));
+ const reconDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'reconcile',request:recRequest,onClose(){},onSaved(){}});
+ for(const label of ['Actual departure','Actual return','Actual eligible days','No travel occurred','Supporting record reference','Actual entitlement','Additional payment','2,000.99','Save reconciliation'])assert.ok(reconDialog.includes(label),label);
+ const recData={status:'pending',actualDepartureDate:'2026-12-01',actualReturnDate:'2026-12-05',actualEligibleDays:4,dailyRateMinor:125025,advanceMinor:300001,actualTotalMinor:500100,balanceMinor:200099,reason:'Verified',evidenceReference:'Trip order',preparedBy:'Finance user',lastPreparedBy:'Finance user'};
+ const awaiting={...recRequest,canSettle:true,settlementStatus:'pending',actualEligibleDays:4,actualTotalMinor:500100,balanceMinor:200099,actualReturnDate:'2026-12-05',reconciliation:recData,settlementEarliest:'2026-12-24'};
+ fixtures['/per-diem/1']=awaiting;
+ fixtures['/per-diem']={items:[awaiting],total:1,summary:{unreconciled:0,pendingSettlement:1,settled:0,additionalDueMinor:'200099',refundDueMinor:'0',settledTotalMinor:'0'}};
+ const settlements=await render('pages/PerDiem.jsx','Requests',{settlementView:true},'/finance/per-diem');
+ for(const label of ['Per diem settlements','All settlement states','Actual (ETB)','Final balance (ETB)','Additional due (ETB)','2,000.99','Awaiting confirmation'])assert.ok(settlements.includes(label),label);
+ assert.ok(!settlements.includes('New request'));
+ const reconDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(reconDetail.includes('Edit reconciliation')&&reconDetail.includes('Confirm settlement')&&reconDetail.includes('Trip order')&&reconDetail.includes('Awaiting confirmation'));
+ const finalDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'settle',request:awaiting,onClose(){},onSaved(){}});
+ assert.ok(finalDialog.includes('Confirm final settlement')&&finalDialog.includes('Payment / refund reference')&&finalDialog.includes('exact additional payment'));
+ const refundDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'settle',request:{...awaiting,reconciliation:{...recData,balanceMinor:-300001,actualTotalMinor:0}},onClose(){},onSaved(){}});
+ assert.ok(refundDialog.includes('Refund to company')&&refundDialog.includes('Refund received date')&&refundDialog.includes('exact refund'));
+ const zeroDialog=await render('pages/PerDiem.jsx','SettlementDialog',{action:'settle',request:{...awaiting,reconciliation:{...recData,balanceMinor:0,actualTotalMinor:300001}},onClose(){},onSaved(){}});
+ assert.ok(zeroDialog.includes('No transfer')&&zeroDialog.includes('no additional payment or refund')&&!zeroDialog.includes('Payment / refund reference'));
+ fixtures['/per-diem/1']={...awaiting,canReconcile:false,canSettle:false,settlementStatus:'settled',settlementDate:'2026-12-24',reconciliation:{...recData,status:'settled',confirmedBy:'Reviewer',paymentMethod:'bank_transfer',paymentReference:'Final reference'}};
+ const closedDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
+ assert.ok(closedDetail.includes('Final reference')&&closedDetail.includes('Reviewer')&&!closedDetail.includes('Confirm settlement')&&!closedDetail.includes('Edit reconciliation'));
+ const priorDiemUser=globalThis.__compactReview.user;
+ const financeDiem={...person,role:'employee',accessRoles:['finance']};financeDiem.permissions=permissionsFor(financeDiem);globalThis.__compactReview.user=financeDiem;
+ fixtures['/per-diem/rates']={...fixtures['/per-diem/rates'],canManage:false};
+ assert.ok(!(await render('pages/PerDiem.jsx','default',{},'/finance/per-diem')).includes('New request'));
+ assert.ok(!(await render('pages/PerDiem.jsx','Rates',{},'/finance/per-diem')).includes('Add rate'));
+ globalThis.__compactReview.user=priorDiemUser;
+ for(const key of ['/per-diem','/per-diem/1','/per-diem/rates'])delete fixtures[key];
 
  assert.match(trainingMarkup,/<div class="page-toolbar" role="group" aria-label="Training call filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
  const oldTrainingUser=globalThis.__compactReview.user;
@@ -509,6 +574,22 @@ try{
   const markup=await render('pages/LoanSettlementAnalytics.jsx','LoanSettlementResults',{analysisId:id,data,dataset,dirty:true,onCurrency(){},onReport(){}});
   for(const label of [...labels,'ETB','As of 2026-12-22'])assert.ok(markup.includes(label),id+' '+label);
   assert.match(markup,/conic-gradient/);
+ }
+ const diemAnalyses=[
+  {id:'per-diem-portfolio',group:'Per diem',title:'Travel & settlement monitoring'},
+  {id:'per-diem-expenditure',group:'Per diem',title:'Per diem expenditure & cash flow'}];
+ for(const item of diemAnalyses)fixtures['/reports/analytics/'+item.id+'/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'Operations'}],destinations:[{id:'Bahir Dar',name:'Bahir Dar'}]};
+ const diemToolbar=await render('pages/ReportAnalytics.jsx','default',{items:diemAnalyses,today:'2026-12-22',onReport(){}});
+ for(const label of ['Travel &amp; settlement monitoring','Travel type','Destination','Settlement status','Bahir Dar'])assert.ok(diemToolbar.includes(label),label);
+ assert.ok(!diemToolbar.includes('Previous period'));
+ const flowToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[diemAnalyses[1]],today:'2026-12-22',onReport(){}});
+ assert.ok(flowToolbar.includes('Previous period'));assert.ok(!flowToolbar.includes('Settlement status'));
+ const diemTotals={approvedCount:3,unreconciledCount:1,pendingSettlementCount:1,settledCount:1,approvedMinor:'600000',advanceMinor:'300000',openAdvanceMinor:'100000',unreconciledAdvanceMinor:'50000',additionalDueMinor:'20000',refundDueMinor:'10000',settledEntitlementMinor:'200000',additionalPaidMinor:'100000',refundReceivedMinor:'20000',cashPaidMinor:'400000',netCashMinor:'380000'};
+ const diemDataset={key:'currency:ETB',currency:'ETB',current:diemTotals,departments:[{id:1,departmentId:1,departmentName:'Operations',...diemTotals}],destinations:[{id:'Bahir Dar',label:'Bahir Dar',...diemTotals}],types:[{id:'domestic',label:'Domestic',...diemTotals}],statuses:[{id:'pending',label:'Awaiting confirmation',...diemTotals}],trend:[{month:'2026-12',totals:diemTotals}]};
+ for(const analysis of diemAnalyses){
+  const markup=await render('pages/PerDiemAnalytics.jsx','PerDiemAnalyticsResults',{analysisId:analysis.id,data:{asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12'},dataset:diemDataset,dirty:true,onReport(){}});
+  for(const label of ['ETB','Confirmed entitlement','Bahir Dar','Operations',analysis.id==='per-diem-portfolio'?'View travel register':'View activity report'])assert.ok(markup.includes(label),analysis.id+' '+label);
+  assert.match(markup,/disabled=""[^>]*>View (travel register|activity report)/);
  }
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};

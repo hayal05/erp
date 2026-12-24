@@ -6,6 +6,8 @@ const totalsByReport = {
   'employer-cost-summary': ['gross', 'salaryPaid', 'companyPension', 'employerCost'],
   'employer-cost-detail': ['gross', 'salaryPaid', 'companyPension', 'employerCost'],
   'settlement-balances': ['incomeTaxBalance', 'pensionBalance', 'staffLoanBalance', 'staffLoanRepayment', 'staffLoanSettled'],
+  'per-diem-register': ['approvedAmount','advanceAmount','additionalDue','refundDue','settledEntitlement'],
+  'per-diem-activity': ['cashOut','refundReceived','netCash','settledEntitlement'],
   'staff-loan-balances': ['principal', 'repaid', 'outstanding'],
   'settlement-payments': ['amount'],
   'appraisal-summary': ['total', 'notStarted', 'draft', 'returned', 'submitted', 'approved'],

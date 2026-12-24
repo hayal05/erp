@@ -37,10 +37,14 @@ test('recruitment export identifies vacancy rather than treating its department 
   assert.deepEqual(rows.filter(r=>r.section==='Vacancy').map(r=>r.group),['Analyst · Finance','Clerk · Finance']);
 });
 test('one registered reader and schema per BI analysis; scoped settlement grants are not company-wide',()=>{
-  assert.equal(analyticsRegistry.length,17);assert.equal(new Set(analyticsRegistry.map(x=>x.id)).size,17);
+  assert.equal(analyticsRegistry.length,19);assert.equal(new Set(analyticsRegistry.map(x=>x.id)).size,19);
   const user={id:1,role:'employee',accessRoles:[],customGrants:[{scopeType:'departments',departmentIds:[1],permissions:['settlements.read','staff_loans.read']}]};
   assert.throws(()=>authorizedAnalysis(user,'settlement-liabilities'),{status:403});
   const def=authorizedAnalysis(user,'loan-portfolio');
   assert.deepEqual(presetFilters(def,{departmentId:'1',status:'active'}),{departmentId:1,status:'active'});
   assert.throws(()=>presetFilters(def,{fromMonth:'2026-01'}),{status:400});
+  assert.throws(()=>authorizedAnalysis(user,'per-diem-portfolio'),{status:403});
+  const reader={...user,customGrants:[{scopeType:'departments',departmentIds:[1],permissions:['per_diem.read']}]};
+  const diem=authorizedAnalysis(reader,'per-diem-portfolio');
+  assert.deepEqual(presetFilters(diem,{departmentId:'1',destination:'Bahir Dar',settlementStatus:'settled'}),{departmentId:1,destination:'Bahir Dar',settlementStatus:'settled'});
 });

@@ -4,7 +4,7 @@ import { HR_NAV, QR_PATH, ROLE_LABEL, isQrPath, layoutMode, initials, formatCloc
 
 test('sidebar includes Settlements and Announcements and places Employees Progress after Employees', () => {
   assert.deepEqual(HR_NAV.map((i) => i.label),
-    ['Dashboard', 'Employees', 'Employees Progress', 'Letters', 'Departments', 'Retirement', 'Attendance', 'QR Attendance', 'Leave', 'Payroll', 'Staff Loans', 'Settlements', 'Internal vacancies', 'Announcements', 'Approvals', 'Access Management', 'Training and HCD', 'Performance Appraisal', 'Reports', 'Settings']);
+    ['Dashboard', 'Employees', 'Employees Progress', 'Letters', 'Departments', 'Retirement', 'Attendance', 'QR Attendance', 'Leave', 'Payroll', 'Staff Loans', 'Per Diem Management', 'Settlements', 'Internal vacancies', 'Announcements', 'Approvals', 'Access Management', 'Training and HCD', 'Performance Appraisal', 'Reports', 'Settings']);
 });
 
 test('Departments points at /hr/departments and is a prefix item, so it stays active on /hr/departments/:id', () => {

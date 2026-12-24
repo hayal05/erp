@@ -16,7 +16,7 @@ const sumMoney=(row,defs)=>defs.reduce((sum,[key])=>sum+BigInt(row[key]),0n);
 const refLabel=range=>range?monthLabel(range.fromMonth)+' – '+monthLabel(range.toMonth):'';
 const totalsComparison=(current,previous,key)=>previous?percentChange(current[key],previous[key])??'—':'—';
 
-function MoneyCards({currency,current,definitions,comparison,comparisonRange}){
+export function MoneyCards({currency,current,definitions,comparison,comparisonRange}){
   return <div className="analytics-kpi-grid" role="group" aria-label="Financial indicators">
     {definitions.map(([key,label,numerator,denominator])=>{
       const ratio=!!numerator;
@@ -56,7 +56,7 @@ function MoneyComposition({title,current,series,total,currency}){
     {!chartable&&<small className="muted">{value===0n?'No amounts in this view':'Saved amounts cannot be represented as a positive-share chart.'}</small>}
   </section>;
 }
-function MoneyTrend({title,trend,series,currency,grouped=false}){
+export function MoneyTrend({title,trend,series,currency,grouped=false}){
   // Grouped loan flow chart displays one disbursement column beside a
   // two-part repayment column, rather than implying both are net income.
   const totals=row=>row.totals?grouped?maxMoney([row.totals[series[0][0]],sumMoney(row.totals,series.slice(1))]):sumMoney(row.totals,series):0n;
@@ -92,7 +92,7 @@ function MoneyTrend({title,trend,series,currency,grouped=false}){
     <details className="analytics-values"><summary>Monthly values</summary>{table}</details></>:<><small className="muted">Saved amounts cannot be represented as a positive stacked chart.</small>{table}</>}
   </section>;
 }
-function SectionTable({title,rows,columns,action}){
+export function SectionTable({title,rows,columns,action}){
   return <section className="card analytics-analysis-table"><header className="row between"><h2>{title}</h2>{action}</header>
     <PagedCountTable rows={rows} columns={columns} caption={title}/>
   </section>;

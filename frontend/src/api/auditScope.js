@@ -8,6 +8,13 @@ export function auditScope(pathname,user){
  // Reports and workflow-only screens do not have an editable-record footer.
  if(path==='/payroll/company-costs'||path.startsWith('/payroll/company-costs/'))return null;
  // Recent sections have independent activity and audit permissions.
+ if(path==='/per-diem'||path.startsWith('/per-diem/')){
+  const registrar=allowed(user,'per_diem.manage')&&allowed(user,'employees.read');
+  const rates=allowed(user,'per_diem.rates.manage')&&companyHrAudit(user);
+  const hr=allowed(user,'audit.hr')&&(registrar||rates||allowed(user,'per_diem.approve'));
+  const finance=allowed(user,'audit.finance')&&(allowed(user,'per_diem.pay')||allowed(user,'per_diem.settle'));
+  return allowed(user,'per_diem.read')&&(hr||finance)?{area:'per_diem',label:'Per Diem Management'}:null;
+ }
  if(path==='/staff-loans'||path.startsWith('/staff-loans/')){
   const hr=allowed(user,'audit.hr')&&(allowed(user,'staff_loans.manage')||allowed(user,'staff_loans.approve')||allowed(user,'staff_loans.adjust')||(allowed(user,'staff_loans.types.manage')&&companyHrAudit(user)));
   const finance=(allowed(user,'staff_loans.disburse')||allowed(user,'staff_loans.repay')||allowed(user,'payroll.pay'))&&allowed(user,'audit.finance');

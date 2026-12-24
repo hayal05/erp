@@ -7,6 +7,7 @@ import Field from '../components/Field.jsx';
 import Table from '../components/Table.jsx';
 import { AnalyticsDrillContext, DrillLabel, SavedViewsControls, SaveAnalyticsDialog, AnalyticsExportControl } from './AnalyticsAdvanced.jsx';
 import { analyticsDrillPatch, restorePreset, lookupOptions } from './analyticsDrill.js';
+import { PerDiemAnalyticsResults } from './PerDiemAnalytics.jsx';
 import { LoanSettlementResults } from './LoanSettlementAnalytics.jsx';
 import { OperationalResults, LeaveBalanceResults } from './OperationsAnalytics.jsx';
 import { WorkforceSnapshotResults, WorkforcePeriodResults } from './WorkforceAnalytics.jsx';
@@ -64,7 +65,7 @@ export default function ReportAnalytics({ items, today, onReport, active=true })
 }
 
 // Each new analysis registers its workspace here; the catalog/lookup shell is shared.
-const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost','workforce-overview','workforce-turnover','workforce-progress','workforce-recruitment','attendance-intelligence','leave-intelligence','leave-balance-intelligence','appraisal-intelligence','training-intelligence','loan-portfolio','loan-ledger','settlement-liabilities','settlement-transfers'].map(id=>[id,AnalyticsWorkspace]));
+const analyticsWorkspaces = Object.fromEntries(['payroll-overview','payroll-earnings','payroll-deductions','employer-cost','workforce-overview','workforce-turnover','workforce-progress','workforce-recruitment','attendance-intelligence','leave-intelligence','leave-balance-intelligence','appraisal-intelligence','training-intelligence','loan-portfolio','loan-ledger','settlement-liabilities','settlement-transfers','per-diem-portfolio','per-diem-expenditure'].map(id=>[id,AnalyticsWorkspace]));
 function AnalyticsSelection({analysis,picker,today,onReport,controls,savedView,preset,onSaved,active}) {
   const Workspace=analyticsWorkspaces[analysis.id];
   const lookups=useResource(Workspace?`/reports/analytics/${analysis.id}/lookups`:null);
@@ -76,13 +77,14 @@ function AnalyticsSelection({analysis,picker,today,onReport,controls,savedView,p
   return <Workspace {...{analysis,picker,today,onReport,controls,savedView,preset,onSaved,active}} lookups={lookups.data}/>;
 }
 function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,savedView,preset,onSaved,active}) {
-  const workforce=analysis.id.startsWith('workforce-'),portfolio=analysis.id==='loan-portfolio',snapshot=analysis.id==='workforce-overview'||portfolio;
+  const diem=analysis.id.startsWith('per-diem-'),diemPortfolio=analysis.id==='per-diem-portfolio';
+  const workforce=analysis.id.startsWith('workforce-'),portfolio=analysis.id==='loan-portfolio',snapshot=analysis.id==='workforce-overview'||portfolio||diemPortfolio;
   const loan=analysis.id.startsWith('loan-'),settlement=analysis.id.startsWith('settlement-'),loanFinance=loan||settlement;
   const operational=analysis.id.endsWith('-intelligence'),annual=analysis.id==='leave-balance-intelligence',cycle=analysis.id==='appraisal-intelligence';
-  const countPeriod=workforce||operational||loanFinance,restrictFuture=workforce||analysis.id==='attendance-intelligence'||analysis.id==='loan-ledger'||analysis.id==='settlement-transfers',periodBased=!snapshot&&!annual;
+  const countPeriod=workforce||operational||loanFinance||diem,restrictFuture=diem||workforce||analysis.id==='attendance-intelligence'||analysis.id==='loan-ledger'||analysis.id==='settlement-transfers',periodBased=!snapshot&&!annual;
   const anchor=lookups.latestMonth??today.slice(0,7);
   const [period,setPeriod]=useState(preset?.filters?.fromMonth?'custom':'6');
-  const [filters,setFilters]=useState(()=>restorePreset(snapshot?{departmentId:'',...(portfolio?{loanTypeId:'',status:''}:{})}:annual?{departmentId:'',year:Number(anchor.slice(0,4))}:{...rangeForPeriod('6',anchor),...(!settlement?{departmentId:''}:{}),comparison:countPeriod?'previous_period':'previous_month',...(cycle?{cycleId:''}:{}),...(loan?{loanTypeId:''}:{})},preset?.filters));
+  const [filters,setFilters]=useState(()=>restorePreset(snapshot?{departmentId:'',...(portfolio?{loanTypeId:'',status:''}:{}),...(diemPortfolio?{travelType:'',destination:'',settlementStatus:''}:{})}:annual?{departmentId:'',year:Number(anchor.slice(0,4))}:{...rangeForPeriod('6',anchor),...(!settlement?{departmentId:''}:{}),comparison:countPeriod?'previous_period':'previous_month',...(cycle?{cycleId:''}:{}),...(loan?{loanTypeId:''}:{}),...(diem?{travelType:'',destination:''}:{})},preset?.filters));
   const [submitted,setSubmitted]=useState(filters);
   const [currencyKey,setCurrencyKey]=useState(preset?.currencyKey??'');
   const [drillHistory,setDrillHistory]=useState([]);
@@ -120,7 +122,7 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,sav
     setDrillHistory(history=>history.slice(0,-1));setPeriod(previous.period);setCurrencyKey(previous.currencyKey);
     setFilters(previous.filters);setSubmitted(previous.filters);setError('');
   }
-  const missingSavedOption=[['departmentId','departments'],['loanTypeId','loanTypes'],['cycleId','cycles']].some(([field,lookup])=>filters[field]!==undefined&&filters[field]!==''&&
+  const missingSavedOption=[['departmentId','departments'],['loanTypeId','loanTypes'],['cycleId','cycles'],['destination','destinations']].some(([field,lookup])=>filters[field]!==undefined&&filters[field]!==''&&
     !lookups[lookup]?.some(row=>String(row.id)===String(filters[field])));
   const currencyChanged=currencyKey&&dataset&&dataset.key!==currencyKey;
   return <section className="stack analytics-page" aria-label={analysis.title}>
@@ -136,6 +138,11 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,sav
       {!settlement&&<Field label={analysis.id==='workforce-recruitment'?'Applicant department':'Department'} as="select" placeholder="All departments" options={lookupOptions(lookups.departments,filters.departmentId)}
         value={filters.departmentId} onChange={change('departmentId')}/>}
       {loan&&<Field label="Loan type" as="select" placeholder="All loan types" options={lookupOptions(lookups.loanTypes,filters.loanTypeId)} value={filters.loanTypeId} onChange={change('loanTypeId')}/>}
+      {diem&&<>
+        <Field label="Travel type" as="select" placeholder="All travel types" options={[{value:'domestic',label:'Domestic'},{value:'international',label:'International'}]} value={filters.travelType} onChange={change('travelType')}/>
+        <Field label="Destination" as="select" placeholder="All destinations" options={lookupOptions(lookups.destinations,filters.destination)} value={filters.destination} onChange={change('destination')}/>
+      </>}
+      {diemPortfolio&&<Field label="Settlement status" as="select" placeholder="All settlement statuses" options={[{value:'unreconciled',label:'Unreconciled'},{value:'pending',label:'Awaiting confirmation'},{value:'settled',label:'Settled'}]} value={filters.settlementStatus} onChange={change('settlementStatus')}/>}
       {portfolio&&<Field label="Status" as="select" placeholder="All funded statuses" options={[{value:'active',label:'Active'},{value:'paused',label:'Paused'},{value:'repaid',label:'Repaid'}]} value={filters.status} onChange={change('status')}/>}
       {periodBased&&<Field label="Compare" as="select" value={filters.comparison} options={countPeriod?[{value:'previous_period',label:'Previous period'},{value:'previous_year',label:'Same period last year'},{value:'none',label:'No comparison'}]:comparisonOptions} onChange={change('comparison')}/>}
       <Button size="sm" variant="primary" type="submit" busy={result.loading}>Apply</Button>
@@ -159,7 +166,7 @@ function AnalyticsWorkspace({analysis,picker,lookups,today,onReport,controls,sav
     {dirty&&<p className="report-filter-notice" role="status">Filters changed. Select Apply to update analytics.</p>}
     <ResourceState loading={result.loading} error={result.error} onRetry={result.reload}/>
     <AnalyticsDrillContext.Provider value={{can:canDrill,open:openDrill}}>
-    {result.data&&!result.loading&&!result.error&&(loanFinance?(dataset?<LoanSettlementResults analysisId={analysis.id} data={result.data} dataset={dataset} dirty={dirty} onCurrency={setCurrencyKey} onReport={onReport}/>
+    {result.data&&!result.loading&&!result.error&&(diem?(dataset?<PerDiemAnalyticsResults analysisId={analysis.id} data={result.data} dataset={dataset} dirty={dirty} onReport={onReport}/>:<EmptyState className="card analytics-empty" title="No matching per diem records" description="Choose another filter or period."/>):loanFinance?(dataset?<LoanSettlementResults analysisId={analysis.id} data={result.data} dataset={dataset} dirty={dirty} onCurrency={setCurrencyKey} onReport={onReport}/>
       :<EmptyState className="card analytics-empty" title={`No matching ${loan?'funded loan activity':'settlement data'}`} description={`Choose another ${loan?'loan filter or period':'period'}.`}/>):operational?(annual?<LeaveBalanceResults data={result.data} dirty={dirty} onReport={onReport}/>
       :<OperationalResults analysisId={analysis.id} data={result.data} dirty={dirty} onReport={onReport}/>):workforce?(snapshot
       ? <WorkforceSnapshotResults data={result.data} dirty={dirty} onReport={onReport}/>

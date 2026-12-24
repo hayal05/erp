@@ -22,3 +22,13 @@ test('saved filters restore fixed dates without introducing unsupported keys or 
   assert.deepEqual(lookupOptions(scope.departments,'99'),[{value:1,label:'Operations'},{value:'99',label:'Unavailable saved selection (ID 99)',disabled:true}]);
   assert.equal(lookupOptions(scope.departments,'1').length,1);
 });
+
+test('per diem drills require valid scoped destinations and never widen existing dimensions',()=>{
+  const filters={destination:'',travelType:'',settlementStatus:''},lookups={destinations:[{id:'Bahir Dar',name:'Bahir Dar'}]};
+  assert.deepEqual(analyticsDrillPatch('destination','Bahir Dar',filters,lookups),{destination:'Bahir Dar'});
+  assert.equal(analyticsDrillPatch('destination','Other',filters,lookups),null);
+  assert.equal(analyticsDrillPatch('destination','Bahir Dar',{...filters,destination:'Other'},lookups),null);
+  assert.deepEqual(analyticsDrillPatch('travelType','international',filters,lookups),{travelType:'international'});
+  assert.deepEqual(analyticsDrillPatch('settlementStatus','pending',filters,lookups),{settlementStatus:'pending'});
+  assert.equal(analyticsDrillPatch('settlementStatus','not_applicable',filters,lookups),null);
+});

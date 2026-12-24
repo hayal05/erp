@@ -11,8 +11,8 @@ const MUTED = '#43566b';
 const money = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function attendancePdf(data) {
-  const { title, company, date, columns, rows, group, overview, layout = date ? 'portrait' : 'landscape' } = data;
-  const doc = new PDFDocument({ size: 'A4', margin: MARGIN, layout, autoFirstPage: false,
+  const { title, company, date, columns, rows, group, overview, layout = date ? 'portrait' : 'landscape', paperSize = 'A4' } = data;
+  const doc = new PDFDocument({ size: paperSize, margin: MARGIN, layout, autoFirstPage: false,
     info: { Title: title, Author: company, Subject: group } });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -20,7 +20,8 @@ export function attendancePdf(data) {
     doc.once('end', () => resolve(Buffer.concat(chunks)));
     doc.once('error', reject);
 
-    const tableWidth = (layout === 'portrait' ? 595.28 : 841.89) - 2 * MARGIN;
+    const [shortSide,longSide] = paperSize === 'A3' ? [841.89,1190.55] : [595.28,841.89];
+    const tableWidth = (layout === 'portrait' ? shortSide : longSide) - 2 * MARGIN;
     const weights = date && columns.length === 6 ? [73, 144, 118, 58, 58, 72] : columns.map(column => column.width ?? 14);
     const weightTotal = weights.reduce((total, width) => total + width, 0);
     const widths = weights.map(weight => tableWidth * weight / weightTotal);
@@ -70,7 +71,14 @@ export function attendancePdf(data) {
     function drawRow(values, { heading = false, index = 0 } = {}) {
       doc.fontSize(9);
       const options = i => ({ width: widths[i] - 2 * PADDING, lineGap: 1 });
-      const measured = values.map((value, i) => doc.heightOfString(value, options(i)));
+      // Only explicitly opted-in columns shrink a long numeric/identifier
+      // value. Keep the default behavior of every existing report unchanged.
+      const fontSizes = values.map((value,i) => {
+        if (heading || !columns[i].pdfFit) return 9;
+        const measuredWidth=doc.fontSize(9).widthOfString(value);
+        return measuredWidth>options(i).width ? Math.max(6.5,9*options(i).width/measuredWidth-0.05) : 9;
+      });
+      const measured = values.map((value, i) => doc.fontSize(fontSizes[i]).heightOfString(value, options(i)));
       const heightLimit = heading ? Infinity : Math.max(12, bottom() - tableTop - 2 * PADDING);
       const heights = measured.map((height, i) => heading ? height : Math.min(height, heightLimit, columns[i].pdfMaxHeight ?? Infinity));
       const height = Math.max(...heights) + 2 * PADDING;
@@ -88,9 +96,10 @@ export function attendancePdf(data) {
           Object.assign(cell, { height: Math.min(heights[i] + 1, bottom() - y - PADDING), ellipsis: true });
         }
         if (!heading && columns[i].type === 'money') cell.align = 'right';
-        doc.text(value, x + PADDING, y + PADDING, cell);
+        doc.fontSize(fontSizes[i]).text(value, x + PADDING, y + PADDING, cell);
         x += widths[i];
       });
+      doc.fontSize(9);
       y += height;
     }
 

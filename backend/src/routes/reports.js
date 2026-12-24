@@ -25,6 +25,7 @@ import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
+import { perDiemReports, perDiemReportLookups } from '../services/perDiemReports.js';
 import { analyticsRegistry, availableAnalytics, authorizedAnalysis } from '../services/analyticsRegistry.js';
 import { listSavedViews, storeSavedView, deleteSavedView } from '../services/analyticsSavedViews.js';
 import { renderAnalyticsExport } from '../services/analyticsExport.js';
@@ -173,6 +174,7 @@ const reports = new Map([
   ...payrollReports,
   ...financeReports,
   ...staffLoanReports,
+  ...perDiemReports,
   ...accessReports,
   ...approvalAuditReports,
   ...communicationReports,
@@ -231,6 +233,8 @@ router.get('/appraisal-lookups', requirePermission('appraisals.read'), wrap(asyn
 router.get('/staff-loan-lookups', requirePermission('staff_loans.read'), wrap(async (req, res) => {
   res.json(await staffLoanReportLookups(req.user));
 }));
+
+router.get('/per-diem-lookups', requirePermission('per_diem.read'), wrap(async (req,res)=>res.json(await perDiemReportLookups(req.user))));
 
 // Saved presets are per authenticated account. No report results are stored.
 router.get('/analytics/views', wrap(async (req,res)=>{
