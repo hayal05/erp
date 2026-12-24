@@ -1,5 +1,5 @@
 import {parseMoney,formatMoney} from '../api/money.js';
-import {isTripDate,tripDays,perDiemQuote,perDiemTravelTypes,perDiemStatuses} from '../../../shared/perDiem.mjs';
+import {isTripDate,tripDays,perDiemQuote,perDiemTravelTypes,perDiemStatuses,perDiemPaymentMethods,perDiemPaymentStatuses} from '../../../shared/perDiem.mjs';
 export const travelOptions=perDiemTravelTypes.map(value=>({value,label:value==='domestic'?'Domestic':'International'}));
 export const statusOptions=perDiemStatuses.map(value=>({value,label:value==='pending'?'Pending approval':value[0].toUpperCase()+value.slice(1)}));
 export const travelLabel=value=>travelOptions.find(x=>x.value===value)?.label??value;
@@ -54,4 +54,26 @@ export function parseRateForm(form,rate){
   try{dailyRateMinor=parseMoney(form.amount);if(!dailyRateMinor)throw new Error('Enter a positive rate');}catch(e){fields.dailyRateMinor=e.message;}
   return {fields,body:{destination:form.destination.trim(),travelType:form.travelType,dailyRateMinor,description:form.description.trim()||null,
     ...(rate?{version:rate.version,active:form.active}:{description:form.description.trim()})}};
+}
+
+const paymentLabels={awaiting:'Awaiting advance',recorded:'Advance recorded',not_applicable:'Not applicable'};
+const methodLabels={bank_transfer:'Bank transfer',cash:'Cash',other:'Other'};
+export const paymentOptions=perDiemPaymentStatuses.map(value=>({value,label:paymentLabels[value]}));
+export const paymentMethods=perDiemPaymentMethods.map(value=>({value,label:methodLabels[value]}));
+export const paymentLabel=value=>paymentLabels[value]??'—';
+export const paymentMethodLabel=value=>methodLabels[value]??'—';
+export function advanceForm(request){
+  return {amount:formatMoney(request.totalMinor),paidOn:request.companyToday??'',paymentMethod:'',paymentReference:'',note:'',confirmed:false};
+}
+export function parseAdvance(form,request){
+  const fields={};let amountMinor;
+  try{amountMinor=parseMoney(form.amount);if(amountMinor<=0||amountMinor>request.totalMinor)throw new Error('Enter an amount greater than zero and within the approved total');}
+  catch(e){fields.amountMinor=e.message;}
+  if(!isTripDate(form.paidOn)||form.paidOn<request.approvalDate||form.paidOn>request.companyToday)fields.paidOn='Select a date between approval and today';
+  if(!perDiemPaymentMethods.includes(form.paymentMethod))fields.paymentMethod='Select the payment method';
+  if(!form.paymentReference.trim()||form.paymentReference.trim().length>200)fields.paymentReference='Enter a payment reference of 1–200 characters';
+  if(form.note.length>1000)fields.note='Must be at most 1000 characters';
+  if(!form.confirmed)fields.confirmed='Confirm that the advance has actually been paid';
+  return {fields,body:{version:request.version,amountMinor,paidOn:form.paidOn,paymentMethod:form.paymentMethod,
+    paymentReference:form.paymentReference.trim(),note:form.note.trim(),confirmed:form.confirmed}};
 }
