@@ -1,5 +1,5 @@
 import {parseMoney,formatMoney} from '../api/money.js';
-import {isTripDate,tripDays,perDiemQuote,perDiemTravelTypes,perDiemStatuses,perDiemPaymentMethods,perDiemPaymentStatuses} from '../../../shared/perDiem.mjs';
+import {isTripDate,tripDays,perDiemQuote,perDiemTravelTypes,perDiemStatuses,perDiemPaymentMethods,perDiemPaymentStatuses,perDiemSettlementStatuses,perDiemReconciliationQuote} from '../../../shared/perDiem.mjs';
 export const travelOptions=perDiemTravelTypes.map(value=>({value,label:value==='domestic'?'Domestic':'International'}));
 export const statusOptions=perDiemStatuses.map(value=>({value,label:value==='pending'?'Pending approval':value[0].toUpperCase()+value.slice(1)}));
 export const travelLabel=value=>travelOptions.find(x=>x.value===value)?.label??value;
@@ -56,7 +56,7 @@ export function parseRateForm(form,rate){
     ...(rate?{version:rate.version,active:form.active}:{description:form.description.trim()})}};
 }
 
-const paymentLabels={awaiting:'Awaiting advance',recorded:'Advance recorded',not_applicable:'Not applicable'};
+const paymentLabels={awaiting:'Awaiting advance',recorded:'Advance recorded',not_required:'No advance',not_applicable:'Not applicable'};
 const methodLabels={bank_transfer:'Bank transfer',cash:'Cash',other:'Other'};
 export const paymentOptions=perDiemPaymentStatuses.map(value=>({value,label:paymentLabels[value]}));
 export const paymentMethods=perDiemPaymentMethods.map(value=>({value,label:methodLabels[value]}));
@@ -76,4 +76,58 @@ export function parseAdvance(form,request){
   if(!form.confirmed)fields.confirmed='Confirm that the advance has actually been paid';
   return {fields,body:{version:request.version,amountMinor,paidOn:form.paidOn,paymentMethod:form.paymentMethod,
     paymentReference:form.paymentReference.trim(),note:form.note.trim(),confirmed:form.confirmed}};
+}
+
+const settlementLabels={unreconciled:'Unreconciled',pending:'Awaiting confirmation',settled:'Settled',not_applicable:'Not applicable'};
+export const settlementOptions=perDiemSettlementStatuses.map(value=>({value,label:settlementLabels[value]}));
+export const settlementLabel=value=>settlementLabels[value]??'—';
+export const balanceDirection=balance=>balance>0?'additional_payment':balance<0?'refund':'no_transfer';
+export const balanceLabel=balance=>balance>0?'Additional payment':balance<0?'Refund to company':'No transfer';
+export function reconciliationForm(request){
+  const saved=request.reconciliation;
+  return {noTravel:!!saved&&!saved.actualDepartureDate,actualDepartureDate:saved?saved.actualDepartureDate??'':request.departureDate,
+    actualReturnDate:saved?saved.actualReturnDate??'':request.returnDate,actualEligibleDays:String(saved?.actualEligibleDays??request.eligibleDays),
+    reason:saved?.reason??'',evidenceReference:saved?.evidenceReference??''};
+}
+export function updateActualTripDate(form,key,value){
+  const previous=tripDays(form.actualDepartureDate,form.actualReturnDate),next={...form,[key]:value};
+  const days=tripDays(next.actualDepartureDate,next.actualReturnDate);
+  if(!form.actualEligibleDays||Number(form.actualEligibleDays)===previous)next.actualEligibleDays=days===null?'':String(days);
+  return next;
+}
+export function parseReconciliation(form,request){
+  const fields={},actualDepartureDate=form.noTravel?null:form.actualDepartureDate,actualReturnDate=form.noTravel?null:form.actualReturnDate;
+  const actualEligibleDays=form.noTravel?0:Number(form.actualEligibleDays);
+  if(!form.noTravel){
+    if(!isTripDate(actualDepartureDate))fields.actualDepartureDate='Select the actual departure date';
+    if(!isTripDate(actualReturnDate)||actualReturnDate<actualDepartureDate||actualReturnDate>request.companyToday)
+      fields.actualReturnDate='Select an actual return date between departure and today';
+    if(!/^\d+$/.test(form.actualEligibleDays)||!Number.isSafeInteger(actualEligibleDays)||actualEligibleDays<0)fields.actualEligibleDays='Enter whole eligible days (zero or more)';
+  }
+  if(!form.reason.trim()||form.reason.trim().length>1000)fields.reason='Enter a reason of 1–1000 characters';
+  if(!form.evidenceReference.trim()||form.evidenceReference.trim().length>200)fields.evidenceReference='Enter a supporting record reference of 1–200 characters';
+  let quote=null;
+  if(!fields.actualDepartureDate&&!fields.actualReturnDate&&!fields.actualEligibleDays){
+    try{quote=perDiemReconciliationQuote({actualDepartureDate,actualReturnDate,actualEligibleDays,dailyRateMinor:request.dailyRateMinor,advanceMinor:request.advanceMinor});}
+    catch(e){fields.actualEligibleDays=e.message;}
+  }
+  return {fields,quote,body:{version:request.version,actualDepartureDate,actualReturnDate,actualEligibleDays,
+    reason:form.reason.trim(),evidenceReference:form.evidenceReference.trim()}};
+}
+export function settlementForm(request){
+  return {settlementDate:request.companyToday??'',paymentMethod:'',paymentReference:'',note:'',confirmed:false};
+}
+export function parseSettlement(form,request){
+  const fields={},balance=request.reconciliation?.balanceMinor,direction=balanceDirection(balance);
+  if(!Number.isSafeInteger(balance))fields.amountMinor='Reload the reconciliation balance';
+  if(balance!==0){
+    if(!isTripDate(form.settlementDate)||form.settlementDate<request.settlementEarliest||form.settlementDate>request.companyToday)
+      fields.settlementDate='Choose a date from approval, return and advance payment through today';
+    if(!perDiemPaymentMethods.includes(form.paymentMethod))fields.paymentMethod='Select the method';
+    if(!form.paymentReference.trim()||form.paymentReference.trim().length>200)fields.paymentReference='Enter the actual transfer or refund reference';
+  }
+  if(form.note.length>1000)fields.note='Must be at most 1000 characters';
+  if(!form.confirmed)fields.confirmed='Confirm the actual settlement or that no transfer is needed';
+  return {fields,body:{version:request.version,amountMinor:Math.abs(balance),direction,note:form.note.trim(),confirmed:form.confirmed,
+    ...(balance!==0?{settlementDate:form.settlementDate,paymentMethod:form.paymentMethod,paymentReference:form.paymentReference.trim()}:{})}};
 }
