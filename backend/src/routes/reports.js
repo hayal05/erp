@@ -25,6 +25,7 @@ import { attendancePdf } from '../services/attendancePdf.js';
 import { attendanceWorkbook } from '../services/attendanceWorkbook.js';
 import { reportExportOverview, reportMetrics } from '../services/reportExportOverview.js';
 import { staffLoanReports, staffLoanReportLookups } from '../services/staffLoanReports.js';
+import { departmentRequestReports, requestReportLookups, requestReportPermission, requestReportIds } from '../services/departmentRequestReports.js';
 import { perDiemReports, perDiemReportLookups } from '../services/perDiemReports.js';
 import { analyticsRegistry, availableAnalytics, authorizedAnalysis } from '../services/analyticsRegistry.js';
 import { listSavedViews, storeSavedView, deleteSavedView } from '../services/analyticsSavedViews.js';
@@ -175,6 +176,7 @@ const reports = new Map([
   ...financeReports,
   ...staffLoanReports,
   ...perDiemReports,
+  ...departmentRequestReports,
   ...accessReports,
   ...approvalAuditReports,
   ...communicationReports,
@@ -234,6 +236,7 @@ router.get('/staff-loan-lookups', requirePermission('staff_loans.read'), wrap(as
   res.json(await staffLoanReportLookups(req.user));
 }));
 
+router.get('/requests-lookups',requirePermission(requestReportPermission),wrap(async(req,res)=>res.json(await requestReportLookups(req.user))));
 router.get('/per-diem-lookups', requirePermission('per_diem.read'), wrap(async (req,res)=>res.json(await perDiemReportLookups(req.user))));
 
 // Saved presets are per authenticated account. No report results are stored.
@@ -335,13 +338,14 @@ for (const [id, report] of reports) {
         const overview = reportExportOverview({
           id, report, filters, columns, rows: result.items, generatedAt, timeZone: config.company.timezone,
         });
+        if(id==='requests-register'&&result.summaryMetrics)overview.metrics=result.summaryMetrics.map(({label,value})=>[label,value]);
         const buffer = await render({
           title: report.title, company: config.company.name, date, month, year, period, asOf, group: report.group,
           layout: report.layout, columns, rows: result.items, generatedAt, overview,
         });
         await audit({ query }, {
           actorId: req.user.id, action: 'report.export', entityType: 'report', entityId: id,
-          details: { report: id, format, filters, rowCount: result.items.length },
+          details: { report: id, format, filters:requestReportIds.includes(id)?Object.fromEntries(Object.entries(filters).filter(([key])=>key!=='search')):filters, rowCount: result.items.length },
         });
         res.attachment(`${id}-${date ?? month ?? year ?? (from && to ? `${from}-to-${to}` : from ?? to ?? asOf)}.${format}`);
         res.type(contentTypes[format]).send(Buffer.from(buffer));

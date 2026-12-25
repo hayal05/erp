@@ -1,4 +1,4 @@
-# Internal Requests — Phases 1–4
+# Internal Requests — Phases 1–5
 
 Requests are a new independent company-wide service, not the existing
 administrative change-approval, leave, staff loan, per diem or payroll workflow.
@@ -213,13 +213,81 @@ are changed, and no department-specific type names are assumed.
   filters gain unreadOnly; row DTOs gain unread. No extra permission or
   existing icon is introduced. Existing sessions, CSRF and lock gates apply.
 
+## Phase 5: receiving-department reports, BI and audit
+
+- A Requests category appears in the existing Reports sidebar (HR/Finance
+  management workspaces) for users with `requests.inbox.read`. The same
+  receiving-department visibility predicate is used for the catalog, lookup
+  options, register, BI, saved views and Excel/PDF exports. No new grants are
+  created; the existing inbox read activity description now explicitly
+  mentions reports and exports. Owner-only users and type managers without
+  inbox read do not obtain reporting access. Employee-selected grants do not
+  infer department-level authorization.
+- Department requests register: one row per request, independent request and
+  employee IDs, requester, saved requester/receiving department codes and
+  names, saved type, priority, submission and due date, current status, due
+  state, hours to first decision and hours to completion. Filter by inclusive
+  company-local submission dates (either optional), receiving department,
+  priority, status, overdue only and request/employee ID or name. Summaries
+  cover all filtered rows, not a single page. Full register Excel/PDF exports
+  have the same scope, filters and totals (5,000-row limit). The register
+  deliberately excludes the request subject, free-text details, comments,
+  file names, contents and storage identifiers.
+- Department request performance analysis: selected submission-month cohorts
+  and a prior-period or prior-year comparison, optional receiving department,
+  priority and status filters. Cards and charts show received, open,
+  overdue and completed counts, current-status distribution, monthly
+  submission cohorts, receiving department performance, request type and
+  priority breakdowns. Includes completion share, average elapsed hours to
+  first department decision and completion, with number of measured requests.
+  A request is open if pending/accepted/in progress, overdue only when open
+  and its explicit required-by date is before the company's today. First
+  decision = acceptance or rejection, not first comment; elapsed hours use
+  recorded status-event timestamps, not working hours. Missing decisions/
+  completions are excluded from averages, not zero. Completion share =
+  completed / all submissions, including cancelled ones. Averages are weighted
+  from underlying seconds and counts. Department groups use the immutable
+  destination ID and current department label; type groups preserve the name
+  saved on each request within that department. All outcomes, even later
+  decisions, are current for the selected submission cohorts, not historical
+  snapshots. The current month may be incomplete. For backlog across all
+  submission dates, omit date filters in the register.
+- BI drill-down narrows the month or receiving department and can open the
+  register with the exact submitted date range and dimension filters.
+  Existing personal saved-view and export workflows are reused; exports
+  retain separate breakdowns, label elapsed metrics in hours and do not
+  treat overlapping groups as additive. No currency or payroll effect.
+- The existing management Requests audit bottom bar displays modification
+  actor/time and change log when the inbox reader or type manager has an
+  overlapping HR or Finance audit grant. There is no separate approval
+  workflow, so an "Approved by" value is not fabricated. This is separate
+  from participant-visible status history in every workspace.
+  The same intersection of receiving-department permission and audit scope
+  governs record history, the Requests audit area and generic audit report,
+  including the all-areas view. An employee-only audit grant or a disjoint
+  receiving-department audit grant cannot widen access. Request and type
+  mutations show only allowlisted metadata, status changes, comment/upload
+  activity IDs and file size, never the protected content. Scoped request
+  auditors see only their own report exports; company-wide request auditors
+  can also see other actors' request report exports. Free-text register search
+  is not stored in the export audit. Report-family filters preserve the
+  existing Per Diem audit rules.
+- Endpoints: GET /api/reports/requests-lookups, /requests-register/preview
+  and /requests-register/export.xlsx or .pdf; GET
+  /analytics/requests-intelligence, /analytics/requests-intelligence/lookups
+  and /analytics/requests-intelligence/export.xlsx or .pdf under /api/reports;
+  existing saved views endpoints; GET /api/audit-history?area=requests and
+  /api/audit-history/department_request/:id or /department_request_type/:id.
+  No new database migration or icon change.
+
 ## Verification
 
 Run from repository root:
 
 ```sh
-(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js tests/departmentRequestsInboxEmbedded.test.js tests/departmentRequestsActivityEmbedded.test.js)
+(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js tests/departmentRequestsInboxEmbedded.test.js tests/departmentRequestsActivityEmbedded.test.js tests/departmentRequestsReportsEmbedded.test.js)
 (cd backend && node --test tests/permissions.test.js tests/accessScope.test.js tests/customAccessEmbedded.test.js tests/accessGrantsEmbedded.test.js tests/perDiemFoundationEmbedded.test.js)
+(cd backend && node --test tests/auditHistoryEmbedded.test.js tests/appraisalAuditEmbedded.test.js tests/analyticsExport.test.js tests/reportsRolloutEmbedded.test.js tests/operationsAnalyticsEmbedded.test.js)
 npm --prefix backend run build
 npm --prefix frontend test
 npm --prefix frontend run build
@@ -247,9 +315,19 @@ download, native PostgreSQL and live browser verification remain pending;
 offline UI checks are not a live browser run. All 23 Requests integration tests,
 57 targeted access/Per Diem regression tests, 290 frontend unit tests,
 439 offline UI render cases and both production builds passed for Phase 4.
+Phase 5 adds five embedded reporting/audit integration tests. They cover the
+catalog and scoped lookups, date filters, current cohort and prior-cohort
+totals, weighted elapsed times, no-data measures, saved views, full Excel/PDF
+exports, audit area and record-ID authorization, disjoint/employee audit
+grants and revocation. All 28 Requests integration tests passed. The targeted
+access, audit, report-rollout, existing Per Diem and analytics regression
+suite passed all 88 cases (catalog-size assertions updated for 36 report
+tables and 20 analyses, then rerun). The 1,000-employee existing report export
+case passed; this is not a Requests concurrent load benchmark. Frontend:
+292 unit tests, 442 offline render checks and both production builds passed.
+Native PostgreSQL, live storage and a real browser session remain pending.
 The frontend build continues to warn that its main bundle is over 500 kB.
 
 ## Remaining
 
-5. Scoped reporting/BI and audit-history UI.
 6. Final database, browser, security and UI regression testing.

@@ -1,3 +1,5 @@
+import {departmentRequestAuditScope,canReadDepartmentRequestAudit,departmentRequestAuditSql} from './departmentRequestAudit.js';
+import {requestReportIds} from './departmentRequestReports.js';
 import {employeeAuditSql,employeeProgressEventSql} from './employeeAuditScope.js';
 import {requestVisibilitySql} from './requestScope.js';
 import {scopeSql,permissionScope} from './accessScope.js';
@@ -40,6 +42,8 @@ function appraisalReviewScopeSql(user,args){
   WHERE (aa.cycle_id::text||':'||aa.employee_id::text)=a.entity_id AND ac.opened_at IS NOT NULL AND ${audit} AND (${visibility.join(' OR ')||'FALSE'})))`;
 }
 const sources={
+ department_request:record('department_request'),department_request_type:record('department_request_type'),
+ department_request_report:{entity:'report',fields:['report','format','rowCount','analytics'],allowed:user=>canReadDepartmentRequestAudit(user,'department_request')},
  custom_role:record('custom_access_role'),custom_grant:record('custom_access_grant'),retirement:record('retirement_settings'),vacancy:record('vacancy'),application:record('vacancy_application'),
  attachment:record('employee_attachment'),employee:record('employee'),salary:record('salary_profile'),department:record('department'),position:record('position'),
  staff_loan:{entity:'staff_loan',fields:['loanTypeName','principalMinor','repaymentMonths','repaymentStartMonth','status','purpose','remarks','scheduleVersion','schedulePrincipalMinor','scheduleRepaidMinor','disbursedMinor','repaymentMinor','outstandingMinor','payrollMonth','paidOn','paymentMethod'],allowed:user=>staffLoanAuditGrants(user).length>0},
@@ -66,7 +70,7 @@ const sources={
  request:extra('change_request','approvals.read',['audit.hr','audit.finance'],['department','requestedBy']),
 };
 export const AUDIT_AREAS={
- all:Object.keys(sources),per_diem:['per_diem_rate','per_diem_request','per_diem_report'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
+ all:Object.keys(sources),requests:['department_request','department_request_type','department_request_report'],per_diem:['per_diem_rate','per_diem_request','per_diem_report'],staff_loans:['staff_loan_type','staff_loan'],letters:['letter_document','letter_template','letter_settings'],training:['training_call','training_record'],retirement:['retirement'],vacancies:['vacancy','application'],employees:['employee','salary','attachment'],departments:['department','position'],attendance:['attendance'],
  employees_progress:['employee'],appraisals:['appraisal_template','appraisal_cycle','appraisal_review'],leave:['leave','balance','leave_type'],announcements:['announcement'],payroll:['payroll','entry','deduction'],
  payroll_settings:['calculation','brackets','tax'],settlements:['settlement'],access:['access','custom_role','custom_grant'],settings:['shift','holiday'],approvals:['request'],
 };
@@ -79,6 +83,10 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  if(selected.some(s=>s.entity==='per_diem_request')){
   const {rows:[r]}=await db.query("SELECT to_regclass('per_diem_requests') IS NOT NULL available");
   if(!r.available)selected=selected.filter(s=>s.entity!=='per_diem_request');
+ }
+ if(selected.some(s=>s.entity==='department_request'||s.entity==='department_request_type')){
+  const {rows:[r]}=await db.query("SELECT to_regclass('department_requests') IS NOT NULL available");
+  if(!r.available)selected=selected.filter(s=>s.entity!=='department_request'&&s.entity!=='department_request_type'&&s!==sources.department_request_report);
  }
  if(!selected.length||(query.area==='employees_progress'&&!hasPermission(user,'employees.progress.read')))throw new HttpError(403,'You do not have access to this section audit history','forbidden');
  const roles=hasPermission(user,'access.manage')?['hr','finance']:(user.accessRoles??[]).filter(r=>['hr','finance'].includes(r));
@@ -98,8 +106,16 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  // their own exports, not another actor's potentially broader report.
  const allPerDiemExports=hasPermission(user,'per_diem.read')&&permissionScope(user,'per_diem.read')===null&&
    ['audit.hr','audit.finance'].some(p=>hasPermission(user,p)&&permissionScope(user,p)===null);
- const perDiemReportCondition=selected.some(s=>s.entity==='report')?
-  `AND (a.entity_type<>'report' OR (a.action='report.export' AND a.entity_id IN ('per-diem-register','per-diem-activity','per-diem-portfolio','per-diem-expenditure') AND ${allPerDiemExports?'true':'a.actor_user_id=$2'}))`:'';
+ const requestConditions=['department_request','department_request_type'].filter(type=>selected.some(s=>s.entity===type)).map(type=>departmentRequestAuditSql(user,type,args));
+ // The all-area view combines independently authorized report families. A
+ // scoped auditor sees only their own exports; company-wide auditors can
+ // see all exports for the corresponding report family.
+ const exportConditions=[];
+ if(selected.includes(sources.per_diem_report))exportConditions.push(`(a.entity_id IN ('per-diem-register','per-diem-activity','per-diem-portfolio','per-diem-expenditure') AND ${allPerDiemExports?'true':'a.actor_user_id=$2'})`);
+ if(selected.includes(sources.department_request_report))exportConditions.push(`(a.entity_id IN (${requestReportIds.map(id=>"'"+id+"'").join(',')}) AND ${departmentRequestAuditScope(user,'department_request')===null?'true':'a.actor_user_id=$2'})`);
+ const reportCondition=selected.some(s=>s.entity==='report')?
+  `AND (a.entity_type<>'report' OR (a.action='report.export' AND (${exportConditions.join(' OR ')||'FALSE'})))`:'';
+ const requestCondition=requestConditions.map(p=>' AND '+p).join('');
  const dateConditions=[];
  if(query.from){args.push(query.from);dateConditions.push(`AND a.occurred_at >= ($${args.length}::date::timestamp AT TIME ZONE 'UTC')`);}
  if(query.to){args.push(query.to);dateConditions.push(`AND a.occurred_at < (($${args.length}::date+1)::timestamp AT TIME ZONE 'UTC')`);}
@@ -107,7 +123,7 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
  EXISTS(SELECT 1 FROM access_grants g WHERE g.user_id=a.actor_user_id AND g.access_role='admin'
    AND g.granted_at<=a.occurred_at AND (g.revoked_at IS NULL OR g.revoked_at>a.occurred_at)) AS was_admin
  FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
- WHERE $2::bigint IS NOT NULL AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ${employeeAudit} AND a.entity_type=ANY($1::text[]) AND a.action<>'attendance.photo_view' ${areaCondition} ${appraisalCondition} ${letterCondition} ${loanCondition} ${perDiemCondition} ${perDiemReportCondition} ${dateConditions.join(' ')}
+ WHERE $2::bigint IS NOT NULL AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ${employeeAudit} AND a.entity_type=ANY($1::text[]) AND a.action<>'attendance.photo_view' ${areaCondition} ${appraisalCondition} ${letterCondition} ${loanCondition} ${perDiemCondition} ${requestCondition} ${reportCondition} ${dateConditions.join(' ')}
  AND (a.entity_type<>'attendance_record' OR EXISTS(SELECT 1 FROM attendance_records sr JOIN employees se ON se.id=sr.employee_id WHERE sr.id::text=a.entity_id AND ${attendanceScope} AND ${auditScope}))
  AND (a.entity_type<>'change_request' OR EXISTS(SELECT 1 FROM change_requests c WHERE c.id::text=a.entity_id
    AND (${requests}))))`;
@@ -130,6 +146,6 @@ export async function loadAuditActivity(db,user,query,{includeSummary=true}={}){
    WHERE e.action ~ '(^|\\.)approve$' AND (e.at>m.at OR (e.at=m.at AND e.id>m.id))
    ORDER BY e.at DESC,e.id DESC LIMIT 1)x),
  (SELECT row_to_json(x) FROM (SELECT COALESCE(username,actor) AS actor,at,entity_type AS type,entity_id AS id
-   FROM latest_modified WHERE was_admin AND entity_type NOT IN ('change_request','appraisal_review','employee_letter','staff_loan','per_diem_request'))x)) AS approved`,args);
+   FROM latest_modified WHERE was_admin AND entity_type NOT IN ('change_request','appraisal_review','employee_letter','staff_loan','per_diem_request','department_request','department_request_type','report'))x)) AS approved`,args);
  return {...pageResult(items,query,metadata.total),summary:{modified:metadata.modified,approved:metadata.approved}};
 }

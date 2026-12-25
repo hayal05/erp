@@ -98,3 +98,9 @@ test('Requests is available in every existing workspace without granting another
  assert.equal(workspacePath('/hr/requests','/finance/payroll'),'/finance/requests');
  assert.equal(redirectTarget('/portal/requests',employee),'/portal/requests');
 });
+
+test('request inbox readers can use the existing management reports workspace',()=>{
+ const reader={role:'employee',permissions:['requests.inbox.read'],accessRoles:[],customGrants:[{scopeType:'departments',departmentIds:[1],permissions:['requests.inbox.read']}]};
+ assert.equal(canOpenPath(reader,'/hr/reports'),true);
+ assert.equal(canOpenPath({...reader,permissions:['requests.types.manage']},'/hr/reports'),false);
+});

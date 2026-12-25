@@ -156,7 +156,8 @@ test('all advertised reports preview and every advertised export opens', { timeo
   assert.equal((await request(app).get(reports)).status, 401);
   assert.deepEqual((await checked(employee.get(reports))).body.items, []);
   const { items } = (await checked(admin.get(reports))).body;
-  assert.equal(items.length, 35);
+  assert.equal(items.length, 36);
+  assert.ok(items.some(report => report.id === 'requests-register'));
   assert.ok(items.some(report => report.id === 'per-diem-register'));
   assert.ok(items.some(report => report.id === 'per-diem-activity'));
   assert.equal(new Set(items.map(report => report.id)).size, items.length);

@@ -666,6 +666,19 @@ try{
   for(const label of ['ETB','Confirmed entitlement','Bahir Dar','Operations',analysis.id==='per-diem-portfolio'?'View travel register':'View activity report'])assert.ok(markup.includes(label),analysis.id+' '+label);
   assert.match(markup,/disabled=""[^>]*>View (travel register|activity report)/);
  }
+ const reqAnalysis={id:'requests-intelligence',group:'Requests',title:'Department request performance'};
+ fixtures['/reports/analytics/requests-intelligence/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'000 · Operations'}]};
+ const requestsToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[reqAnalysis],today:'2026-12-22',onReport(){}});
+ for(const label of ['Department request performance','Receiving department','000 · Operations','All priorities','All statuses','Previous period'])assert.ok(requestsToolbar.includes(label),label);
+ const requestTotals={total:5,open:2,overdue:1,completed:1,pending:1,accepted:1,in_progress:0,rejected:1,cancelled:1,completionRate:20,averageResponseHours:4,averageCompletionHours:10,decisions:2,completions:1};
+ const reqData={asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12',current:requestTotals,comparison:requestTotals,comparisonRange:{fromMonth:'2026-11',toMonth:'2026-11'},
+   trend:[{month:'2026-12',totals:requestTotals}],departments:[{id:'1',departmentId:1,departmentName:'Operations',...requestTotals,comparison:requestTotals}],
+   types:[{id:'1',label:'Operations · General request',...requestTotals}],priorities:[{id:'urgent',label:'Urgent',...requestTotals}]};
+ const reqResults=await render('pages/RequestAnalytics.jsx','RequestAnalyticsResults',{data:reqData,dirty:true,onReport(){}});
+ for(const label of ['Requests received','Overdue requests','Avg. time to first decision','4 h','10 h','Current request outcomes','Receiving department performance','View request register','Request type breakdown','Urgent','Operations · General request'])assert.ok(reqResults.includes(label),label);
+ assert.match(reqResults,/disabled=""[^>]*>View request register/);
+ const emptyRequests=await render('pages/RequestAnalytics.jsx','RequestAnalyticsResults',{data:{...reqData,current:{...Object.fromEntries(Object.keys(requestTotals).map(k=>[k,0])),completionRate:null,averageResponseHours:null,averageCompletionHours:null},comparison:null,comparisonRange:null,departments:[],types:[],priorities:[]},dirty:false,onReport(){}});
+ assert.ok(emptyRequests.includes('No matching records'));
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
  fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};
