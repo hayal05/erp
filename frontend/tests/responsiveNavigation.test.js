@@ -106,3 +106,13 @@ test('responsive safeguards are screen-only and media queries match navigation p
   assert.match(rules('.modal','media','screen')['max-height'],/env\(safe-area-inset-bottom\)/);
   assert.equal(rules('html:has(.portal-shell)','media',PORTAL_DESKTOP_QUERY)['scroll-padding-block'],'0');
 });
+
+test('mobile portal navigation keeps all tabs in one horizontally scrolling row as sections are added',()=>{
+ const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+ const rule=css.nodes.find(n=>n.type==='rule'&&n.selector==='.portal-tabs');
+ const decls=Object.fromEntries(rule.nodes.filter(n=>n.type==='decl').map(n=>[n.prop,n.value]));
+ assert.equal(decls['grid-auto-flow'],'column');
+ assert.equal(decls['grid-auto-columns'],'minmax(76px, 1fr)');
+ assert.equal(decls['overflow-x'],'auto');
+ assert.ok(!decls['grid-template-columns']);
+});

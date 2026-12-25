@@ -23,7 +23,9 @@ export function canOpenPath(user,path){
  const area=workspaceArea(path);if(!canUseWorkspace(user,area))return false;
  const normalized=path.replace(/^\/finance(?=\/|$)/,'/hr');
  if(normalized==='/hr'||normalized==='/hr/')return true;
- if(normalized==='/hr/reports'||normalized.startsWith('/hr/reports/'))return ['per_diem.read','attendance.read','employees.read','leave.read','payroll.read','company_costs.read','settlements.read','access.manage','approvals.read','audit.hr','audit.finance','audit.access','vacancies.admin_read','vacancies.review','announcements.admin_read','appraisals.read'].some(permission=>allowed(user,permission));
+ // Requests are shared self-service in every workspace the user can already use.
+ if(normalized==='/hr/requests'||normalized.startsWith('/hr/requests/'))return true;
+ if(normalized==='/hr/reports'||normalized.startsWith('/hr/reports/'))return ['requests.inbox.read','per_diem.read','attendance.read','employees.read','leave.read','payroll.read','company_costs.read','settlements.read','access.manage','approvals.read','audit.hr','audit.finance','audit.access','vacancies.admin_read','vacancies.review','announcements.admin_read','appraisals.read'].some(permission=>allowed(user,permission));
  if(normalized==='/hr/letters'||normalized.startsWith('/hr/letters/'))return allowed(user,'letters.read')||allowed(user,'letters.templates.manage');
  if(normalized==='/hr/employees-progress'||normalized.startsWith('/hr/employees-progress/'))return allowed(user,'employees.progress.read');
  const match=HR_PATHS.find(([prefix])=>normalized===prefix||normalized.startsWith(prefix+'/'));

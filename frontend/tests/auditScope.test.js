@@ -67,3 +67,15 @@ test('recent feature audit bars appear in both management workspaces for indepen
   assert.equal(auditScope('/portal'+path,admin),null);
  }
 });
+
+test('Requests footer intersects department-level inbox/type permissions with HR or Finance audit grants',()=>{
+ const grant=(permissions,scopeType,departmentIds=[])=>({permissions,scopeType,departmentIds});
+ const user=grants=>({role:'employee',customGrants:grants,permissions:[...new Set(grants.flatMap(g=>g.permissions))]});
+ const read=grant(['requests.inbox.read'],'departments',[2]),hr=grant(['audit.hr'],'departments',[2]),fin=grant(['audit.finance'],'all');
+ for(const u of [user([read,hr]),user([read,fin]),user([grant(['requests.types.manage'],'departments',[2]),hr])])
+  for(const prefix of ['/hr','/finance'])assert.deepEqual(auditScope(prefix+'/requests',u),{area:'requests',label:'Requests'});
+ for(const u of [user([read]),user([read,grant(['audit.hr'],'departments',[3])]),user([read,grant(['audit.hr'],'employees')]),user([grant(['requests.inbox.read'],'employees'),hr])])
+  assert.equal(auditScope('/hr/requests',u),null);
+ const a={role:'hr',accessRoles:['admin'],permissions:['requests.inbox.read','audit.hr']};
+ assert.deepEqual(auditScope('/hr/requests',a),{area:'requests',label:'Requests'});
+});

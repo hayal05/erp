@@ -3,6 +3,7 @@ import employeeAttachmentRoutes from './routes/employeeAttachments.js';
 import retirementRoutes from './routes/retirement.js';
 import staffLoanRoutes from './routes/staffLoans.js';
 import perDiemRoutes from './routes/perDiem.js';
+import departmentRequestRoutes from './routes/departmentRequests.js';
 import lettersRoutes from './routes/letters.js';
 import trainingRoutes from './routes/training.js';
 import vacancyRoutes from './routes/vacancies.js';
@@ -56,7 +57,7 @@ export function createApp({ serveFrontend = config.isProd, frontendDist } = {}) 
   app.use(cors);
   // Larger selfie/document bodies are parsed only by their guarded upload routes.
   const json = express.json({ limit: '100kb' });
-  app.use((req, res, next) => ((req.path === '/api/attendance/scan'||(req.method==='POST'&&/^\/api\/employees\/\d+\/attachments\/?$/.test(req.path))) ? next() : json(req, res, next)));
+  app.use((req, res, next) => ((req.path === '/api/attendance/scan'||(req.method==='POST'&&/^\/api\/(?:employees|requests(?:\/inbox)?)\/\d+\/attachments\/?$/.test(req.path))) ? next() : json(req, res, next)));
 
   // Lightweight liveness check for UptimeRobot. Deliberately does not touch the database.
   app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
@@ -105,6 +106,7 @@ export function createApp({ serveFrontend = config.isProd, frontendDist } = {}) 
   app.use('/api/audit-history', auditHistoryRoutes);
   app.use('/api/staff-loans', staffLoanRoutes);
   app.use('/api/per-diem', perDiemRoutes);
+  app.use('/api/requests', departmentRequestRoutes);
   app.use('/api/letters', lettersRoutes);
   app.use('/api/custom-access', customAccessRoutes);
   app.use('/api/access-management', accessManagementRoutes);

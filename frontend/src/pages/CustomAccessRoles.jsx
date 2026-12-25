@@ -2,17 +2,18 @@ import { PageToolbar } from '../components/PageLayout.jsx';
 import {useEffect,useState} from 'react';
 import {get,post,put} from '../api/client.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
-import {ACTIVITY_GROUPS,SCOPED_ACTIVITIES,expandActivities,activityScopePlan} from '../../../shared/accessActivities.mjs';
+import {ACTIVITY_GROUPS,SCOPED_ACTIVITIES,DEPARTMENT_ONLY_ACTIVITIES,expandActivities,activityScopePlan} from '../../../shared/accessActivities.mjs';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
 import {useToast} from '../components/Toast.jsx';
+const scopeLabel=activities=>activityScopePlan(activities,'employees').permissions.length?'All, departments or employees':activityScopePlan(activities,'departments').permissions.length?'All or departments':'Company-wide only';
 export default function CustomAccessRoles(){
  const r=useResource('/custom-access/roles'),[editing,setEditing]=useState(null);
  return <section className="stack access-role-page"><PageToolbar label="Custom role actions"><h2>Custom roles</h2><Button size="sm" variant="primary" onClick={()=>setEditing({name:'',activities:[]})}>New role</Button></PageToolbar>
   <Table caption="Custom access roles" rows={r.data?.items??[]} loading={r.loading} error={r.error} onRetry={r.reload} empty="No custom roles" columns={[
-   {key:'name',header:'Role'},{key:'activities',header:'Activities',render:r=>r.activities.length},{key:'scope',header:'Available scope',render:r=>activityScopePlan(r.activities,'departments').permissions.length?'All, departments or employees':'Company-wide only'},
+   {key:'name',header:'Role'},{key:'activities',header:'Activities',render:r=>r.activities.length},{key:'scope',header:'Available scope',render:r=>scopeLabel(r.activities)},
    {key:'edit', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setEditing(r)}>Edit role</Button>}
   ]}/>
   {editing&&<RoleEditor key={editing.id??'new'} role={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);r.reload();}}/>}
@@ -20,15 +21,15 @@ export default function CustomAccessRoles(){
 }
 export function RoleEditor({role,onClose,onSaved}){
  const [name,setName]=useState(role.name),[activities,setActivities]=useState(role.activities),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const effective=expandActivities(activities),limited=effective.every(p=>SCOPED_ACTIVITIES.includes(p)),toast=useToast();
+ const effective=expandActivities(activities),limited=effective.every(p=>SCOPED_ACTIVITIES.includes(p)),hasDepartmentOnly=effective.some(p=>DEPARTMENT_ONLY_ACTIVITIES.includes(p)),toast=useToast();
  async function save(e){e.preventDefault();if(busy)return;setBusy(true);setError('');try{const body={name,activities,...(role.id?{version:role.version}:{})};if(role.id)await put(`/custom-access/roles/${role.id}`,body);else await post('/custom-access/roles',body);toast.success('Access role saved');onSaved();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <Modal open wide title={role.id?'Edit access role':'New access role'} onClose={()=>!busy&&onClose()} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" form="custom-role-form" variant="primary" busy={busy} disabled={!activities.length}>Save role</Button></>}>
   <form id="custom-role-form" className="stack" onSubmit={save}>
    <Field label="Role name" value={name} required maxLength={80} onChange={e=>setName(e.target.value)} disabled={busy}/>
-   <small className="muted">{limited?'Supports department and employee scopes.':'Department assignments include scoped activities only; company-wide activities are excluded.'} Required viewing and inbox access is included automatically. Approval also requires the corresponding activity.</small>
+   <small className="muted">{hasDepartmentOnly?'Requests activities support company-wide or receiving-department assignments only. Selected employee assignments exclude these activities.':limited?'Supports department and employee scopes.':'Department assignments include scoped activities only; company-wide activities are excluded.'} Required viewing and inbox access is included automatically. Approval also requires the corresponding activity.</small>
    <div className="access-activity-grid">{ACTIVITY_GROUPS.map(([title,items])=><fieldset key={title}><legend>{title}</legend>{items.map(([id,label])=>{
     const checked=activities.includes(id),required=!checked&&effective.includes(id);
-    return <label className="access-activity" key={id}><input type="checkbox" checked={checked||required} disabled={busy||required} onChange={e=>setActivities(a=>e.target.checked?[...a,id]:a.filter(p=>p!==id))}/><span>{label}{!expandActivities([id]).every(p=>SCOPED_ACTIVITIES.includes(p))&&<small className="muted"> · Company-wide</small>}{required&&<small className="muted"> · Required</small>}</span></label>;
+    return <label className="access-activity" key={id}><input type="checkbox" checked={checked||required} disabled={busy||required} onChange={e=>setActivities(a=>e.target.checked?[...a,id]:a.filter(p=>p!==id))}/><span>{label}{!expandActivities([id]).every(p=>SCOPED_ACTIVITIES.includes(p))&&<small className="muted"> · Company-wide</small>}{DEPARTMENT_ONLY_ACTIVITIES.includes(id)&&<small className="muted"> · Receiving departments</small>}{required&&<small className="muted"> · Required</small>}</span></label>;
    })}</fieldset>)}</div>
    {error&&<p className="form-error" role="alert">{error}</p>}
   </form>
@@ -77,8 +78,8 @@ export function ScopeSelection({role,departments=[],value,busy=false,onChange}){
  const plan=activityScopePlan(role?.activities??[],scopeType),labels=Object.fromEntries(ACTIVITY_GROUPS.flatMap(([,items])=>items));
  return <div className="stack">
   <Field as="select" label="Scope" value={value} disabled={busy||!role} onChange={onChange}
-   hint={scopeType!=='all'&&role&&!plan.permissions.length?'This role has no employee-scoped activities. Edit the role to add them.':undefined}
-   options={[{value:'all',label:'All employees'},...departments.map(d=>({value:`department:${d.id}`,label:d.name})),{value:'departments',label:'Multiple departments'},{value:'employees',label:'Selected employees'}]}/>
+   hint={scopeType!=='all'&&role&&!plan.permissions.length?'This role has no activities supported by this scope. Choose a supported scope or edit the role.':undefined}
+   options={[{value:'all',label:'All employees'},...departments.map(d=>({value:`department:${d.id}`,label:d.name})),{value:'departments',label:'Multiple departments'},{value:'employees',label:'Selected employees',disabled:!!role&&!activityScopePlan(role.activities,'employees').permissions.length}]}/>
   {plan.excluded.length>0&&<small className="field-hint" role="status">Not granted for this scope: {plan.excluded.map(id=>labels[id]??id).join('; ')}.</small>}
  </div>;
 }

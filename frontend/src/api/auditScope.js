@@ -3,10 +3,29 @@ const companyHrAudit=user=>allowed(user,'audit.hr')&&(
  (user.accessRoles??[]).some(role=>role==='admin'||role==='hr') ||
  (user.customGrants??[]).some(grant=>grant.scopeType==='all'&&grant.permissions?.includes('audit.hr'))
 );
+// Keep the Requests footer on the same receiving-department intersection as
+// the server. Employee-scoped audit grants do not cover a whole department.
+function receivingScope(user,permission){
+ if(!allowed(user,permission))return [];
+ const builtIn={'audit.hr':['admin','hr'],'audit.finance':['admin','finance'],'requests.inbox.read':['admin'],'requests.types.manage':['admin']};
+ if((user.accessRoles??[]).some(role=>builtIn[permission]?.includes(role)))return null;
+ const grants=(user.customGrants??[]).filter(g=>g.permissions?.includes(permission));
+ if(grants.some(g=>g.scopeType==='all'))return null;
+ return [...new Set(grants.filter(g=>g.scopeType==='departments').flatMap(g=>g.departmentIds??[]).map(Number))];
+}
+function requestsAudit(user){
+ const hr=receivingScope(user,'audit.hr'),finance=receivingScope(user,'audit.finance');
+ const audit=hr===null||finance===null?null:[...hr,...finance];
+ return ['requests.inbox.read','requests.types.manage'].some(permission=>{
+   const read=receivingScope(user,permission);
+   return read===null?(audit===null||audit.length>0):audit===null?read.length>0:read.some(id=>audit.includes(id));
+ });
+}
 export function auditScope(pathname,user){
  const path=pathname.replace(/^\/(hr|finance)(?=\/|$)/,'').replace(/\/+$/,'');
  // Reports and workflow-only screens do not have an editable-record footer.
  if(path==='/payroll/company-costs'||path.startsWith('/payroll/company-costs/'))return null;
+ if(path==='/requests'||path.startsWith('/requests/'))return requestsAudit(user)?{area:'requests',label:'Requests'}:null;
  // Recent sections have independent activity and audit permissions.
  if(path==='/per-diem'||path.startsWith('/per-diem/')){
   const registrar=allowed(user,'per_diem.manage')&&allowed(user,'employees.read');

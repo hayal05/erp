@@ -28,6 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
+ 'DepartmentRequests.jsx':['MyRequests','NewRequest','RequestDetail','DepartmentTypes','TypeEditor','TypePicker','DepartmentPicker','RequestHistory','RequestActionForm'],
  'PerDiem.jsx':['DraftEditor','RateEditor','Rates','Requests','RequestDetail','WorkflowDialog','SettlementDialog'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
@@ -171,6 +172,80 @@ try{
  assert.ok(!(await render('pages/PerDiem.jsx','Rates',{},'/finance/per-diem')).includes('Add rate'));
  globalThis.__compactReview.user=priorDiemUser;
  for(const key of ['/per-diem','/per-diem/1','/per-diem/rates'])delete fixtures[key];
+ {
+ const prevRequestUser=globalThis.__compactReview.user;
+ const requestDept={id:1,code:'000',name:'Operations',canReadInbox:false,canManageInbox:false,canManageTypes:false};
+ const requestType={id:1,departmentId:1,name:'Stationery',description:'Office supplies',active:true,version:1};
+ const sampleRequest={id:1,unread:true,requestCode:'REQ-000001',requesterName:'Example Employee',requesterEmployeeCode:'E-1',requesterDepartmentName:'Operations',
+   departmentId:1,departmentName:'Operations',departmentCode:'000',requestTypeName:'Stationery',subject:'Request office supplies',description:'Synthetic details',
+   priority:'high',status:'pending',submittedOn:'2026-12-25',requiredBy:'2026-12-30',version:1,canCancel:true};
+ fixtures['/requests']={items:[sampleRequest],total:1,companyToday:'2026-12-25',summary:{total:1,pending:1,inProgress:0,completed:0},departments:[requestDept]};
+ fixtures['/requests/1']=sampleRequest;fixtures['/requests/departments']={items:[requestDept],total:1};
+ fixtures['/requests/types']={items:[requestType],total:1,canManage:false,generalRequestAvailable:true};
+ for(const [roles,location] of [[[],'/portal/requests'],[['hr'],'/hr/requests'],[['finance'],'/finance/requests'],[['admin'],'/hr/requests']]){
+   const u={...person,role:'employee',accessRoles:roles};u.permissions=permissionsFor(u);globalThis.__compactReview.user=u;
+   const markup=await render('pages/DepartmentRequests.jsx','default',{},location);
+   for(const label of ['Requests','REQ-000001','Request office supplies','Receiving department','Request type','Required by','New request','Pending'])assert.ok(markup.includes(label),location+' '+label);
+   assert.match(markup,/<div class="page-toolbar" role="group" aria-label="My requests filters and actions">[\s\S]*?type="search"[\s\S]*?All departments[\s\S]*?All statuses[\s\S]*?All priorities[\s\S]*?New request<\/button><\/div>/);
+   assert.equal(markup.includes('Request types'),roles.includes('admin'));
+ }
+ const form=await render('pages/DepartmentRequests.jsx','NewRequest',{today:'2026-12-25',onClose(){},onSaved(){}},'/portal/requests');
+ for(const label of ['Example Employee','Receiving department','Find department by code or name','Subject','Priority','Required-by date','Details','Submit request'])assert.ok(form.includes(label),label);
+ const detail=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
+ assert.ok(detail.includes('Synthetic details')&&detail.includes('Withdraw request')&&detail.includes('E-1'));
+ const communicated={...sampleRequest,canCommunicate:true,latestActivityId:3,comments:[{id:2,actorName:'Example Employee',comment:'Private document requested',occurredAt:'2026-12-25T09:00:00Z',occurredOn:'2026-12-25',occurredTime:'12:00'}],attachments:[{id:3,actorName:'Example Employee',fileName:'Example.pdf',byteSize:2048,occurredOn:'2026-12-25'}]};
+ fixtures['/requests/1']=communicated;
+ const ownCommunication=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
+ for(const label of ['Private document requested','Add comment','Post comment','Example.pdf','Download Example.pdf','Choose attachment','Maximum 5 MB','Upload'])assert.ok(ownCommunication.includes(label),label);
+ assert.ok(!ownCommunication.includes('storage_id'));
+ const unreadRows=await render('pages/DepartmentRequests.jsx','MyRequests',{},'/portal/requests');
+ assert.ok(unreadRows.includes('Unread only')&&unreadRows.includes('>Unread</span>'));
+ fixtures['/requests/1']={...sampleRequest,status:'completed',canCancel:false};
+ assert.ok(!(await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}})).includes('Withdraw request'));
+ const chooser=await render('pages/DepartmentRequests.jsx','TypePicker',{department:requestDept,type:null,onChoose(){}});
+ assert.ok(chooser.includes('General request')&&chooser.includes('Stationery'));
+ fixtures['/requests/types']={...fixtures['/requests/types'],canManage:true};
+ const types=await render('pages/DepartmentRequests.jsx','DepartmentTypes',{department:{...requestDept,canManageTypes:true}});
+ assert.ok(types.includes('Add type')&&types.includes('Stationery')&&types.includes('Active'));
+ const editor=await render('pages/DepartmentRequests.jsx','TypeEditor',{department:requestDept,type:requestType,onClose(){},onSaved(){}});
+ assert.ok(editor.includes('Active request type')&&editor.includes('Save')&&editor.includes('Stationery'));
+ const history=[{id:1,version:1,fromStatus:null,toStatus:'pending',actorName:'Example Employee',note:'',occurredAt:'2026-12-25T09:00:00Z',occurredOn:'2026-12-25',occurredTime:'12:00'},
+  {id:2,version:2,fromStatus:'pending',toStatus:'accepted',actorName:'Authorized Officer',note:'Prepared for processing',occurredAt:'2026-12-25T10:00:00Z',occurredOn:'2026-12-25',occurredTime:'13:00'}];
+ const incoming={...sampleRequest,canCancel:false,isOwnRequest:false,actions:['accept','reject'],history:[history[0]]};
+ fixtures['/requests/inbox']={...fixtures['/requests'],items:[incoming]};
+ fixtures['/requests/inbox/1']=incoming;
+ const incomingUser={...person,role:'employee',accessRoles:[],customGrants:[{scopeType:'departments',departmentIds:[1],permissions:['requests.inbox.read','requests.inbox.manage']}]};
+ incomingUser.permissions=permissionsFor(incomingUser);globalThis.__compactReview.user=incomingUser;
+ const tabs=await render('pages/DepartmentRequests.jsx','default',{},'/hr/requests');
+ assert.ok(tabs.includes('Incoming requests')&&!tabs.includes('Request types'));
+ const incomingPage=await render('pages/DepartmentRequests.jsx','MyRequests',{inbox:true},'/hr/requests');
+ for(const label of ['Incoming requests filters','REQ-000001','Employee ID','Requester','Example Employee','E-1','Receiving department','Request office supplies'])assert.ok(incomingPage.includes(label),label);
+ assert.ok(!incomingPage.includes('New request'));
+ const pendingInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(pendingInbox.includes('>Accept</button>')&&pendingInbox.includes('>Reject</button>')&&pendingInbox.includes('Request history')&&pendingInbox.includes('Submitted')&&!pendingInbox.includes('Withdraw request'));
+ const rejectedForm=await render('pages/DepartmentRequests.jsx','RequestActionForm',{action:'reject',note:'',onChange(){},onSubmit(){}});
+ assert.ok(rejectedForm.includes('Rejection reason')&&rejectedForm.includes('required')&&rejectedForm.includes('visible to the requester'));
+ fixtures['/requests/inbox/1']={...incoming,...communicated,canCommunicate:false,actions:[],history:[history[0]]};
+ const readOnly=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(!readOnly.includes('>Accept</button>')&&!readOnly.includes('>Reject</button>')&&readOnly.includes('Request history'));
+ assert.ok(readOnly.includes('Private document requested')&&readOnly.includes('Download Example.pdf')&&!readOnly.includes('Post comment')&&!readOnly.includes('Choose attachment'));
+ fixtures['/requests/inbox/1']={...incoming,isOwnRequest:true};
+ const selfInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(selfInbox.includes('Another authorized officer must handle it')&&!selfInbox.includes('>Accept</button>'));
+ fixtures['/requests/inbox/1']={...incoming,status:'accepted',version:2,actions:['start'],history};
+ const acceptedInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(acceptedInbox.includes('Start processing')&&acceptedInbox.includes('Authorized Officer')&&acceptedInbox.includes('Prepared for processing'));
+ fixtures['/requests/inbox/1']={...incoming,status:'in_progress',version:3,actions:['complete'],history};
+ assert.ok((await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}})).includes('Complete request'));
+ fixtures['/requests/1']={...sampleRequest,status:'accepted',canCancel:false,history};
+ const ownHistory=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
+ assert.ok(ownHistory.includes('Authorized Officer')&&ownHistory.includes('Prepared for processing')&&!ownHistory.includes('Start processing')&&!ownHistory.includes('Withdraw request'));
+ delete fixtures['/requests/inbox'];delete fixtures['/requests/inbox/1'];
+
+ globalThis.__compactReview.user=prevRequestUser;
+ for(const key of ['/requests','/requests/1','/requests/departments','/requests/types'])delete fixtures[key];
+ }
+
 
  assert.match(trainingMarkup,/<div class="page-toolbar" role="group" aria-label="Training call filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
  const oldTrainingUser=globalThis.__compactReview.user;
@@ -591,6 +666,19 @@ try{
   for(const label of ['ETB','Confirmed entitlement','Bahir Dar','Operations',analysis.id==='per-diem-portfolio'?'View travel register':'View activity report'])assert.ok(markup.includes(label),analysis.id+' '+label);
   assert.match(markup,/disabled=""[^>]*>View (travel register|activity report)/);
  }
+ const reqAnalysis={id:'requests-intelligence',group:'Requests',title:'Department request performance'};
+ fixtures['/reports/analytics/requests-intelligence/lookups']={latestMonth:'2026-12',departments:[{id:1,name:'000 · Operations'}]};
+ const requestsToolbar=await render('pages/ReportAnalytics.jsx','default',{items:[reqAnalysis],today:'2026-12-22',onReport(){}});
+ for(const label of ['Department request performance','Receiving department','000 · Operations','All priorities','All statuses','Previous period'])assert.ok(requestsToolbar.includes(label),label);
+ const requestTotals={total:5,open:2,overdue:1,completed:1,pending:1,accepted:1,in_progress:0,rejected:1,cancelled:1,completionRate:20,averageResponseHours:4,averageCompletionHours:10,decisions:2,completions:1};
+ const reqData={asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12',current:requestTotals,comparison:requestTotals,comparisonRange:{fromMonth:'2026-11',toMonth:'2026-11'},
+   trend:[{month:'2026-12',totals:requestTotals}],departments:[{id:'1',departmentId:1,departmentName:'Operations',...requestTotals,comparison:requestTotals}],
+   types:[{id:'1',label:'Operations · General request',...requestTotals}],priorities:[{id:'urgent',label:'Urgent',...requestTotals}]};
+ const reqResults=await render('pages/RequestAnalytics.jsx','RequestAnalyticsResults',{data:reqData,dirty:true,onReport(){}});
+ for(const label of ['Requests received','Overdue requests','Avg. time to first decision','4 h','10 h','Current request outcomes','Receiving department performance','View request register','Request type breakdown','Urgent','Operations · General request'])assert.ok(reqResults.includes(label),label);
+ assert.match(reqResults,/disabled=""[^>]*>View request register/);
+ const emptyRequests=await render('pages/RequestAnalytics.jsx','RequestAnalyticsResults',{data:{...reqData,current:{...Object.fromEntries(Object.keys(requestTotals).map(k=>[k,0])),completionRate:null,averageResponseHours:null,averageCompletionHours:null},comparison:null,comparisonRange:null,departments:[],types:[],priorities:[]},dirty:false,onReport(){}});
+ assert.ok(emptyRequests.includes('No matching records'));
  const seededRegister={...report,id:'payroll-register',group:'Payroll',title:'Payroll register',filters:[
    {key:'month',label:'Month',type:'month',required:true},{key:'departmentId',label:'Department',type:'select',placeholder:'All departments',lookup:'departments'}]};
  fixtures['/attendance-records/lookups']={departments:[{id:1,name:'Operations'}]};

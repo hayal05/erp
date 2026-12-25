@@ -1,7 +1,8 @@
+import {RequestUnreadProvider,RequestNavBadge} from '../api/requestUnread.jsx';
 import {PageRefreshProvider} from '../api/pageRefresh.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { HandCoins, MapPin, GraduationCap, TrendingUp, ClipboardCheck, FileText, Hourglass, ChevronDown, Briefcase, ShieldCheck, Landmark, Megaphone, Building2, CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Menu, QrCode, Settings, Users, Wallet } from 'lucide-react';
+import { Inbox, HandCoins, MapPin, GraduationCap, TrendingUp, ClipboardCheck, FileText, Hourglass, ChevronDown, Briefcase, ShieldCheck, Landmark, Megaphone, Building2, CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Menu, QrCode, Settings, Users, Wallet } from 'lucide-react';
 import AuditBottomBar from './AuditBottomBar.jsx';
 import {auditScope} from '../api/auditScope.js';
 import ApprovalNotice from './ApprovalNotice.jsx';
@@ -13,7 +14,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import { HR_NAV, QR_PATH, formatClock, initials, layoutMode } from './hrNav.js';
 import { MANAGEMENT_DRAWER_QUERY, activateNavigationDrawer } from './responsiveNavigation.js';
 
-const ICONS = { 'staff-loans': HandCoins, 'per-diem': MapPin, letters: FileText, training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
+const ICONS = { requests: Inbox, 'staff-loans': HandCoins, 'per-diem': MapPin, letters: FileText, training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
@@ -112,7 +113,7 @@ export default function HrLayout() {
   if (mode === 'locked') return <div className="locked-shell"><Outlet /></div>;
 
   return (
-    <PageRefreshProvider version={sectionVisit}><div ref={shellRef} className={`hr-shell${audit ? ' has-audit-footer' : ''}`}>
+    <RequestUnreadProvider key={user.id} pathname={pathname} visit={sectionVisit}><PageRefreshProvider version={sectionVisit}><div ref={shellRef} className={`hr-shell${audit ? ' has-audit-footer' : ''}`}>
       <a className="skip-link" href="#main">Skip to content</a>
 
       <header className="topbar">
@@ -144,7 +145,7 @@ export default function HrLayout() {
             const Icon = ICONS[item.key];
             return (
               <NavLink key={item.key} to={workspacePath(item.to,pathname)} end={item.end} onClick={visitSection} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
-                <Icon size={18} aria-hidden="true" /><span>{item.label}</span>
+                <Icon size={18} aria-hidden="true" /><span>{item.label}</span>{item.key==='requests'&&<RequestNavBadge/>}
               </NavLink>
             );
           })}
@@ -154,6 +155,6 @@ export default function HrLayout() {
 
       <main ref={mainRef} id="main" className="content" tabIndex={-1}><ApprovalNotice /><DashboardIssueRoute><Outlet /></DashboardIssueRoute></main>
       {audit && <AuditBottomBar key={pathname} scope={audit} />}
-    </div></PageRefreshProvider>
+    </div></PageRefreshProvider></RequestUnreadProvider>
   );
 }

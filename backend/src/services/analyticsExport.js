@@ -24,6 +24,7 @@ const bases={
   'loan-portfolio':'Current funded loans and saved repayment schedule. Overdue/due monitoring excludes paused loans; reservations are approved unpaid payroll and do not reduce principal.',
   'loan-ledger':'Posted principal ledger by transaction date. Opening balance includes prior activity, closing adds disbursements and subtracts direct/payroll repayments; fund transfers excluded.',
   'settlement-liabilities':'Paid payroll month liabilities with all currently recorded transfers. Pension includes employee and employer portions; missing paid periods are not zero.',
+  'requests-intelligence':'Company-local submission cohorts with current outcomes. Overdue means open with required-by date before today. Decision and completion averages use elapsed calendar hours from saved status events; missing events are excluded. Receiving department ID and current name identify groups; type breakdown uses saved type names within each department.',
   'per-diem-portfolio':'Current approved per diem requests only. Open advances, pending additional payments and refunds are separate; confirmed entitlement is actual travel at the saved rate and does not include unreconciled estimates.',
   'per-diem-expenditure':'Actual advance/payment/refund dates for cash; company-local confirmation date for final entitlement, a separate non-cash measure. Refunds reduce net cash outflow. No payroll entries or duplicate settlement transfers.',
   'settlement-transfers':'Recorded payments by actual payment date and originating paid payroll month. Loan-fund transfers are not a second principal repayment.',
@@ -35,6 +36,7 @@ const names={
   employerCostMinor:'Employer cost',registered:'Registered employees',unclassified:'Unclassified inactive',on_leave:'On leave',
   lateMinutes:'Late minutes',punctuality:'On-time share',absenceShare:'Absence share',averageLateMinutes:'Average late minutes',
   averageScore:'Average approved score',approvalRate:'Approval rate',completionRate:'Completion share',utilization:'Leave utilization',
+  averageResponseHours:'Average first decision',averageCompletionHours:'Average completion',decisions:'Requests with a first decision',completions:'Requests with a completion event',overdue:'Overdue open requests',open:'Open requests',
   completedDays:'Completed participant-days',publishedCalls:'Published targeted calls',disbursedMinor:'Disbursed principal',
   directMinor:'Direct repayments',payrollMinor:'Payroll repayments',repaidMinor:'Repaid principal',
   openingMinor:'Opening principal',closingMinor:'Closing principal',outstandingMinor:'Outstanding',
@@ -48,7 +50,7 @@ const names={
   adjusted:'Adjusted days',used:'Approved days used',pending:'Pending',remaining:'Remaining days',
 };
 const labels={gender:'Gender (active)',employment:'Employment type (active)',age:'Age (active)',tenure:'Tenure (active)',
-  trend:'Monthly trend',departments:'Department',destinations:'Destination',types:'Type',statuses:'Status',periods:'Payroll month',
+  trend:'Monthly trend',departments:'Department',destinations:'Destination',types:'Type',priorities:'Priority',statuses:'Status',periods:'Payroll month',
   cycles:'Appraisal cycle',ratings:'Approved rating',earningsTypes:'Earnings type',items:'Breakdown'};
 const metadataKeys=new Set(['id','departmentId','departmentName','loanTypeId','cycleId','vacancyId','vacancyTitle','label','kind','taxable','month','paidOn','comparison','totals']);
 const percents=new Set(['punctuality','absenceShare','approvalRate','completionRate','utilization']);
@@ -84,7 +86,7 @@ export function analyticsExportRows(id,data,datasetKey,{limit=5000}={}){
     const currency=currencyBased?datasetLabel(d):'Not applicable',currentPeriod=spanLabel(d,data),previousPeriod=compareLabel(d,data);
     function measure(section,group,period,key,value){
       const monetary=key.endsWith('Minor'),n=monetary&&value!=null?BigInt(value):null;
-      const unit=monetary?'Currency units':percents.has(key)?'%':key.endsWith('Days')||key==='averageLateMinutes'||key==='lateMinutes'?
+      const unit=monetary?'Currency units':percents.has(key)?'%':key.endsWith('Hours')?'Hours':key.endsWith('Days')||key==='averageLateMinutes'||key==='lateMinutes'?
         (key.endsWith('Minutes')?'Minutes':'Days'):key==='averageScore'?'Score':id==='leave-balance-intelligence'&&['entitled','adjusted','total','used','pending','remaining'].includes(key)?'Days':'Count';
       const metric=key==='value'?(section==='Approved rating'?'Approved reviews':'Count'):
         id==='settlement-transfers'&&key==='pensionMinor'?'Pension':
@@ -111,7 +113,7 @@ export function analyticsExportRows(id,data,datasetKey,{limit=5000}={}){
     for(const key of ['gender','employment','age','tenure']){
       if(d[key])for(const [name,value] of Object.entries(d[key]))measure(labels[key],dimensionLabel(key,name),currentPeriod,'value',value);
     }
-    for(const key of ['trend','departments','destinations','types','statuses','periods','cycles','ratings','earningsTypes','items']){
+    for(const key of ['trend','departments','destinations','types','priorities','statuses','periods','cycles','ratings','earningsTypes','items']){
       if(!Array.isArray(d[key]))continue;
       const section=key==='items'?(id==='workforce-recruitment'?'Vacancy':'Department'):labels[key];
       for(const row of d[key]){
@@ -139,7 +141,7 @@ const filterText=value=>typeof value==='string'?value.replace(/_/g,' '):String(v
 function exportContext(def,data,filters,key,rows){
   const generatedAt=new Date(),asOf=data.asOf??companyDate();
   const period=filters.fromMonth?filters.fromMonth+' to '+filters.toMonth:filters.year?String(filters.year):asOf;
-  const description=bases[def.id]+' Current department assignments and current access scope are used when applicable. Currencies and unrecorded originating months stay separate. Rows represent overlapping measures and must not be summed across breakdowns.';
+  const description=bases[def.id]+(def.id==='requests-intelligence'?' Receiving-department scope applies. Rows represent overlapping measures and must not be summed across breakdowns.':' Current department assignments and current access scope are used when applicable. Currencies and unrecorded originating months stay separate. Rows represent overlapping measures and must not be summed across breakdowns.');
   const filterDetails=Object.entries(filters).filter(([k])=>!['fromMonth','toMonth','year'].includes(k)).map(([k,v])=>[filterLabel(k),filterText(v)]);
   filterDetails.push(['Currency selection',key??'All available / not applicable']);
   return {title:def.title+' – analytics',company:config.company.name,group:def.group,period,columns,rows,generatedAt,

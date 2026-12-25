@@ -8,6 +8,7 @@ export const PERMISSIONS = Object.freeze([
   'letters.read','letters.manage','letters.approve','letters.templates.manage',
   'staff_loans.read','staff_loans.manage','staff_loans.approve','staff_loans.disburse','staff_loans.repay','staff_loans.adjust','staff_loans.types.manage',
   'per_diem.read','per_diem.manage','per_diem.approve','per_diem.rates.manage','per_diem.rates.override','per_diem.pay','per_diem.settle',
+  'requests.inbox.read','requests.inbox.manage','requests.types.manage',
   'dashboard.read','organization.read','attendance.qr.read','announcements.admin_read','settlements.read','access.read',
   'self.profile', 'self.attendance', 'self.leave', 'self.payslips',
   'employees.read', 'employees.manage', 'employees.status.manage', 'employees.progress.read', 'employees.progress.manage', 'organization.manage', 'salary_profiles.manage',

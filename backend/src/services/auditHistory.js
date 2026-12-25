@@ -1,9 +1,12 @@
 import {permissionScope} from './accessScope.js';
 import {hasPermission} from './permissions.js';
+import {REQUEST_AUDIT_FIELDS,canReadDepartmentRequestAudit} from './departmentRequestAudit.js';
 // Registry identifiers and field allowlists are server constants, never interpolated user input.
 const HR=['audit.hr'],FIN=['audit.finance'],BOTH=['audit.hr','audit.finance'];
 const salary=['basicMinor','allowanceMinor','allowanceTaxable','allowancePensionable','pensionApplies','allowances','benefits'];
 export const AUDIT_RECORDS={
+ department_request:{table:'department_requests',entity:'department_request',domains:BOTH,read:'requests.inbox.read',fields:REQUEST_AUDIT_FIELDS.department_request},
+ department_request_type:{table:'department_request_types',entity:'department_request_type',domains:BOTH,read:'requests.types.manage',fields:REQUEST_AUDIT_FIELDS.department_request_type},
  custom_access_role:{table:'custom_access_roles',entity:'custom_access_role',domains:['audit.access'],read:'access.manage',fields:['name','activities']},
  custom_access_grant:{table:'custom_access_grants',entity:'custom_access_grant',domains:['audit.access'],read:'access.manage',fields:['userId','employeeId','roleName','scopeType','departmentIds','employeeIds','roleId']},
  employee_attachment:{table:'employee_attachments',entity:'employee_attachment',domains:HR,read:'employees.manage',fields:['employeeId','direction','documentType','fileName','byteSize']},
@@ -26,7 +29,7 @@ export const AUDIT_RECORDS={
  payroll_settings:{table:'payroll_settings',entity:'payroll_settings',domains:BOTH,read:'payroll_settings.read',singleton:true,fields:['taxBase','pensionBase','employeePensionRate','companyPensionRate','absenceDeductionEnabled','unpaidLeaveDeductionEnabled','currencyCode']},
 };
 export const EMPLOYEE_AUDIT_PERMISSIONS=['employees.manage','employees.status.manage','employees.progress.read'];
-export const canReadAudit=(user,type)=>{const c=AUDIT_RECORDS[type];return !!c&&(type!=='leave_type'||permissionScope(user,'leave.types.manage')===null)&&(type!=='training_call'||permissionScope(user,'training.calls.manage')===null)&&(type==='employee'?EMPLOYEE_AUDIT_PERMISSIONS.some(p=>hasPermission(user,p)):hasPermission(user,c.read))&&c.domains.some(p=>hasPermission(user,p));};
+export const canReadAudit=(user,type)=>{if(Object.hasOwn(REQUEST_AUDIT_FIELDS,type))return canReadDepartmentRequestAudit(user,type);const c=AUDIT_RECORDS[type];return !!c&&(type!=='leave_type'||permissionScope(user,'leave.types.manage')===null)&&(type!=='training_call'||permissionScope(user,'training.calls.manage')===null)&&(type==='employee'?EMPLOYEE_AUDIT_PERMISSIONS.some(p=>hasPermission(user,p)):hasPermission(user,c.read))&&c.domains.some(p=>hasPermission(user,p));};
 function value(v){
  if(v===null||['string','number','boolean'].includes(typeof v))return typeof v==='string'?v.slice(0,500):v;
  if(Array.isArray(v)&&v.length>0&&v.length<=60&&v.every(x=>x&&typeof x.type==='string'&&Number.isSafeInteger(x.amountMinor)&&typeof x.taxable==='boolean'))return v.map(x=>`${x.type}: ${(x.amountMinor/100).toFixed(2)} (${x.taxable?'taxable':'not taxable'})`).join('; ').slice(0,500);
