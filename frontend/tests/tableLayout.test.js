@@ -54,3 +54,24 @@ test('compact tables, embedded tables, action menus and numbered pagers share sc
   assert.equal(rule('.row-actions-trigger')['min-height'],'var(--control-sm)');
   assert.equal(rule('.pager-controls')['flex-wrap'],'wrap');
 });
+
+
+test('desktop pagination uses half-height controls without shrinking touch or standard buttons', () => {
+  const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+  const media='screen and (min-width: 701px) and (hover: hover) and (pointer: fine)';
+  function rule(selector,query){
+    let result;css.walkRules(r=>{if(r.selector===selector&&(query?r.parent.name==='media'&&r.parent.params===query:r.parent.type==='root'))result=r;});
+    assert.ok(result,selector);
+    return Object.fromEntries(result.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  }
+  const compact=rule('.pager .pager-controls > .btn.sm',media);
+  const normal=rule('.btn.sm');
+  assert.equal(normal['min-height'],'var(--control-sm)');
+  assert.equal(rule(':root','(max-width: 700px), (pointer: coarse)')['--control-sm'],'44px');
+  assert.equal(compact['min-height'],'16px');
+  assert.equal(compact['min-width'],'16px');
+  assert.equal(compact.padding,'0 4px');
+  assert.equal(compact['font-size'],'.6875rem');
+  assert.equal(rule('.pager .pager-controls',media).gap,'8px');
+  assert.equal(rule('.pager .pager-controls > .btn.pager-page',media)['padding-inline'],'2px');
+});
