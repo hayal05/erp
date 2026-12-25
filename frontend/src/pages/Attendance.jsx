@@ -64,7 +64,7 @@ export default function Attendance() {
   const query=new URLSearchParams(useLocation().search);
   const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value:'';
   const [view, setView] = useState(()=>query.get('view')==='archive'?'archive':'today');
-  const [filters, setFilters] = useState(()=>({...NO_FILTERS,from:query.get('view')==='archive'?validDate(query.get('from')):'',to:query.get('view')==='archive'?validDate(query.get('to')):'',employeeId:positiveId(query.get('employeeId'))??'',status:query.get('status')==='incomplete'?'incomplete':''}));
+  const [filters, setFilters] = useState(()=>({...NO_FILTERS,from:query.get('view')==='archive'?validDate(query.get('from')):'',to:query.get('view')==='archive'?validDate(query.get('to')):'',employeeId:positiveId(query.get('employeeId'))??'',status:STATUS_OPTIONS.some(option=>option.value===query.get('status'))?query.get('status'):''}));
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, today: '' });
   const [state, setState] = useState({ loading: true, error: '' });

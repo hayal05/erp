@@ -4,6 +4,7 @@ import {dashboardIssueDefinition} from '../../../shared/dashboardIssues.mjs';
 import {issueHref} from './dashboardIssueLinks.js';
 import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList,ChevronRight} from 'lucide-react';
 import {workspacePath} from '../api/workspaces.js';
+import {usePermission} from '../api/auth.jsx';
 import {useLocation} from 'react-router-dom';
 import {Link as RouterLink} from 'react-router-dom';
 import Button from '../components/Button.jsx';
@@ -59,16 +60,19 @@ function DashboardContent({data:d,issuesOpen=true,issues}){
   <section className="stack dashboard-pane dashboard-workforce" aria-labelledby="dashboard-workforce-title" tabIndex={0}>
   <h2 id="dashboard-workforce-title">Workforce overview</h2>
   <div className="dashboard-main-stats">
-   <article className="card dashboard-stat"><div className="row between"><h2><DayMetricIcon icon={Users}/>Employees</h2><WorkspaceLink to="/hr/employees" aria-label="View employees">View</WorkspaceLink></div><strong className="dashboard-number">{s.totalEmployees}</strong>
-
-   </article>
-   <article className="card dashboard-stat"><div className="row between"><h2><DayMetricIcon icon={CalendarCheck} tone="ok"/>Present today</h2><WorkspaceLink to="/hr/attendance" aria-label="View attendance">View</WorkspaceLink></div><strong className="dashboard-number">{s.presentToday}</strong></article>
-   <article className="card dashboard-stat dashboard-retirement"><div className="row between"><h2><DayMetricIcon icon={Hourglass} tone="neutral"/>Retirement</h2><WorkspaceLink to="/hr/retirement" aria-label="View retirement">View</WorkspaceLink></div>
+   <WorkforceCard className="card dashboard-stat" to="/hr/employees" permission="employees.read"><h2><DayMetricIcon icon={Users}/>Employees</h2><strong className="dashboard-number">{s.totalEmployees}</strong></WorkforceCard>
+   <WorkforceCard className="card dashboard-stat" to="/hr/attendance" permission="attendance.read"><h2><DayMetricIcon icon={CalendarCheck} tone="ok"/>Present today</h2><strong className="dashboard-number">{s.presentToday}</strong></WorkforceCard>
+   <WorkforceCard className="card dashboard-stat dashboard-retirement" to="/hr/retirement" permission="employees.read"><h2><DayMetricIcon icon={Hourglass} tone="neutral"/>Retirement</h2>
     {d.retirement?.retirementAge!=null?<dl className="dashboard-retirement-counts"><div><dt>Nearing · 3 months</dt><dd className="dashboard-number">{d.retirement.nearing}</dd></div><div><dt>Passed</dt><dd className="dashboard-number">{d.retirement.passed}</dd></div></dl>:<span className="muted">Retirement age not set</span>}
-   </article>
+   </WorkforceCard>
   </div>
   <div className="dashboard-small-stats">
-   {[['Late today',s.lateToday,Clock3,'warn'],['Absent today',s.absentToday,UserX,'danger'],['On leave today',s.onLeaveToday,CalendarDays,'info'],['Pending leave',s.pendingLeave,ClipboardList,'warn']].map(([label,n,Icon,iconTone])=><article className="card dashboard-mini" key={label}><h2><DayMetricIcon icon={Icon} tone={iconTone}/>{label}</h2><strong className="dashboard-number">{n}</strong></article>)}
+   {[
+    ['Late today',s.lateToday,Clock3,'warn','/hr/attendance?status=late','attendance.read'],
+    ['Absent today',s.absentToday,UserX,'danger','/hr/attendance?status=absent','attendance.read'],
+    ['On leave today',s.onLeaveToday,CalendarDays,'info','/hr/attendance?status=on_leave','attendance.read'],
+    ['Pending leave',s.pendingLeave,ClipboardList,'warn','/hr/leave','leave.read']
+   ].map(([label,n,Icon,iconTone,to,permission])=><WorkforceCard className="card dashboard-mini" key={label} to={to} permission={permission}><h2><DayMetricIcon icon={Icon} tone={iconTone}/>{label}</h2><strong className="dashboard-number">{n}</strong></WorkforceCard>)}
   </div>
   <DashboardCharts gender={d.employeeGender} departments={d.employeeDepartments??[]} total={s.totalEmployees}/>
   <div className="dashboard-tables"><section className="stack"><div className="row between"><h2>Recent attendance</h2><WorkspaceLink to="/hr/attendance">All attendance</WorkspaceLink></div><Table caption="Recent attendance" columns={attendance} rows={d.recentAttendance} empty="No attendance records yet."/></section></div>
@@ -79,6 +83,12 @@ function DashboardContent({data:d,issuesOpen=true,issues}){
   <div className="dashboard-tables"><section className="stack card dashboard-issue-leave-card"><div className="row between"><h2>Pending leave requests</h2><WorkspaceLink to="/hr/leave">All requests</WorkspaceLink></div><Table caption="Pending leave requests" columns={leaves} rows={d.pendingLeave} empty="No pending leave requests."/></section></div>
   </aside>
  </div>;
+}
+
+// Use a single native link for the whole metric, with no nested controls.
+function WorkforceCard({className,to,permission,children}){
+ const canOpen=usePermission(permission);
+ return canOpen?<WorkspaceLink className={className} to={to}>{children}</WorkspaceLink>:<article className={className}>{children}</article>;
 }
 
 function DashboardIssueGroup({group,title,children}){
