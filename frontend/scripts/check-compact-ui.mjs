@@ -176,7 +176,7 @@ try{
  const prevRequestUser=globalThis.__compactReview.user;
  const requestDept={id:1,code:'000',name:'Operations',canReadInbox:false,canManageInbox:false,canManageTypes:false};
  const requestType={id:1,departmentId:1,name:'Stationery',description:'Office supplies',active:true,version:1};
- const sampleRequest={id:1,requestCode:'REQ-000001',requesterName:'Example Employee',requesterEmployeeCode:'E-1',requesterDepartmentName:'Operations',
+ const sampleRequest={id:1,unread:true,requestCode:'REQ-000001',requesterName:'Example Employee',requesterEmployeeCode:'E-1',requesterDepartmentName:'Operations',
    departmentId:1,departmentName:'Operations',departmentCode:'000',requestTypeName:'Stationery',subject:'Request office supplies',description:'Synthetic details',
    priority:'high',status:'pending',submittedOn:'2026-12-25',requiredBy:'2026-12-30',version:1,canCancel:true};
  fixtures['/requests']={items:[sampleRequest],total:1,companyToday:'2026-12-25',summary:{total:1,pending:1,inProgress:0,completed:0},departments:[requestDept]};
@@ -193,6 +193,13 @@ try{
  for(const label of ['Example Employee','Receiving department','Find department by code or name','Subject','Priority','Required-by date','Details','Submit request'])assert.ok(form.includes(label),label);
  const detail=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
  assert.ok(detail.includes('Synthetic details')&&detail.includes('Withdraw request')&&detail.includes('E-1'));
+ const communicated={...sampleRequest,canCommunicate:true,latestActivityId:3,comments:[{id:2,actorName:'Example Employee',comment:'Private document requested',occurredAt:'2026-12-25T09:00:00Z',occurredOn:'2026-12-25',occurredTime:'12:00'}],attachments:[{id:3,actorName:'Example Employee',fileName:'Example.pdf',byteSize:2048,occurredOn:'2026-12-25'}]};
+ fixtures['/requests/1']=communicated;
+ const ownCommunication=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
+ for(const label of ['Private document requested','Add comment','Post comment','Example.pdf','Download Example.pdf','Choose attachment','Maximum 5 MB','Upload'])assert.ok(ownCommunication.includes(label),label);
+ assert.ok(!ownCommunication.includes('storage_id'));
+ const unreadRows=await render('pages/DepartmentRequests.jsx','MyRequests',{},'/portal/requests');
+ assert.ok(unreadRows.includes('Unread only')&&unreadRows.includes('>Unread</span>'));
  fixtures['/requests/1']={...sampleRequest,status:'completed',canCancel:false};
  assert.ok(!(await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}})).includes('Withdraw request'));
  const chooser=await render('pages/DepartmentRequests.jsx','TypePicker',{department:requestDept,type:null,onChoose(){}});
@@ -218,9 +225,10 @@ try{
  assert.ok(pendingInbox.includes('>Accept</button>')&&pendingInbox.includes('>Reject</button>')&&pendingInbox.includes('Request history')&&pendingInbox.includes('Submitted')&&!pendingInbox.includes('Withdraw request'));
  const rejectedForm=await render('pages/DepartmentRequests.jsx','RequestActionForm',{action:'reject',note:'',onChange(){},onSubmit(){}});
  assert.ok(rejectedForm.includes('Rejection reason')&&rejectedForm.includes('required')&&rejectedForm.includes('visible to the requester'));
- fixtures['/requests/inbox/1']={...incoming,actions:[]};
+ fixtures['/requests/inbox/1']={...incoming,...communicated,canCommunicate:false,actions:[],history:[history[0]]};
  const readOnly=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
  assert.ok(!readOnly.includes('>Accept</button>')&&!readOnly.includes('>Reject</button>')&&readOnly.includes('Request history'));
+ assert.ok(readOnly.includes('Private document requested')&&readOnly.includes('Download Example.pdf')&&!readOnly.includes('Post comment')&&!readOnly.includes('Choose attachment'));
  fixtures['/requests/inbox/1']={...incoming,isOwnRequest:true};
  const selfInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
  assert.ok(selfInbox.includes('Another authorized officer must handle it')&&!selfInbox.includes('>Accept</button>'));

@@ -1462,3 +1462,13 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .department-request-timeline > li { display:grid; min-width:0; gap:4px; border-inline-start:2px solid var(--border); padding:var(--space-xs) var(--space-sm); }
 .department-request-timeline time { font-size:.8rem; }
 .department-request-note { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+/* Requests activity uses the same tokens and compact controls in both themes. */
+.request-nav-badge { margin-inline-start:auto; flex-shrink:0; min-width:18px; height:18px; padding:0 5px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; font-size:.7rem; font-weight:700; background:var(--accent); color:var(--on-accent); }
+.request-id-cell { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.department-request-communication { border-top:1px solid var(--border); padding-top:var(--space-md); min-width:0; }
+.department-request-communication h3 { margin:0; }
+.department-request-comments { max-height:320px; overflow:auto; }
+.department-request-upload { display:flex; flex-wrap:wrap; gap:var(--space-sm); align-items:flex-start; }
+.department-request-upload .field { flex:1 1 240px; min-width:0; }
+.department-request-upload .btn { align-self:center; }

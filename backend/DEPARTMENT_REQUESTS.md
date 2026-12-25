@@ -1,4 +1,4 @@
-# Internal Requests — Phases 1–3
+# Internal Requests — Phases 1–4
 
 Requests are a new independent company-wide service, not the existing
 administrative change-approval, leave, staff loan, per diem or payroll workflow.
@@ -157,12 +157,68 @@ are changed, and no department-specific type names are assumed.
   are needed for this phase. Comments, file attachments, notifications and
   report/audit bar presentation remain later phases.
 
+## Phase 4: participant communication and in-app notifications
+
+- Inside each request, both participants see a compact comment list with
+  author and company-local date/time, plus a compact attachment table showing
+  document name, size, uploader, date and an authenticated Download button.
+  An owner may add comments and files from My requests; a receiving department
+  handler may do the same from Incoming requests. Scoped read-only officers
+  may see and download, but cannot post. Own incoming rows cannot be used to
+  impersonate a handler. Pending, accepted and in-progress requests permit
+  communication; rejected, cancelled and completed requests are read-only.
+  Comments and attachments are append-only; there is no edit/delete action.
+- Migration 056 adds an activity journal and per-user read pointers. Existing
+  status events are backfilled without changing request status, requests,
+  grants or any payroll records. New status events are mirrored atomically
+  by a trigger; comments and attachment metadata are inserted with minimal
+  audit records in the same transaction. The database guards terminal
+  communications and protects the immutable journal. Note text, file names,
+  contents and object IDs are not copied into generic audit metadata.
+- Comments are 1–2,000 characters, at most 200 per request. Each request can
+  contain at most 20 attachments of 5 MB each (PDF, Word, Excel, JPG, PNG,
+  GIF or WebP). File extension, signature, canonical base64 and size checks
+  reuse the employee-document validator. These are file validation checks,
+  not malware scanning. The existing authenticated Cloudinary raw storage
+  configuration is reused, under a separate `natra/request-files/` namespace.
+  Upload permission and limits are checked before parsing the large body,
+  then checked again under request row lock before saving metadata. Slow
+  storage uploads happen outside the DB transaction. An unsuccessful metadata
+  or audit write attempts to remove the stored bytes; provider-cleanup failures
+  require operational follow-up. No direct or signed provider URL is returned
+  to the browser. Downloads use authenticated endpoints, no-store and
+  attachment-only response headers, and validate stored size.
+- GET /api/requests/unread-count returns `{mine,inbox,total}`, counting
+  distinct visible requests with activity by someone other than the caller
+  after that caller's read pointer. Own requests never count twice in Inbox.
+  New submissions, status changes, comments and documents notify appropriate
+  participants. Newly assigned readers can see unread historical records;
+  revocation removes the department from count and content on subsequent
+  requests. No per-recipient fan-out or email/SMS service.
+- My requests and Incoming requests have an Unread badge and an Unread only
+  filter, plus per-section counts and a sidebar badge (employee, HR and
+  finance). The count refreshes on navigation, focus, visible-tab polling
+  every 120–150 seconds and relevant local changes. The count is not a live
+  push notification; request details can be explicitly refreshed. The user
+  opening a request acknowledges only the most recent activity included
+  in the loaded snapshot. Read pointers are per-user, monotonically increasing
+  and scoped to the request. Marking read does not acknowledge other users'
+  items, later unseen changes, or change the request's status.
+- For a request ID, APIs are POST /:id/comments with `{comment}`, POST
+  /:id/attachments with `{fileName,fileBase64}`, GET
+  /:id/attachments/:attachmentId/download, POST /:id/read with
+  `{activityId}`; the same paths start with /inbox for the scoped receiving
+  department. The detail response adds canCommunicate, latestActivityId,
+  comments and attachments (never storage IDs or file bytes). Existing list
+  filters gain unreadOnly; row DTOs gain unread. No extra permission or
+  existing icon is introduced. Existing sessions, CSRF and lock gates apply.
+
 ## Verification
 
 Run from repository root:
 
 ```sh
-(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js tests/departmentRequestsInboxEmbedded.test.js)
+(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js tests/departmentRequestsInboxEmbedded.test.js tests/departmentRequestsActivityEmbedded.test.js)
 (cd backend && node --test tests/permissions.test.js tests/accessScope.test.js tests/customAccessEmbedded.test.js tests/accessGrantsEmbedded.test.js tests/perDiemFoundationEmbedded.test.js)
 npm --prefix backend run build
 npm --prefix frontend test
@@ -181,12 +237,19 @@ integration tests cover receiving-department scope vs origin/membership,
 read-vs-manage permissions, independent handling, invalid/stale transitions,
 rejection, cancellation, immutable history, rollback and revocation. All 57
 targeted access/Per Diem regression tests, 290 frontend unit tests, 437 offline
-UI render cases and both production builds pass. Native PostgreSQL
-and live browser verification are still pending; the offline UI is not a live
-browser run.
+UI render cases and both production builds pass for Phase 3.
+Phase 4 adds six embedded integration tests for activity backfill, authorization,
+per-user unread state, stale cursors, comment authorship, file signatures,
+authenticated downloads, cross-request attachment isolation, rollback/cleanup,
+terminal immutability and revoked scope. Storage in these tests is a synthetic
+in-memory provider. Production storage credentials, actual provider upload and
+download, native PostgreSQL and live browser verification remain pending;
+offline UI checks are not a live browser run. All 23 Requests integration tests,
+57 targeted access/Per Diem regression tests, 290 frontend unit tests,
+439 offline UI render cases and both production builds passed for Phase 4.
+The frontend build continues to warn that its main bundle is over 500 kB.
 
 ## Remaining
 
-4. Comments, private attachment uploads/downloads, notifications.
 5. Scoped reporting/BI and audit-history UI.
 6. Final database, browser, security and UI regression testing.

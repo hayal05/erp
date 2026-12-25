@@ -1,6 +1,7 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Plus} from 'lucide-react';
 import {useAuth,usePermission} from '../api/auth.jsx';
+import {useRequestUnread,unreadLabel} from '../api/requestUnread.jsx';
 import {post,patch} from '../api/client.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
 import {PageHeading,PageToolbar,SectionTabs} from '../components/PageLayout.jsx';
@@ -9,6 +10,7 @@ import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import FormSection from '../components/FormSection.jsx';
 import Modal from '../components/Modal.jsx';
+import AttachmentDownload from '../components/AttachmentDownload.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
 import {useToast} from '../components/Toast.jsx';
 import {requestPriorities,requestStatuses,priorityLabel,requestStatusLabel,requestStatusTone,requestPriorityTone,newRequestForm,parseRequestForm,requestTypeForm,parseRequestTypeForm,requestActionInfo,visibleRequestActions,parseRequestAction} from './departmentRequestForm.js';
@@ -22,7 +24,9 @@ const numberOrDash=(value,loading)=>loading?'—':value??'—';
 
 export default function DepartmentRequests(){
   const manageTypes=usePermission('requests.types.manage'),readInbox=usePermission('requests.inbox.read'),[tab,setTab]=useState('mine');
-  const tabs=[['mine','My requests'],...(readInbox?[['inbox','Incoming requests']]:[]),...(manageTypes?[['types','Request types']]:[])];
+  const {counts}=useRequestUnread();
+  const tabLabel=(label,count)=>count>0?label+' ('+unreadLabel(count)+')':label;
+  const tabs=[['mine',tabLabel('My requests',counts?.mine)],...(readInbox?[['inbox',tabLabel('Incoming requests',counts?.inbox)]]:[]),...(manageTypes?[['types','Request types']]:[])];
   const current=tabs.some(([key])=>key===tab)?tab:'mine';
   return <section className="stack department-requests-page">
     <PageHeading title="Requests" actions={tabs.length>1?<SectionTabs label="Request sections" value={current} onChange={setTab} items={tabs}/>:null}/>
@@ -36,12 +40,15 @@ function Summary({summary,loading,inbox=false}){
   </div>;
 }
 function MyRequests({inbox=false}){
-  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[department,setDepartment]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState(''),[dialog,setDialog]=useState(null);
-  const list=useResource(inbox?PATH+'/inbox':PATH,{page,pageSize:PAGE,search,departmentId:department,priority,status});
+  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[department,setDepartment]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState(''),[activity,setActivity]=useState('all'),[dialog,setDialog]=useState(null);
+  const {counts,refreshUnread}=useRequestUnread(),unreadCount=inbox?counts?.inbox:counts?.mine;
+  const list=useResource(inbox?PATH+'/inbox':PATH,{page,pageSize:PAGE,search,departmentId:department,priority,status,unreadOnly:activity==='unread'});
+  const lastCount=useRef(unreadCount);
+  useEffect(()=>{if(lastCount.current!==unreadCount){lastCount.current=unreadCount;list.reload();}},[unreadCount,list.reload]);
   const {data,loading,error}=list;
   const change=(setter,value)=>{setter(value);setPage(1);};
   const columns=[
-    {key:'requestCode',header:'Request ID',className:'nowrap',render:r=><strong>{r.requestCode}</strong>},
+    {key:'requestCode',header:'Request ID',className:'nowrap',render:r=><span className="request-id-cell"><strong>{r.requestCode}</strong>{r.unread&&<Badge tone="warn">Unread</Badge>}</span>},
     ...(inbox?[
       {key:'requesterEmployeeCode',header:'Employee ID',className:'nowrap',render:r=>r.requesterEmployeeCode??'—'},
       {key:'requesterName',header:'Requester',render:r=><strong className="department-request-text">{r.requesterName}</strong>},
@@ -56,7 +63,7 @@ function MyRequests({inbox=false}){
     {key:'status',header:'Status',render:r=><Status value={r.status}/>},
     {key:'actions',header:<span className="sr-only">Actions</span>,align:'action',render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>View</Button>}
   ];
-  function saved(r){list.reload();setPage(1);setDialog({kind:'detail',id:r.id});}
+  function saved(r){refreshUnread();list.reload();setPage(1);setDialog({kind:'detail',id:r.id});}
   return <div className="stack">
     <Summary summary={error?null:data?.summary} loading={loading} inbox={inbox}/>
     <PageToolbar label={inbox?'Incoming requests filters':'My requests filters and actions'}>
@@ -64,6 +71,7 @@ function MyRequests({inbox=false}){
       <Field label="Receiving department filter" hideLabel as="select" placeholder="All departments" options={(data?.departments??[]).map(d=>({value:d.id,label:labelDepartment(d)}))} value={department} onChange={e=>change(setDepartment,e.target.value)}/>
       <Field label="Status filter" hideLabel as="select" placeholder="All statuses" options={requestStatuses} value={status} onChange={e=>change(setStatus,e.target.value)}/>
       <Field label="Priority filter" hideLabel as="select" placeholder="All priorities" options={requestPriorities} value={priority} onChange={e=>change(setPriority,e.target.value)}/>
+      <Field as="select" label="Activity filter" hideLabel options={[{value:'all',label:'All activity'},{value:'unread',label:'Unread only'}]} value={activity} onChange={e=>change(setActivity,e.target.value)}/>
       {!inbox&&<Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16} aria-hidden="true"/> New request</Button>}
     </PageToolbar>
     <Table caption={inbox?'Incoming requests':'My requests'} columns={columns} rows={data?.items??[]} loading={loading} error={error} onRetry={list.reload} empty={inbox?'No incoming requests found.':'No requests found.'}/>
@@ -181,6 +189,14 @@ function RequestDetail({id,onClose,onChanged,inbox=false}){
   const path=PATH+(inbox?'/inbox/':'/')+id,resource=useResource(path),toast=useToast();
   const [selected,setSelected]=useState(null),[note,setNote]=useState(''),[noteError,setNoteError]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const r=resource.data,available=r&&!resource.error&&!resource.loading;
+  const {refreshUnread}=useRequestUnread(),seen=useRef(0);
+  const activityId=available?r.latestActivityId:0;
+  useEffect(()=>{
+    if(!activityId||activityId<=seen.current)return;
+    let active=true;
+    post(path+'/read',{activityId}).then(()=>{if(active){seen.current=Math.max(seen.current,activityId);onChanged();}refreshUnread();}).catch(()=>{});
+    return()=>{active=false;};
+  },[path,activityId,onChanged,refreshUnread]);
   const actions=available?visibleRequestActions(r,inbox):[];
   const action=selected&&actions.includes(selected.key)&&selected.version===r?.version?selected.key:null;
   function choose(key){setSelected(key?{key,version:r.version}:null);setNote('');setNoteError('');setError('');}
@@ -190,7 +206,7 @@ function RequestDetail({id,onClose,onChanged,inbox=false}){
     if(!parsed.body)return;
     setBusy(true);
     try{
-      await post(path+'/'+action,parsed.body);toast.success(requestActionInfo[action].success);choose(null);resource.reload();onChanged();
+      await post(path+'/'+action,parsed.body);refreshUnread();toast.success(requestActionInfo[action].success);choose(null);resource.reload();onChanged();
     }catch(e){
       setError(errorText(e));setNoteError(e.fields?.note??'');
       if([403,404,409].includes(e.status)){setSelected(null);resource.reload();onChanged();}
@@ -198,6 +214,7 @@ function RequestDetail({id,onClose,onChanged,inbox=false}){
   }
   return <Modal open wide title={r?.requestCode??'Request details'} onClose={onClose} dismissible={!busy} footer={<>
     <Button disabled={busy} onClick={onClose}>Close</Button>
+    {available&&!action&&<Button disabled={busy} onClick={()=>{resource.reload();refreshUnread();}}>Refresh</Button>}
     {available&&(action?<>
       <Button disabled={busy} onClick={()=>choose(null)}>Back</Button>
       <Button variant={requestActionInfo[action].danger?'danger':'primary'} busy={busy} type="submit" form="request-status-form">{requestActionInfo[action].confirm}</Button>
@@ -218,8 +235,63 @@ function RequestDetail({id,onClose,onChanged,inbox=false}){
       {selected&&!action&&<small className="muted" role="status">The request changed. Review the latest status before continuing.</small>}
       {action&&<RequestActionForm action={action} note={note} onChange={value=>{setNote(value);setNoteError('');}} error={noteError} busy={busy} onSubmit={submit}/>}
       <RequestHistory events={r.history??[]}/>
+      {!action&&<RequestCommunication request={r} path={path} busy={busy} setBusy={setBusy} onChanged={()=>{resource.reload();onChanged();refreshUnread();}}/>}
     </div>}
   </Modal>;
+}
+const REQUEST_FILE_ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp';
+function readFileBase64(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.onerror=()=>reject(new Error('Could not read the file'));
+    reader.onabort=()=>reject(new Error('File reading cancelled'));
+    reader.readAsDataURL(file);
+  });
+}
+function RequestCommunication({request,path,busy,setBusy,onChanged}){
+  const [comment,setComment]=useState(''),[file,setFile]=useState(null),[inputKey,setInputKey]=useState(0),[error,setError]=useState(''),[operation,setOperation]=useState('');
+  const toast=useToast(),canWrite=request.canCommunicate===true;
+  const comments=request.comments??[],attachments=request.attachments??[];
+  async function save(kind,e){
+    e.preventDefault();if(busy||!canWrite)return;setError('');
+    if(kind==='comments'&&(!comment.trim()||comment.trim().length>2000)){setError('Enter a comment of 1–2,000 characters');return;}
+    if(kind==='attachments'&&(!file||!file.size||file.size>5*1024*1024)){setError('Choose a file between 1 byte and 5 MB');return;}
+    setBusy(true);setOperation(kind);
+    try{
+      const body=kind==='comments'?{comment:comment.trim()}:{fileName:file.name,fileBase64:await readFileBase64(file)};
+      await post(path+'/'+kind,body);
+      if(kind==='comments')setComment('');else{setFile(null);setInputKey(k=>k+1);}
+      toast.success(kind==='comments'?'Comment added':'Attachment added');onChanged();
+    }catch(e){setError(errorText(e));if([403,404,409].includes(e.status)){toast.error(errorText(e));onChanged();}}
+    finally{setBusy(false);setOperation('');}
+  }
+  const columns=[
+    {key:'fileName',header:'Document',render:a=><strong className="department-request-text">{a.fileName}</strong>},
+    {key:'byteSize',header:'Size',className:'nowrap',render:a=>Math.max(1,Math.ceil(a.byteSize/1024))+' KB'},
+    {key:'actorName',header:'Uploaded by',render:a=><span className="department-request-text">{a.actorName}</span>},
+    {key:'occurredOn',header:'Uploaded',className:'nowrap'},
+    {key:'download',header:<span className="sr-only">Download</span>,align:'action',render:a=><AttachmentDownload path={path+'/attachments/'+a.id+'/download'} fileName={a.fileName} disabled={busy}/>}
+  ];
+  return <section className="stack department-request-communication">
+    <h3>Comments ({comments.length})</h3>
+    {!comments.length?<EmptyState>No comments yet.</EmptyState>:<ol className="department-request-timeline department-request-comments">
+      {comments.map(c=><li key={c.id}><div className="row between wrap"><strong className="department-request-text">{c.actorName}</strong><time className="muted" dateTime={c.occurredAt}>{c.occurredOn} · {c.occurredTime}</time></div><p className="department-request-note">{c.comment}</p></li>)}
+    </ol>}
+    {canWrite&&comments.length<200&&<form className="stack" onSubmit={e=>save('comments',e)}>
+      <Field as="textarea" label="Add comment" rows={2} maxLength={2000} required value={comment} disabled={busy} onChange={e=>setComment(e.target.value)}/>
+      <div className="row end"><Button variant="primary" size="sm" type="submit" disabled={busy||!comment.trim()} busy={operation==='comments'}>Post comment</Button></div>
+    </form>}
+    <h3>Attachments ({attachments.length})</h3>
+    <Table density="embedded" caption="Request attachments" rows={attachments} columns={columns} empty="No attachments yet."/>
+    {canWrite&&attachments.length<20&&<form className="department-request-upload" onSubmit={e=>save('attachments',e)}>
+      <Field key={inputKey} type="file" label="Choose attachment" accept={REQUEST_FILE_ACCEPT} required disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)} hint="PDF, Word, Excel or image · Maximum 5 MB per file"/>
+      <Button variant="primary" size="sm" type="submit" disabled={busy||!file} busy={operation==='attachments'}>Upload</Button>
+    </form>}
+    {canWrite&&<small className="muted">Shared only with the requester and authorized receiving department. Comments and documents cannot be edited or removed.</small>}
+    {!canWrite&&<small className="muted">{['pending','accepted','in_progress'].includes(request.status)?'You have read-only communication access in this view.':'This request is closed. Comments and documents are read-only.'}</small>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+  </section>;
 }
 function TypeCatalog(){
   const [department,setDepartment]=useState(null);

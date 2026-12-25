@@ -1,3 +1,4 @@
+import {RequestUnreadProvider,useRequestUnread} from '../../api/requestUnread.jsx';
 import {VacancyUnreadProvider,useVacancyUnread} from '../../api/vacancyUnread.jsx';
 import {PageRefreshProvider} from '../../api/pageRefresh.jsx';
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export default function PortalLayout() {
     };
   }, []);
   return (
-    <VacancyUnreadProvider key={user.id} pathname={pathname} visit={sectionVisit}><PageRefreshProvider version={sectionVisit}><div className="portal-shell">
+    <VacancyUnreadProvider key={user.id} pathname={pathname} visit={sectionVisit}><RequestUnreadProvider key={user.id} pathname={pathname} visit={sectionVisit}><PageRefreshProvider version={sectionVisit}><div className="portal-shell">
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="portal-top">
         <span className="brand">Natra</span>
@@ -72,16 +73,16 @@ export default function PortalLayout() {
         <PortalNavigation visitSection={visitSection} />
       </nav>
       <main ref={mainRef} id="main" className="portal-content" tabIndex={-1}><Outlet /></main>
-    </div></PageRefreshProvider></VacancyUnreadProvider>
+    </div></PageRefreshProvider></RequestUnreadProvider></VacancyUnreadProvider>
   );
 }
 
 function PortalNavigation({visitSection}){
- const {unreadCount}=useVacancyUnread();
+ const {unreadCount}=useVacancyUnread(),{counts}=useRequestUnread();
  return PORTAL_NAV.map(item=>{
-  const Icon=ICONS[item.key],count=item.key==='vacancies'?unreadCount:0;
+  const Icon=ICONS[item.key],count=item.key==='vacancies'?unreadCount:item.key==='requests'?counts?.total:0;
   return <NavLink key={item.key} to={item.to} end={item.end} onClick={visitSection} className={({isActive})=>`tab${isActive?' active':''}`}
-   aria-label={count>0?`${item.label}, ${count} unopened ${count===1?'vacancy':'vacancies'}`:undefined}>
+   aria-label={count>0?`${item.label}, ${count} ${item.key==='requests'?'unread '+(count===1?'request':'requests'):'unopened '+(count===1?'vacancy':'vacancies')}`:undefined}>
    <span className="portal-tab-icon"><Icon size={22} aria-hidden="true"/>{count>0&&<span className="nav-unread-count" aria-hidden="true">{count>99?'99+':count}</span>}</span><span>{item.label}</span>
   </NavLink>;
  });
