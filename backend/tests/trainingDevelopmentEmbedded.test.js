@@ -8,10 +8,19 @@ const db=new PGlite({extensions:{btree_gist}}),q=(sql,args)=>db.query(sql,args);
 const {pool}=await import('../src/db/pool.js');pool.query=q;pool.connect=async()=>({query:q,release(){}});
 const {app}=await import('../src/server.js'),{seedAdmin}=await import('../src/db/seed.js'),{signIn}=await import('./hrClient.js');
 const {companyDate}=await import('../src/services/attendance.js');
+const {hashPassword}=await import('../src/services/password.js');
 const today=companyDate(),addDays=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10),password='password-123';
 let admin,hr,finance,plain,other,scoped,reviewer,dept,otherDept,employee,outsider,root,shift,n=0,call,record,legacyCall,legacyEmpty,legacyRecord,reviewE;
 const reply=async(p,status=200)=>{const r=await p;assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
-const createEmployee=(departmentId=dept.id)=>reply(admin.post('/api/employees').send({username:'train'+(++n),employeeCode:'TR-'+n,fullName:'Training Employee '+n,password,dateOfBirth:'1990-01-01',gender:'male',fieldOfStudy:'Test study',startDate:'2020-01-01',shiftId:Number(shift),departmentId}),201);
+// Seed the legacy schema directly; current API responses depend on later
+// migrations (notably department codes), which must not run before 039.
+async function createLegacyEmployee(hash,departmentId=dept.id){
+ const username='train'+(++n),employeeCode='TR-'+n,fullName='Training Employee '+n;
+ const {rows:[u]}=await q("INSERT INTO users(username,full_name,password_hash,role) VALUES($1,$2,$3,'employee') RETURNING id",[username,fullName,hash]);
+ const {rows:[e]}=await q(`INSERT INTO employees(employee_code,user_id,department_id,shift_id,gender,date_of_birth,field_of_study,start_date)
+   VALUES($1,$2,$3,$4,'male','1990-01-01','Test study','2020-01-01') RETURNING id`,[employeeCode,u.id,departmentId,shift]);
+ return {id:Number(e.id),userId:Number(u.id),username,employeeCode,fullName};
+}
 const callData=(overrides={})=>({title:'Leadership workshop',provider:'Learning Center',startOn:today,endOn:today,nominationDeadline:today,status:'open',description:'Targeted training',trainingType:'short_term',employeeIds:[employee.id],...overrides});
 const standalone=(employeeId,overrides={})=>({employeeId,title:'External workshop',provider:'Skills Center',startOn:addDays(-4),endOn:addDays(-2),status:'completed',remarks:'Completed successfully',...overrides});
 const nominate=(client,employeeId,callId=call.id)=>client.post('/api/training/records').send({employeeId,callId,status:'nominated',remarks:'Selected by HR'});
@@ -20,22 +29,25 @@ const getRecords=(client=admin,extra='')=>reply(client.get('/api/training/record
 before(async()=>{
  const dir=new URL('../../database/migrations/',import.meta.url),files=(await fs.readdir(dir)).filter(f=>f.endsWith('.sql')).sort();
  for(const f of files.filter(f=>f<'039_'))await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
- root=(await seedAdmin({username:'root',password})).id;admin=await signIn(app,{username:'root',password});
+ root=(await seedAdmin({username:'root',password})).id;
  shift=(await q("INSERT INTO shifts(name,start_time,end_time) VALUES('Day','08:00','17:00') RETURNING id")).rows[0].id;
- dept=await reply(admin.post('/api/departments').send({name:'Operations'}),201);otherDept=await reply(admin.post('/api/departments').send({name:'Other'}),201);
- employee=await createEmployee();outsider=await createEmployee(otherDept.id);
- const hrE=await createEmployee(),financeE=await createEmployee(),scopedE=await createEmployee();reviewE=await createEmployee();
+ const {rows:departments}=await q("INSERT INTO departments(name) VALUES('Operations'),('Other') RETURNING id,name");
+ dept={...departments[0],id:Number(departments[0].id)};otherDept={...departments[1],id:Number(departments[1].id)};
+ const hash=await hashPassword(password);
+ employee=await createLegacyEmployee(hash);outsider=await createLegacyEmployee(hash,otherDept.id);
+ const hrE=await createLegacyEmployee(hash),financeE=await createLegacyEmployee(hash),scopedE=await createLegacyEmployee(hash);reviewE=await createLegacyEmployee(hash);
  for(const e of [employee,outsider,hrE,financeE,scopedE,reviewE])await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
  for(const [e,role] of [[hrE,'hr'],[financeE,'finance']])await q('INSERT INTO access_grants(user_id,access_role,granted_by_user_id) VALUES($1,$2,$3)',[e.userId,role,root]);
- const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped training',activities:['training.records.manage','changes.hr.approve']}),201);
- for(const e of [scopedE,reviewE])await reply(admin.post('/api/custom-access/employees/'+e.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
  const {rows:[legacy]}=await q(`INSERT INTO training_calls(title,provider,start_on,end_on,nomination_deadline,status,published_at)
  VALUES('Legacy nominated','Old provider',$1,$1,$1,'open',now()) RETURNING id`,[today]);legacyCall=Number(legacy.id);
  const {rows:[empty]}=await q(`INSERT INTO training_calls(title,provider,start_on,end_on,nomination_deadline,status,published_at)
  VALUES('Legacy global','Old provider',$1,$1,$1,'open',now()) RETURNING id`,[today]);legacyEmpty=Number(empty.id);
  const {rows:[initial]}=await q(`INSERT INTO training_records(call_id,employee_id,title,provider,start_on,end_on,status,remarks)
  VALUES($1,$2,'Legacy nominated','Old provider',$3,$3,'nominated','Keep legacy record') RETURNING id`,[legacyCall,reviewE.id,today]);legacyRecord=Number(initial.id);
- await db.exec(await fs.readFile(new URL(files.find(f=>f.startsWith('039_')),dir),'utf8'));
+ for(const f of files.filter(f=>f>='039_'))await db.exec(await fs.readFile(new URL(f,dir),'utf8'));
+ admin=await signIn(app,{username:'root',password});
+ const role=await reply(admin.post('/api/custom-access/roles').send({name:'Scoped training',activities:['training.records.manage','changes.hr.approve']}),201);
+ for(const e of [scopedE,reviewE])await reply(admin.post('/api/custom-access/employees/'+e.id+'/custom-grants').send({roleId:role.id,scopeType:'departments',departmentIds:[dept.id],employeeIds:[]}),201);
  [plain,other,hr,finance,scoped,reviewer]=await Promise.all([employee,outsider,hrE,financeE,scopedE,reviewE].map(e=>signIn(app,{username:e.username,password})));
 });
 after(()=>db.close());

@@ -328,6 +328,123 @@ case passed; this is not a Requests concurrent load benchmark. Frontend:
 Native PostgreSQL, live storage and a real browser session remain pending.
 The frontend build continues to warn that its main bundle is over 500 kB.
 
-## Remaining
+## Phase 6 — release-readiness checks
 
-6. Final database, browser, security and UI regression testing.
+The feature is implemented through Phase 5. Phase 6 adds repeatable release
+verification without changing existing icons, payroll or feature permissions.
+
+### Executed locally
+
+- All 28 existing Requests integration cases and two additional readiness
+  tests passed. The readiness tests run the actual migration runner for all
+  56 migrations, verify checksums and an idempotent second run, and populate
+  1,000 synthetic employee accounts and 4,000 requests with real snapshot,
+  history and activity triggers. A scoped officer sees exactly 3,000 requests
+  in the inbox, register, BI and full spreadsheet export, and cannot see the
+  other 1,000. Pagination, exact unread counts, isolated owner access and
+  confidential field exclusion are asserted. No concurrent production-load
+  or network-latency claim is made from this single embedded engine.
+- Existing attachment fixtures now include the required custom document
+  type; invalid/missing types are tested. A new SDK-fixture test verifies
+  request-file namespace, authenticated raw storage, signed URL expiry,
+  cross-namespace rejection, failed-upload cleanup and missing configuration.
+  No live provider call was made.
+- Broader backend regression (`node --test --test-concurrency=4`):
+  918 cases discovered, 596 passed, five Training & HCD test cases
+  initially failed in their shared legacy setup, and 317 were skipped
+  (native database-dependent tests unavailable). The old training fixture
+  used the current department API before the department-code migration;
+  it now seeds legacy records in the legacy schema and applies the full
+  migration chain before calling current APIs. All five then passed on a
+  separate rerun: 601 verified cases across the sweep and rerun, no
+  remaining observed test failure. This is not a single clean rerun of
+  all 918 cases, and skipped cases are not verified.
+- Frontend unit tests (292), compact UI render checks (442), both production
+  builds and the production boot smoke passed. The existing frontend bundle
+  size warning remains. The boot smoke uses dummy configuration and checks
+  startup, health, CORS, anonymous authorization and secret-free logs; it
+  does not certify database or provider connectivity.
+
+Run targeted checks from the repository root:
+
+```sh
+(cd backend && node --test tests/departmentRequests*Embedded.test.js tests/employeeAttachmentFiles.test.js)
+npm --prefix frontend test
+npm --prefix frontend run check:ui
+npm run build
+npm --prefix backend run check:production
+```
+
+### Required staging gates (not verified here)
+
+1. **Native PostgreSQL, including real simultaneous transactions.** Use a
+   new empty *local disposable* PostgreSQL database named `requests_qa_*`
+   (never the ERP's existing database). The script refuses non-local or
+   nonempty databases, applies real migrations and checks idempotence,
+   independent connection IDs, simultaneous acceptance/withdrawal, comment
+   cap races, monotonic read cursors and completion during a delayed upload.
+   The synthetic schema/data are retained for inspection; delete the
+   disposable database when finished. No native PostgreSQL executable or
+   authorized test connection was available in the validation environment.
+
+   ```sh
+   # Set the URL privately in the test environment, never commit it.
+   cd backend
+   node test-support/department-requests-native.mjs
+   # Requires REQUESTS_NATIVE_TEST_DATABASE_URL, e.g. a loopback URL
+   # ending in /requests_qa_local, with access to a freshly created database.
+   ```
+
+2. **Live browser walkthrough.** Build the frontend, make Playwright and a
+   real Chromium executable available, then run the following from the root.
+   The harness uses only a temporary embedded database and synthetic
+   storage, with serialized API calls; native concurrency is tested
+   separately. It exercises type setup, Employee/HR/Finance workspaces,
+   submission, communication, attachment download, unread state,
+   processing, access revocation, audit, BI, save/drill/export, light/dark
+   themes and 390 px mobile checks. Synthetic screenshots/downloads are
+   written to a temporary directory or `REQUESTS_BROWSER_ARTIFACTS`.
+   The script parsed successfully and seeded its fixtures, but browser
+   launch failed here because the Chromium executable was missing behind
+   the installed launcher. The UI walkthrough has **not** passed yet.
+
+   ```sh
+   npm --prefix frontend run build
+   cd backend
+   # Optionally set PLAYWRIGHT_MODULE and CHROMIUM_PATH to installed paths.
+   node test-support/department-requests-browser.mjs
+   ```
+
+3. **Real private document storage.** In an authorized staging Cloudinary
+   account, configure the three Cloudinary credentials privately and opt
+   in to the following smoke. It creates one randomly named synthetic
+   raw file, checks that both unsigned delivery routes deny access, reads
+   the exact bytes through the authenticated store and deletes the file.
+   Never run this against an unapproved account. This smoke has not been
+   run here because live credentials and provider access are unavailable.
+   File-signature validation is not malware scanning.
+
+   ```sh
+   cd backend
+   REQUESTS_STORAGE_SMOKE=1 node --env-file=../.env test-support/department-requests-storage-smoke.mjs
+   ```
+
+### Deployment checklist
+
+- Review PR #158 and its CI checks. Back up the database and verify a restore
+  on staging before applying migrations 055 and 056. Do not edit either
+  migration after it is applied; do not drop request data as a rollback.
+- Apply migrations before serving the new API/frontend; verify that the
+  migration runner reports the database is up to date on a second run.
+- Configure HTTPS, session secret, company timezone, private storage and
+  the existing frontend origin. Do not log credentials or signed URLs.
+- Assign request inbox/type roles only to intended departments; existing
+  employees retain their ordinary self-service access. Verify that
+  scoped reporting/audit do not reveal other departments or private notes.
+- Complete the native, browser and live storage gates above, then test
+  with authorized staging users and monitor API latency/errors. Measure
+  real concurrent workload and storage costs independently of embedded timings.
+- If rollout must stop, disable new access/use and restore the compatible
+  application deployment while retaining the additive schema/history;
+  coordinate any data restoration separately. No production deployment
+  or production database changes have been performed in Phase 6.
