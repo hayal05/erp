@@ -88,3 +88,13 @@ test('employees progress navigation is independent of employee profile editing',
  assert.equal(canOpenPath(hr,'/hr/employees-progress'),true);
  assert.equal(canOpenPath(finance,'/finance/employees-progress'),false);
 });
+
+test('Requests is available in every existing workspace without granting another workspace or inbox permissions',()=>{
+ const admin={role:'hr',permissions:['access.manage','payroll.approve']};
+ const limited={role:'employee',permissions:['attendance.read'],customGrants:[{permissions:['attendance.read']}]};
+ for(const [user,path] of [[employee,'/portal/requests'],[hr,'/hr/requests'],[finance,'/finance/requests'],[admin,'/hr/requests'],[admin,'/finance/requests'],[limited,'/hr/requests']])assert.equal(canOpenPath(user,path),true,path);
+ assert.equal(canOpenPath(employee,'/hr/requests'),false);
+ assert.equal(canOpenPath(employee,'/finance/requests'),false);
+ assert.equal(workspacePath('/hr/requests','/finance/payroll'),'/finance/requests');
+ assert.equal(redirectTarget('/portal/requests',employee),'/portal/requests');
+});

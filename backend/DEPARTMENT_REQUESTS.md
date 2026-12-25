@@ -1,4 +1,4 @@
-# Internal Requests — Phase 1 foundation
+# Internal Requests — Phases 1–2
 
 Requests are a new independent company-wide service, not the existing
 administrative change-approval, leave, staff loan, per diem or payroll workflow.
@@ -42,8 +42,8 @@ are changed, and no department-specific type names are assumed.
   over that receiving department. Type mutations and audit log metadata commit
   together; free-form descriptions are not put in the general audit log.
 - All paths use normal authentication, password-change, CSRF and tablet-lock
-  middleware. No public mutation, request submission, handling or attachment
-  endpoints are available in Phase 1.
+  middleware. The catalog endpoints were the only mutation endpoints in Phase 1.
+  Phase 2 adds authenticated owner-only submission and withdrawal below.
 
 ## Database
 
@@ -69,12 +69,55 @@ are changed, and no department-specific type names are assumed.
   after configuration changes. A department referenced by a request or type
   cannot be deleted.
 
+## Phase 2: shared workspace and self-service
+
+- The same Requests page is available at /portal/requests, /hr/requests and
+  /finance/requests in each user's already-authorized workspace. Existing
+  dashboard, icons, themes and other permissions are unchanged. The mobile
+  portal's bottom tabs remain in a single horizontally scrollable row.
+- My requests includes compact, paginated rows with a standalone request ID,
+  subject, receiving department, type, priority, dates and status; filter by
+  search, receiving department, status and priority. Summary counts are over
+  the whole filtered result, not just the current page. Search finds historical
+  subject, request code, department code/name and type name.
+- New request: searchable/paginated department and type selectors, General
+  request fallback, subject, details, priority and optional required-by date.
+  Requester identity and initial status are never supplied by the UI. Dates
+  use the company's today; a required-by date before today is rejected.
+- POST /api/requests accepts departmentId, optional requestTypeId and its
+  requestTypeVersion (both null for General request), subject (max 200),
+  description (max 5,000), priority (default normal), optional requiredBy.
+  Successful submission is immediately pending in the receiving department;
+  there is no separate manager approval or draft. A changed/inactive/mismatched
+  type cannot be used. The employee or management user cannot submit for
+  another person, even by manipulating the payload.
+- GET /api/requests returns paginated **own** requests with summary, companyToday
+  and the user's own destination lookups. Optional page, pageSize, search,
+  departmentId, status, priority; requester and inbox query parameters never
+  broaden scope. GET /api/requests/:id exposes own details only, or 404.
+  POST /api/requests/:id/cancel accepts version and optional reason, and permits
+  only owner withdrawal of a pending request. A stale or already accepted,
+  processed or cancelled request gives 409. Nothing is deleted.
+- Users with requests.types.manage get a Request types tab in all their
+  available workspaces. Department search with manageTypesOnly=true at
+  /api/requests/departments returns only their managed destinations.
+  Custom types can be added, renamed, have descriptions edited, and
+  deactivated/reactivated; General request remains available. Only the
+  current scoped manager can see inactive types or write configuration.
+- Submission and withdrawal write the request, status event and minimal audit
+  metadata atomically. Subject, free-form details and withdrawal reasons are
+  not copied into the general audit log. Request body/history is confidential
+  to its owner at this stage, even for Admin's own-request endpoint. Incoming
+  request visibility and officer processing will be separate in Phase 3.
+- Request attachments/comments, notifications, officer inbox and BI/audit
+  display are deliberately not included yet. No payroll mutations.
+
 ## Verification
 
 Run from repository root:
 
 ```sh
-(cd backend && node --test tests/departmentRequestsEmbedded.test.js)
+(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js)
 (cd backend && node --test tests/permissions.test.js tests/accessScope.test.js tests/customAccessEmbedded.test.js tests/accessGrantsEmbedded.test.js tests/perDiemFoundationEmbedded.test.js)
 npm --prefix backend run build
 npm --prefix frontend test
@@ -86,15 +129,16 @@ Phase 1 checks use synthetic employees and an in-memory PostgreSQL-compatible
 PGlite database: all 55 migrations, no changes to old data, catalog validation,
 authorization, department and own-request boundaries, mixed and employee-only
 role grants, revocation, lifecycle constraints and append-only history. Five
-integration tests and 57 targeted access/Per Diem regression tests pass. All 282
-frontend tests, 418 offline render cases and both builds pass. Native PostgreSQL
+Phase 1 and six Phase 2 integration tests pass, including forged requester/status
+payloads, cross-account privacy, type versions, filters, summary pagination,
+withdrawal, CSRF/tablet-lock protections and audit rollback. All 57 targeted
+access/Per Diem regression tests, 288 frontend unit tests, 428 offline UI render
+cases and both production builds pass. Native PostgreSQL
 and live browser verification are still pending; the offline UI is not a live
 browser run.
 
 ## Remaining
 
-2. Requests sidebar in all workspaces, department/type configuration UI,
-   new request form and scoped own-request listings/details.
 3. Authorized receiving-department inbox, status processing and history.
 4. Comments, private attachment uploads/downloads, notifications.
 5. Scoped reporting/BI and audit-history UI.

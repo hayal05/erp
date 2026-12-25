@@ -17,6 +17,7 @@ export const HR_NAV = [
   { key: 'per-diem', label: 'Per Diem Management', to: '/hr/per-diem' },
   { key: 'settlements', label: 'Settlements', to: '/hr/settlements' },
   { key: 'vacancies', label: 'Internal vacancies', to: '/hr/vacancies' },
+  { key: 'requests', label: 'Requests', to: '/hr/requests' },
   { key: 'announcements', label: 'Announcements', to: '/hr/announcements' },
   { key: 'approvals', label: 'Approvals', to: '/hr/approvals' },
   { key: 'access', label: 'Access Management', to: '/hr/access-management', permission: 'access.read' },

@@ -28,6 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
+ 'DepartmentRequests.jsx':['MyRequests','NewRequest','RequestDetail','DepartmentTypes','TypeEditor','TypePicker','DepartmentPicker'],
  'PerDiem.jsx':['DraftEditor','RateEditor','Rates','Requests','RequestDetail','WorkflowDialog','SettlementDialog'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
@@ -171,6 +172,40 @@ try{
  assert.ok(!(await render('pages/PerDiem.jsx','Rates',{},'/finance/per-diem')).includes('Add rate'));
  globalThis.__compactReview.user=priorDiemUser;
  for(const key of ['/per-diem','/per-diem/1','/per-diem/rates'])delete fixtures[key];
+ {
+ const prevRequestUser=globalThis.__compactReview.user;
+ const requestDept={id:1,code:'000',name:'Operations',canReadInbox:false,canManageInbox:false,canManageTypes:false};
+ const requestType={id:1,departmentId:1,name:'Stationery',description:'Office supplies',active:true,version:1};
+ const sampleRequest={id:1,requestCode:'REQ-000001',requesterName:'Example Employee',requesterEmployeeCode:'E-1',requesterDepartmentName:'Operations',
+   departmentId:1,departmentName:'Operations',departmentCode:'000',requestTypeName:'Stationery',subject:'Request office supplies',description:'Synthetic details',
+   priority:'high',status:'pending',submittedOn:'2026-12-25',requiredBy:'2026-12-30',version:1,canCancel:true};
+ fixtures['/requests']={items:[sampleRequest],total:1,companyToday:'2026-12-25',summary:{total:1,pending:1,inProgress:0,completed:0},departments:[requestDept]};
+ fixtures['/requests/1']=sampleRequest;fixtures['/requests/departments']={items:[requestDept],total:1};
+ fixtures['/requests/types']={items:[requestType],total:1,canManage:false,generalRequestAvailable:true};
+ for(const [roles,location] of [[[],'/portal/requests'],[['hr'],'/hr/requests'],[['finance'],'/finance/requests'],[['admin'],'/hr/requests']]){
+   const u={...person,role:'employee',accessRoles:roles};u.permissions=permissionsFor(u);globalThis.__compactReview.user=u;
+   const markup=await render('pages/DepartmentRequests.jsx','default',{},location);
+   for(const label of ['Requests','REQ-000001','Request office supplies','Receiving department','Request type','Required by','New request','Pending'])assert.ok(markup.includes(label),location+' '+label);
+   assert.match(markup,/<div class="page-toolbar" role="group" aria-label="My requests filters and actions">[\s\S]*?type="search"[\s\S]*?All departments[\s\S]*?All statuses[\s\S]*?All priorities[\s\S]*?New request<\/button><\/div>/);
+   assert.equal(markup.includes('Request types'),roles.includes('admin'));
+ }
+ const form=await render('pages/DepartmentRequests.jsx','NewRequest',{today:'2026-12-25',onClose(){},onSaved(){}},'/portal/requests');
+ for(const label of ['Example Employee','Receiving department','Find department by code or name','Subject','Priority','Required-by date','Details','Submit request'])assert.ok(form.includes(label),label);
+ const detail=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
+ assert.ok(detail.includes('Synthetic details')&&detail.includes('Withdraw request')&&detail.includes('E-1'));
+ fixtures['/requests/1']={...sampleRequest,status:'completed',canCancel:false};
+ assert.ok(!(await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}})).includes('Withdraw request'));
+ const chooser=await render('pages/DepartmentRequests.jsx','TypePicker',{department:requestDept,type:null,onChoose(){}});
+ assert.ok(chooser.includes('General request')&&chooser.includes('Stationery'));
+ fixtures['/requests/types']={...fixtures['/requests/types'],canManage:true};
+ const types=await render('pages/DepartmentRequests.jsx','DepartmentTypes',{department:{...requestDept,canManageTypes:true}});
+ assert.ok(types.includes('Add type')&&types.includes('Stationery')&&types.includes('Active'));
+ const editor=await render('pages/DepartmentRequests.jsx','TypeEditor',{department:requestDept,type:requestType,onClose(){},onSaved(){}});
+ assert.ok(editor.includes('Active request type')&&editor.includes('Save')&&editor.includes('Stationery'));
+ globalThis.__compactReview.user=prevRequestUser;
+ for(const key of ['/requests','/requests/1','/requests/departments','/requests/types'])delete fixtures[key];
+ }
+
 
  assert.match(trainingMarkup,/<div class="page-toolbar" role="group" aria-label="Training call filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?All training types[\s\S]*?Post training call<\/button><\/div>/,'Post training call must occupy the same four-control toolbar');
  const oldTrainingUser=globalThis.__compactReview.user;

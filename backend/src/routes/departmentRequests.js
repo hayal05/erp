@@ -6,7 +6,8 @@ import {validate} from '../middleware/validate.js';
 import {wrap,HttpError} from '../middleware/error.js';
 import {idParams} from '../services/hrSchemas.js';
 import {requestDepartmentQuery,requestTypeQuery,requestTypeCreate,requestTypeUpdate,
-  listRequestDepartments,listRequestTypes,createRequestType,updateRequestType} from '../services/departmentRequests.js';
+  listRequestDepartments,listRequestTypes,createRequestType,updateRequestType,
+  ownRequestQuery,submitRequestBody,cancelOwnRequestBody,listOwnRequests,readOwnRequest,submitOwnRequest,cancelOwnRequest} from '../services/departmentRequests.js';
 
 const router=Router();
 // Everyone authenticated may browse the minimal request destination directory.
@@ -28,4 +29,12 @@ router.post('/types',manage,validate(requestTypeCreate),write(async(req,res)=>
   res.status(201).json(await withTransaction(db=>createRequestType(db,req.user,req.body)))));
 router.patch('/types/:id',manage,validate(idParams,'params'),validate(requestTypeUpdate),write(async(req,res)=>
   res.json(await withTransaction(db=>updateRequestType(db,req.user,req.params.id,req.body)))));
+router.get('/',validate(ownRequestQuery,'query'),wrap(async(req,res)=>
+  res.json(await listOwnRequests({query},req.user,req.query))));
+router.post('/',validate(submitRequestBody),wrap(async(req,res)=>
+  res.status(201).json(await withTransaction(db=>submitOwnRequest(db,req.user,req.body)))));
+router.get('/:id',validate(idParams,'params'),wrap(async(req,res)=>
+  res.json(await readOwnRequest({query},req.user,req.params.id))));
+router.post('/:id/cancel',validate(idParams,'params'),validate(cancelOwnRequestBody),wrap(async(req,res)=>
+  res.json(await withTransaction(db=>cancelOwnRequest(db,req.user,req.params.id,req.body)))));
 export default router;

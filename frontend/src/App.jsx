@@ -43,6 +43,8 @@ const TrainingDevelopment = lazy(() => import('./pages/TrainingDevelopment.jsx')
 const trainingPage = <Suspense fallback={<Skeleton variant="table" />}><TrainingDevelopment /></Suspense>;
 const StaffLoans = lazy(() => import('./pages/StaffLoans.jsx'));
 const staffLoansPage = <Suspense fallback={<Skeleton variant="table" />}><StaffLoans /></Suspense>;
+const DepartmentRequests = lazy(() => import('./pages/DepartmentRequests.jsx'));
+const requestsPage = <Suspense fallback={<Skeleton variant="table" />}><DepartmentRequests /></Suspense>;
 const PerDiem = lazy(() => import('./pages/PerDiem.jsx'));
 const perDiemPage = <Suspense fallback={<Skeleton variant="table" />}><PerDiem /></Suspense>;
 const Letters = lazy(() => import('./pages/Letters.jsx'));
@@ -113,6 +115,7 @@ export default function App() {
           <Route path="letters" element={lettersPage} />
           <Route path="staff-loans" element={staffLoansPage} />
           <Route path="per-diem" element={perDiemPage} />
+          <Route path="requests" element={requestsPage} />
           <Route path="training" element={trainingPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
@@ -141,6 +144,7 @@ export default function App() {
           <Route path="letters" element={lettersPage} />
           <Route path="staff-loans" element={staffLoansPage} />
           <Route path="per-diem" element={perDiemPage} />
+          <Route path="requests" element={requestsPage} />
           <Route path="training" element={trainingPage} />
           <Route path="employees/:id/profile" element={<EmployeeProfile />} />
           <Route path="departments" element={<Departments />} />
@@ -161,6 +165,7 @@ export default function App() {
           <Route index element={<PortalHome />} />
           <Route path="change-password" element={<ChangePassword />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="requests" element={requestsPage} />
           <Route path="vacancies" element={<Vacancies employee />} />
           <Route path="training" element={<Suspense fallback={<Skeleton variant="table" />}><TrainingDevelopment employee /></Suspense>} />
           <Route path="scan" element={<Scan />} />

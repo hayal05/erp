@@ -257,7 +257,7 @@ a { color: var(--accent); }
   padding-top: calc(6px + env(safe-area-inset-top)); background: var(--bg-sidebar); border-bottom: 1px solid var(--border); }
 .portal-top .spacer { flex: 1; }
 .portal-content { flex: 1; min-width: 0; padding: 12px; outline: 0; padding-bottom: calc(var(--portal-nav-height) + 12px + env(safe-area-inset-bottom)); }
-.portal-tabs { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(7, minmax(76px, 1fr)); overflow-x: auto;
+.portal-tabs { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(76px, 1fr); overflow-x: auto;
   max-width: 720px; margin: 0 auto; background: var(--bg-sidebar); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 .portal-tabs .tab { display: grid; justify-items: center; gap: 2px; align-content: center; padding: 4px; min-height: var(--portal-nav-height); color: var(--muted);
   text-decoration: none; font-size: .75rem; border-top: 3px solid transparent; }
@@ -1445,3 +1445,15 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .per-diem-details dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @container workspace-content (max-width:1000px) { .per-diem-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:700px) { .per-diem-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* Internal Requests uses the shared compact controls and theme tokens. */
+.department-requests-page { min-width:0; }
+.department-request-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-md); }
+.department-request-metric { display:grid; gap:4px; min-width:0; }
+.department-request-metric strong { font-size:1.25rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.department-request-text { display:block; overflow-wrap:anywhere; white-space:normal; }
+.department-request-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-md); margin:0; }
+.department-request-details .full { grid-column:1/-1; }
+.department-request-details dt { color:var(--muted); font-size:.8rem; }
+.department-request-details dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:700px) { .department-request-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }

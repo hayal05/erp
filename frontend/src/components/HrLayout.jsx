@@ -1,7 +1,7 @@
 import {PageRefreshProvider} from '../api/pageRefresh.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { HandCoins, MapPin, GraduationCap, TrendingUp, ClipboardCheck, FileText, Hourglass, ChevronDown, Briefcase, ShieldCheck, Landmark, Megaphone, Building2, CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Menu, QrCode, Settings, Users, Wallet } from 'lucide-react';
+import { Inbox, HandCoins, MapPin, GraduationCap, TrendingUp, ClipboardCheck, FileText, Hourglass, ChevronDown, Briefcase, ShieldCheck, Landmark, Megaphone, Building2, CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Menu, QrCode, Settings, Users, Wallet } from 'lucide-react';
 import AuditBottomBar from './AuditBottomBar.jsx';
 import {auditScope} from '../api/auditScope.js';
 import ApprovalNotice from './ApprovalNotice.jsx';
@@ -13,7 +13,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import { HR_NAV, QR_PATH, formatClock, initials, layoutMode } from './hrNav.js';
 import { MANAGEMENT_DRAWER_QUERY, activateNavigationDrawer } from './responsiveNavigation.js';
 
-const ICONS = { 'staff-loans': HandCoins, 'per-diem': MapPin, letters: FileText, training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
+const ICONS = { requests: Inbox, 'staff-loans': HandCoins, 'per-diem': MapPin, letters: FileText, training: GraduationCap, appraisals: ClipboardCheck, reports: FileText, retirement: Hourglass, vacancies: Briefcase, approvals: ShieldCheck, access: ShieldCheck, settlements: Landmark, announcements: Megaphone, dashboard: LayoutDashboard, employees: Users, 'employees-progress': TrendingUp, departments: Building2, attendance: CalendarCheck, qr: QrCode, leave: CalendarDays, payroll: Wallet, settings: Settings };
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
