@@ -441,8 +441,10 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .dashboard .card { min-width: 0; }
 .dashboard .card h2 { font-size: .9rem; }
 .dashboard-stat { display: grid; align-content: start; gap: var(--space-xs); }
-.dashboard-stat .row { gap: 4px 8px; }
-.dashboard-stat a, .dashboard-stat > .muted { font-size: .8rem; }
+.dashboard-stat > .muted { font-size: .8rem; }
+.dashboard-workforce :is(a.dashboard-stat, a.dashboard-mini) { color: inherit; text-decoration: none; }
+.dashboard-workforce :is(a.dashboard-stat, a.dashboard-mini):hover { border-color: var(--accent); }
+.dashboard-workforce :is(a.dashboard-stat, a.dashboard-mini):focus-visible { outline-offset: -2px; }
 .dashboard-number { font-size: clamp(1.35rem,2vw,1.8rem); line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dashboard-mini { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dashboard-mini .dashboard-number { font-size: 1.25rem; }

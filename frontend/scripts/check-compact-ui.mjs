@@ -404,6 +404,31 @@ try{
   assert.ok(sectionStarts.every((start,i)=>start>=0&&(i===0||start>sectionStarts[i-1])),'Workforce should show primary KPIs, secondary KPIs, the chart pair, then attendance');
   assert.equal((workforce.match(/class="card dashboard-stat(?: |")/g)||[]).length,3,'Keep the three existing primary KPI cards');
   assert.equal((workforce.match(/class="card dashboard-mini"/g)||[]).length,4,'Keep all four existing secondary KPI cards');
+  const workforceCardLinks=[
+   ['Employees','/employees','employees.read'],['Present today','/attendance','attendance.read'],['Retirement','/retirement','employees.read'],
+   ['Late today','/attendance?status=late','attendance.read'],['Absent today','/attendance?status=absent','attendance.read'],
+   ['On leave today','/attendance?status=on_leave','attendance.read'],['Pending leave','/leave','leave.read'],
+  ];
+  const cardLinks=markup=>[...markup.matchAll(/<a class="card dashboard-(?:stat(?: dashboard-retirement)?|mini)"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
+  for(const workspace of ['/hr','/finance']){
+   const markup=workspace==='/hr'?metricMarkup:await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard']},workspace);
+   const links=cardLinks(markup);
+   assert.equal(links.length,7,'Every authorized workforce KPI should be one native clickable card');
+   for(const [i,[label,destination]] of workforceCardLinks.entries()){
+    assert.equal(links[i][1],workspace+destination,`${label} must open the relevant page in its workspace`);
+    assert.ok(links[i][2].includes(label)&&links[i][2].includes('dashboard-number'),'Card label and value must both belong to the link');
+    assert.ok(!links[i][2].includes('<a ')&&!links[i][2].includes('<button'),'Cards must not contain nested interactive controls');
+   }
+   assert.ok(!/aria-label="View (?:employees|attendance|retirement)"|>View<\/a>/.test(markup),'Separate View links must be removed');
+   assert.ok(markup.includes(`href="${workspace}/attendance">All attendance</a>`),'Existing attendance table navigation remains unchanged');
+  }
+  for(const [status,label] of [['late','Late'],['absent','Absent'],['on_leave','On approved leave'],['incomplete','Incomplete']]){
+   const markup=await render('pages/Attendance.jsx','default',{},`/hr/attendance?status=${status}`);
+   assert.ok(markup.includes(`<option value="${status}" selected="">${label}</option>`),'Attendance shortcut must select the requested status');
+  }
+  const invalidStatus=await render('pages/Attendance.jsx','default',{},'/hr/attendance?status=invalid');
+  assert.ok(invalidStatus.includes('<option value="" selected="">All statuses</option>'),'Unknown status must be ignored');
+
   assert.match(workforce,/<div class="dashboard-charts"><section class="card dashboard-chart">[\s\S]*?Gender share[\s\S]*?<section class="card dashboard-chart">[\s\S]*?Employees by department/);
   assert.equal((workforce.match(/class="card dashboard-chart"/g)||[]).length,2,'Do not add or remove charts');
 
@@ -457,7 +482,10 @@ try{
     assert.deepEqual(dashboardCalls,[{path:'/dashboard',query:undefined},{path:'/dashboard/issues',query:undefined}]);
     assert.match(routeMarkup,/<main[^>]*class="content"[^>]*><section class="stack dashboard">/,'Dashboard-scoped layout must target the real direct child of management content');
     const workspace=routeCase.path;
-    assert.ok(routeMarkup.includes(`href="${workspace}/leave"`)&&routeMarkup.includes(`href="${workspace}/retirement"`),description+' links must remain inside the existing workspace');
+    const linkedCards=[...routeMarkup.matchAll(/<a class="card dashboard-(?:stat(?: dashboard-retirement)?|mini)"[^>]*href="([^"]+)"/g)].map(m=>m[1]);
+    const expectedCards=[['employees.read','/employees'],['attendance.read','/attendance'],['employees.read','/retirement'],['attendance.read','/attendance?status=late'],['attendance.read','/attendance?status=absent'],['attendance.read','/attendance?status=on_leave'],['leave.read','/leave']].filter(([permission])=>routeUser.permissions.includes(permission)).map(([,path])=>workspace+path);
+    assert.deepEqual(linkedCards,expectedCards,description+' must only link to authorized module pages within the current workspace');
+    assert.equal((routeMarkup.match(/<article class="card dashboard-(?:stat(?: dashboard-retirement)?|mini)"/g)||[]).length,7-expectedCards.length,description+' must keep unauthorized metrics as non-interactive cards');
    }else{
     assert.ok(!routeMarkup.includes('dashboard-issues-title')&&!routeMarkup.includes('dashboard-workforce-title'),description+' must not expose dashboard-only panes');
    }
