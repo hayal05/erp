@@ -54,7 +54,7 @@ after(()=>db.close());
 const adminUser=()=>({id:root,role:'hr',accessRoles:['admin']});
 test('company timezone, exact date boundaries and all category aggregates',async()=>{
  const r=await summary(adminUser());assert.equal(r.date,'2026-12-21');
- assert.deepEqual(counts(r),{incomplete_attendance:2,missing_salary:2,probation_ended:1,retirement_reached:1,pending_leave:2,employee_approvals:2,pending_letters:2,unpaid_payroll:1,payroll_approvals:1,other_approvals:2,probation_upcoming:2,retirement_upcoming:2,training_upcoming:1,appraisal_upcoming:2});
+ assert.deepEqual(counts(r),{incomplete_attendance:2,missing_salary:2,probation_ended:1,retirement_reached:1,pending_leave:2,employee_approvals:2,pending_letters:2,unpaid_payroll:1,payroll_approvals:1,other_approvals:2,probation_upcoming:2,retirement_upcoming:2,training_upcoming:1,appraisal_upcoming:2,loan_overdue:0,per_diem_returned:0,requests_overdue:0,loan_approval:0,loan_disbursement:0,loan_fund_transfer:0,per_diem_approval:0,per_diem_advance:0,per_diem_settlement:0,requests_open:0,per_diem_upcoming:0,requests_upcoming:0});
  for(const item of r.issues){
   const list=await loadDashboardIssueRecords(db,item.key,page,{user:adminUser(),now});
   assert.equal(list.total,item.count,item.key);assert.equal(list.items.length,item.count,item.key);
@@ -84,4 +84,117 @@ test('API is authorized and detail pagination matches the live aggregate',async(
  const restrictedDetail=await scoped.get('/api/dashboard/issues/pending_leave');assert.equal(restrictedDetail.status,200);assert.deepEqual(restrictedDetail.body.items.map(r=>r.employeeId),[a.id]);
  assert.equal((await scoped.get('/api/dashboard/issues/pending_letters')).status,403);
  await q("UPDATE retirement_settings SET retirement_age=NULL WHERE id=1");const unset=counts(await summary(adminUser()));assert.equal(unset.retirement_reached,null);assert.equal(unset.retirement_upcoming,null);
+});
+
+test('new issue categories match module lifecycles, date boundaries and intersected scopes',async()=>{
+ const {companyDate}=await import('../src/services/attendance.js');
+ const day=companyDate(),first=day.slice(0,7)+'-01';
+ const next=new Date(first+'T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
+ const nextMonth=next.toISOString().slice(0,10);
+ const offset=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+ const asOf=offset(nextMonth,9),clock=asOf+'T12:00:00Z';
+ const fetchIssues=user=>loadDashboardIssues(db,{user,now:clock});
+ const detail=(key,user=adminUser())=>loadDashboardIssueRecords(db,key,page,{user,now:clock});
+ const body=async(p,status=200)=>{const r=await p;assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+ const shift=Number((await q("SELECT id FROM shifts WHERE name='Standard'")).rows[0].id);
+ const hrE=await add('issues-reviewer',deptA,{shift}),financeE=await add('issues-finance',deptA,{shift});
+ for(const [e,role] of [[hrE,'hr'],[financeE,'finance']]){
+  await q('UPDATE users SET must_change_password=false WHERE id=$1',[e.userId]);
+  await q('INSERT INTO access_grants(user_id,access_role,granted_by_user_id) VALUES($1,$2,$3)',[e.userId,role,root]);
+ }
+ const hr=await signIn(app,{username:hrE.username,password}),finance=await signIn(app,{username:financeE.username,password});
+ const type=await body(admin.post('/api/staff-loans/types').send({name:'Dashboard loan'}),201);
+ const loan=async(e,status,start=first)=>{
+  let l=await body(admin.post('/api/staff-loans').send({employeeId:e.id,loanTypeId:type.id,purpose:'Protected loan purpose',principalMinor:30000,repaymentMonths:3,repaymentStartMonth:start}),201);
+  const change=async(client,action,extra={})=>{l=await body(client.post('/api/staff-loans/'+l.id+'/'+action).send({version:l.version,...extra}));};
+  if(status!=='draft')await change(admin,'submit');
+  if(['approved','active','paused','repaid'].includes(status))await change(hr,'approve');
+  if(['active','paused','repaid'].includes(status))await change(finance,'disburse',{paidOn:day,paymentMethod:'cash',paymentReference:'QA-'+l.id});
+  if(status==='paused')await change(admin,'pause',{note:'Synthetic pause'});
+  if(status==='repaid')await change(finance,'repay',{amountMinor:30000,paidOn:day,paymentMethod:'cash',paymentReference:'QA-repayment-'+l.id});
+  return l;
+ };
+ const overdue=await loan(a,'active'),outsideOverdue=await loan(b,'active');
+ const pendingLoan=await loan(a,'pending'),approvedLoan=await loan(b,'approved');
+ const currentLoan=await loan(a,'active',nextMonth);
+ await loan(a,'paused');await loan(a,'repaid');await loan(a,'draft');
+ const rate=await body(admin.post('/api/per-diem/rates').send({travelType:'domestic',destination:'Dashboard test',dailyRateMinor:10000}),201);
+ const trip=async(e,status,departure,returned)=>{
+  let r=await body(admin.post('/api/per-diem').send({employeeId:e.id,rateId:rate.id,rateVersion:rate.version,purpose:'Protected travel purpose',departureDate:departure,returnDate:returned,eligibleDays:1}),201);
+  const change=async(client,action,extra={})=>{r=await body(client.post('/api/per-diem/'+r.id+'/'+action).send({version:r.version,...extra}));};
+  if(status!=='draft')await change(admin,'submit');
+  if(['approved','reconcile','settled','advance'].includes(status))await change(hr,'approve');
+  if(status==='advance')await change(finance,'pay',{amountMinor:10000,paidOn:day,paymentMethod:'cash',paymentReference:'ADV-'+r.id,confirmed:true});
+  if(['reconcile','settled'].includes(status))await change(finance,'reconcile',{actualDepartureDate:departure,actualReturnDate:returned,actualEligibleDays:1,reason:'Protected reason',evidenceReference:'QA evidence'});
+  if(status==='settled')await change(admin,'settle',{direction:'additional_payment',amountMinor:10000,settlementDate:day,paymentMethod:'cash',paymentReference:'FINAL-'+r.id,confirmed:true});
+  return r;
+ };
+ const overdueTrip=await trip(a,'approved',offset(day,-3),offset(day,-2));
+ const outsideTrip=await trip(b,'approved',offset(day,-3),offset(day,-2));
+ const pendingTrip=await trip(a,'pending',asOf,offset(asOf,1));
+ const futureTrip=await trip(b,'approved',offset(asOf,7),offset(asOf,8));
+ const paidFuture=await trip(a,'advance',offset(asOf,2),offset(asOf,3));
+ const pendingSettlement=await trip(a,'reconcile',offset(day,-3),offset(day,-2));
+ await trip(a,'settled',offset(day,-3),offset(day,-2));
+ await trip(a,'draft',asOf,asOf);
+ const boundaryTrip=await trip(a,'approved',asOf,asOf);
+ const beyondTrip=await trip(a,'approved',offset(asOf,8),offset(asOf,8));
+ const request=async(e,dept,requiredBy,status='pending')=>{
+  const {rows:[r]}=await q(`INSERT INTO department_requests(requester_user_id,department_id,subject,description,required_by,updated_by_user_id)
+   VALUES($1,$2,'Protected request subject','Protected request details',$3,$1) RETURNING id`,[e.userId,dept,requiredBy]);
+  if(status==='cancelled')await q("UPDATE department_requests SET status='cancelled',version=2,updated_by_user_id=$2 WHERE id=$1",[r.id,e.userId]);
+  if(status==='accepted'||status==='in_progress'){
+   await q("UPDATE department_requests SET status='accepted',version=2,updated_by_user_id=$2 WHERE id=$1",[r.id,root]);
+   if(status==='in_progress')await q("UPDATE department_requests SET status='in_progress',version=3,updated_by_user_id=$2 WHERE id=$1",[r.id,root]);
+  }
+  return Number(r.id);
+ };
+ const overdueRequest=await request(b,deptA,offset(asOf,-1),'in_progress');
+ const outsideRequest=await request(a,deptB,offset(asOf,-1));
+ const dueToday=await request(b,deptA,asOf,'accepted'),dueSeven=await request(a,deptA,offset(asOf,7));
+ const dueEight=await request(a,deptA,offset(asOf,8)),withoutDue=await request(a,deptA,null);
+ await request(a,deptA,offset(asOf,-1),'cancelled');
+ const expected={
+  loan_overdue:[overdue.id,outsideOverdue.id],loan_approval:[pendingLoan.id],loan_disbursement:[approvedLoan.id],loan_fund_transfer:[],
+  per_diem_returned:[overdueTrip.id,outsideTrip.id],per_diem_approval:[pendingTrip.id],
+  per_diem_advance:[futureTrip.id,boundaryTrip.id,beyondTrip.id],per_diem_settlement:[pendingSettlement.id],
+  per_diem_upcoming:[futureTrip.id,paidFuture.id,boundaryTrip.id],
+  requests_overdue:[overdueRequest,outsideRequest],requests_open:[dueToday,dueSeven,dueEight,withoutDue],requests_upcoming:[dueToday,dueSeven],
+ };
+ const n=counts(await fetchIssues(adminUser()));
+ for(const [key,ids] of Object.entries(expected)){
+  assert.equal(n[key],ids.length,key);
+  const list=await detail(key),actual=list.items.map(r=>r.recordId).sort((x,y)=>x-y);
+  assert.deepEqual(actual,[...ids].sort((x,y)=>x-y),key);
+  assert.ok(!JSON.stringify(list).includes('Protected'),key+' must not expose confidential content');
+ }
+ assert.ok(!(await detail('loan_overdue')).items.some(r=>r.recordId===currentLoan.id));
+ // Employee scope applies to loan/per diem; receiving department scope
+ // applies to requests, regardless of the source employee's department.
+ const permissions=['dashboard.read','staff_loans.read','per_diem.read','requests.inbox.read','settlements.read'];
+ const scoped={id:d.userId,role:'employee',customGrants:[{scopeType:'departments',departmentIds:[deptA],permissions}]};
+ const restrictedCounts=counts(await fetchIssues(scoped));
+ assert.equal(restrictedCounts.loan_overdue,1);assert.equal(restrictedCounts.loan_disbursement,0);
+ assert.equal(restrictedCounts.per_diem_returned,1);assert.equal(restrictedCounts.requests_overdue,1);
+ assert.equal(restrictedCounts.loan_fund_transfer,undefined);
+ assert.deepEqual((await detail('requests_overdue',scoped)).items.map(r=>r.recordId),[overdueRequest]);
+ assert.ok((await detail('requests_overdue',scoped)).items.every(r=>r.employeeId===null&&r.employeeCode===null));
+ await assert.rejects(detail('loan_fund_transfer',scoped),e=>e.status===403);
+ const disjoint={id:d.userId,role:'employee',customGrants:[
+  {scopeType:'departments',departmentIds:[deptA],permissions:['dashboard.read']},
+  {scopeType:'departments',departmentIds:[deptB],permissions:permissions.slice(1)}
+ ]};
+ for(const key of Object.keys(expected).filter(k=>k!=='loan_fund_transfer'))assert.equal(counts(await fetchIssues(disjoint))[key],0,key);
+ const employeeOnly={id:d.userId,role:'employee',customGrants:[
+  {scopeType:'employees',employeeIds:[b.id],permissions:['dashboard.read','staff_loans.read','per_diem.read']},
+  {scopeType:'departments',departmentIds:[deptA],permissions:['requests.inbox.read']}
+ ]};
+ assert.equal(counts(await fetchIssues(employeeOnly)).requests_overdue,0);
+ assert.equal(counts(await fetchIssues(employeeOnly)).loan_overdue,1);
+ assert.equal(counts(await fetchIssues(employeeOnly)).per_diem_returned,1);
+ const noInbox={id:d.userId,role:'employee',accessRoles:['hr']};
+ assert.equal(counts(await fetchIssues(noInbox)).requests_overdue,undefined);
+ await assert.rejects(detail('requests_overdue',noInbox),e=>e.status===403);
+ // Actual HTTP endpoint only returns categories the signed-in user can read.
+ const response=await admin.get('/api/dashboard/issues/loan_approval');assert.equal(response.status,200);assert.equal(response.body.items[0].recordId,pendingLoan.id);
 });

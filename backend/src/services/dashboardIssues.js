@@ -3,6 +3,9 @@ import {scopeSql,permissionScope,EMPLOYEE_CHANGE_PERMISSIONS} from './accessScop
 import {EMPLOYEE_OPERATIONS} from './employeeActivityScope.js';
 import {hasPermission} from './permissions.js';
 import {requestVisibilitySql} from './requestScope.js';
+import {requestDepartmentScope} from './departmentRequests.js';
+import {staffLoanMonitoringColumns,staffLoanMonitorJoin} from './staffLoans.js';
+import {LIABILITY_CTE} from './settlements.js';
 import {config} from '../config.js';
 import {HttpError} from '../middleware/error.js';
 import {pageOffset,pageResult} from './sql.js';
@@ -21,8 +24,16 @@ const required={
  employee_approvals:['approvals.read'],pending_letters:['letters.read'],unpaid_payroll:['payroll.read'],
  payroll_approvals:['approvals.read'],other_approvals:['approvals.read'],probation_upcoming:['employees.read'],
  retirement_upcoming:['employees.read'],training_upcoming:['training.admin_read'],appraisal_upcoming:['appraisals.read'],
+ loan_overdue:['staff_loans.read'],loan_approval:['staff_loans.read'],loan_disbursement:['staff_loans.read'],
+ loan_fund_transfer:['settlements.read'],
+ per_diem_returned:['per_diem.read'],per_diem_approval:['per_diem.read'],per_diem_advance:['per_diem.read'],
+ per_diem_settlement:['per_diem.read'],per_diem_upcoming:['per_diem.read'],
+ requests_overdue:['requests.inbox.read'],requests_open:['requests.inbox.read'],requests_upcoming:['requests.inbox.read'],
 };
-const permitted=(user,key)=>hasPermission(user,'dashboard.read')&&required[key]?.every(p=>hasPermission(user,p));
+// A fund transfer is an organization-wide liability, not an employee-level
+// balance. Never expose it in a restricted dashboard or restricted settlement grant.
+const permitted=(user,key)=>hasPermission(user,'dashboard.read')&&required[key]?.every(p=>hasPermission(user,p))
+ &&(key!=='loan_fund_transfer'||['dashboard.read','settlements.read'].every(p=>permissionScope(user,p)===null));
 function employeeScope(user,permissions,args,alias='e'){
  return ['dashboard.read',...permissions].map(p=>scopeSql(user,p,alias,args)).join(' AND ');
 }
@@ -57,10 +68,61 @@ function approvalQuery(user,key,args){
    (c.requested_at AT TIME ZONE (SELECT timezone FROM issue_clock))::date::text AS date,NULL::bigint employee_id,NULL::text employee_code,c.id record_id
    FROM change_requests c WHERE c.status='pending' AND ${filter} AND ${visibility} AND ${scope}`;
 }
+const localDate=expression=>`(${expression} AT TIME ZONE (SELECT timezone FROM issue_clock))::date::text`;
+const monthStart=`date_trunc('month',${today}::timestamp)::date`;
+const idCode=(prefix,alias)=>`'${prefix}-'||lpad(${alias}.id::text,greatest(6,length(${alias}.id::text)),'0')`;
+function departmentRequestIssue(user,key,args){
+ // Requests belong to the receiving department, not the employee's origin.
+ // An employee-only dashboard grant never confers department visibility.
+ const inbox=requestDepartmentScope(user,'requests.inbox.read'),dashboard=permissionScope(user,'dashboard.read');
+ const scope=dashboard===null?inbox:inbox===null?dashboard.departmentIds:inbox.filter(id=>dashboard.departmentIds.includes(id));
+ const where=scope===null?'TRUE':(args.push(scope),`r.department_id=ANY($${args.length}::bigint[])`);
+ const due=key==='requests_overdue'?`r.required_by<${today}`:key==='requests_upcoming'?`r.required_by BETWEEN ${today} AND ${today}+7`:`(r.required_by IS NULL OR r.required_by>=${today})`;
+ // Use only a request reference, department and status in the dashboard.
+ // Protected subject, requester identity, free text and files stay in Requests.
+ return `SELECT r.id::text id,${idCode('REQ','r')} name,
+  r.department_code||' · '||r.department_name||' · '||CASE r.status WHEN 'pending' THEN 'Pending' WHEN 'accepted' THEN 'Accepted' ELSE 'In progress' END AS detail,
+  r.required_by::text date,NULL::bigint employee_id,NULL::text employee_code,r.id record_id
+  FROM department_requests r WHERE ${where} AND r.status IN ('pending','accepted','in_progress') AND ${due}`;
+}
+function loanIssue(key,filter){
+ const fields=`l.id::text id,u.full_name name,${employeeFields},l.id record_id`;
+ const base=`FROM staff_loans l JOIN employees e ON e.id=l.employee_id JOIN users u ON u.id=e.user_id`;
+ if(key==='loan_overdue'){
+  return `SELECT id,name,detail,date,employee_id,employee_code,record_id FROM (
+   SELECT ${fields},${idCode('LN','l')}||' · Prior-month installments outstanding' detail,NULL::text date,${staffLoanMonitoringColumns}
+   ${base} JOIN staff_loan_balances b ON b.loan_id=l.id LEFT JOIN staff_loan_payroll_reservations pr ON pr.loan_id=l.id
+   ${staffLoanMonitorJoin(monthStart)} WHERE ${filter} AND l.status='active'
+  ) monitored WHERE overdue_minor>0`;
+ }
+ const pending=key==='loan_approval';
+ return `SELECT ${fields},${idCode('LN','l')}||' · ${pending?'Awaiting approval':'Awaiting disbursement'}' detail,
+  ${localDate(pending?'l.submitted_at':'l.approved_at')} date ${base} WHERE ${filter} AND l.status='${pending?'pending':'approved'}'`;
+}
+function perDiemIssue(key,filter){
+ const conditions={
+  per_diem_returned:[`r.status='approved' AND s.id IS NULL AND r.return_date<${today}`,'Planned return passed; reconciliation not recorded','r.return_date::text'],
+  per_diem_approval:["r.status='pending'",'Awaiting approval',localDate('r.submitted_at')],
+  per_diem_advance:[`r.status='approved' AND a.id IS NULL AND s.id IS NULL AND r.return_date>=${today}`,'Advance not recorded','r.departure_date::text'],
+  per_diem_settlement:["r.status='approved' AND s.status='pending'",'Settlement awaiting confirmation',localDate('s.prepared_at')],
+  per_diem_upcoming:[`r.status='approved' AND s.id IS NULL AND r.departure_date BETWEEN ${today} AND ${today}+7`,'Approved departure','r.departure_date::text'],
+ };
+ const [condition,label,date]=conditions[key];
+ return `SELECT r.id::text id,u.full_name name,${idCode('PD','r')}||' · ${label}' detail,${date} date,${employeeFields},r.id record_id
+ FROM per_diem_requests r JOIN employees e ON e.id=r.employee_id JOIN users u ON u.id=e.user_id
+ LEFT JOIN per_diem_advances a ON a.request_id=r.id LEFT JOIN per_diem_reconciliations s ON s.request_id=r.id
+ WHERE ${filter} AND ${condition}`;
+}
 function issueQuery(user,key,args){
  if(!permitted(user,key))return null;
  if(key.endsWith('_approvals'))return approvalQuery(user,key,args);
+ if(key.startsWith('requests_'))return departmentRequestIssue(user,key,args);
+ if(key==='loan_fund_transfer')return `${LIABILITY_CTE}
+ SELECT id::text id,to_char(period_month,'YYYY-MM') name,'Staff loan fund transfer outstanding'::text detail,
+ paid_on::text date,NULL::bigint employee_id,NULL::text employee_code,id record_id FROM balances WHERE loan_balance>0`;
  const filter=employeeScope(user,required[key],args);
+ if(key.startsWith('loan_'))return loanIssue(key,filter);
+ if(key.startsWith('per_diem_'))return perDiemIssue(key,filter);
  // Employee rows share the same date boundary and access predicates in count and detail queries.
  const emp=(condition,detail,date='NULL::text')=>`SELECT e.id::text AS id,u.full_name AS name,${detail} AS detail,${date} AS date,${employeeFields},e.id AS record_id FROM ${employeeFrom} WHERE ${active} AND ${filter} AND ${condition}`;
  const probation='(e.start_date+e.probation_days)';

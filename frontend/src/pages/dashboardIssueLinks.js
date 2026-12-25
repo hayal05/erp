@@ -24,6 +24,11 @@ export function recordHref(key,row){
   case 'unpaid_payroll':return linkWithQuery('/hr/payroll',{period:row.recordId});
   case 'training_upcoming':return linkWithQuery('/hr/training',{callId:row.recordId,title:row.name});
   case 'appraisal_upcoming':return linkWithQuery('/hr/appraisals',{cycleId:row.recordId,search:row.employeeCode});
+  case 'loan_overdue':case 'loan_approval':case 'loan_disbursement':return linkWithQuery('/hr/staff-loans',{loanId:row.recordId});
+  case 'loan_fund_transfer':return linkWithQuery('/hr/settlements',{loanFundPeriodId:row.recordId});
+  case 'per_diem_returned':case 'per_diem_settlement':return linkWithQuery('/hr/per-diem',{perDiemId:row.recordId,view:'settlements'});
+  case 'per_diem_approval':case 'per_diem_advance':case 'per_diem_upcoming':return linkWithQuery('/hr/per-diem',{perDiemId:row.recordId});
+  case 'requests_overdue':case 'requests_open':case 'requests_upcoming':return linkWithQuery('/hr/requests',{requestId:row.recordId,view:'inbox'});
   default:return null;
  }
 }

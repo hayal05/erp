@@ -1,4 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {Plus} from 'lucide-react';
 import {useAuth,usePermission} from '../api/auth.jsx';
 import {useRequestUnread,unreadLabel} from '../api/requestUnread.jsx';
@@ -23,14 +25,18 @@ const errorText=e=>Object.values(e.fields??{})[0]||e.message;
 const numberOrDash=(value,loading)=>loading?'—':value??'—';
 
 export default function DepartmentRequests(){
-  const manageTypes=usePermission('requests.types.manage'),readInbox=usePermission('requests.inbox.read'),[tab,setTab]=useState('mine');
+  const manageTypes=usePermission('requests.types.manage'),readInbox=usePermission('requests.inbox.read');
+  const query=new URLSearchParams(useLocation().search);
+  const linkedId=readInbox&&query.get('view')==='inbox'?positiveId(query.get('requestId')):null;
+  const [tab,setTab]=useState(()=>linkedId?'inbox':'mine'),[initialId,setInitialId]=useState(linkedId);
+  const changeTab=value=>{if(value!==tab){setInitialId(null);setTab(value);}};
   const {counts}=useRequestUnread();
   const tabLabel=(label,count)=>count>0?label+' ('+unreadLabel(count)+')':label;
   const tabs=[['mine',tabLabel('My requests',counts?.mine)],...(readInbox?[['inbox',tabLabel('Incoming requests',counts?.inbox)]]:[]),...(manageTypes?[['types','Request types']]:[])];
   const current=tabs.some(([key])=>key===tab)?tab:'mine';
   return <section className="stack department-requests-page">
-    <PageHeading title="Requests" actions={tabs.length>1?<SectionTabs label="Request sections" value={current} onChange={setTab} items={tabs}/>:null}/>
-    {current==='types'?<TypeCatalog/>:<MyRequests key={current} inbox={current==='inbox'}/>}
+    <PageHeading title="Requests" actions={tabs.length>1?<SectionTabs label="Request sections" value={current} onChange={changeTab} items={tabs}/>:null}/>
+    {current==='types'?<TypeCatalog/>:<MyRequests key={current} inbox={current==='inbox'} initialId={current==='inbox'?initialId:null}/>}
   </section>;
 }
 function Summary({summary,loading,inbox=false}){
@@ -39,8 +45,8 @@ function Summary({summary,loading,inbox=false}){
       <div className="card department-request-metric" key={key}><small className="muted">{label}</small><strong>{numberOrDash(summary?.[key],loading)}</strong></div>)}
   </div>;
 }
-function MyRequests({inbox=false}){
-  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[department,setDepartment]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState(''),[activity,setActivity]=useState('all'),[dialog,setDialog]=useState(null);
+function MyRequests({inbox=false,initialId=null}){
+  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[department,setDepartment]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState(''),[activity,setActivity]=useState('all'),[dialog,setDialog]=useState(()=>initialId?{kind:'detail',id:initialId}:null);
   const {counts,refreshUnread}=useRequestUnread(),unreadCount=inbox?counts?.inbox:counts?.mine;
   const list=useResource(inbox?PATH+'/inbox':PATH,{page,pageSize:PAGE,search,departmentId:department,priority,status,unreadOnly:activity==='unread'});
   const lastCount=useRef(unreadCount);
