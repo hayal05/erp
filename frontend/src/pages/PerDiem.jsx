@@ -1,4 +1,6 @@
 import {useState} from 'react';
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {Plus} from 'lucide-react';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
@@ -37,15 +39,18 @@ function Summary({summary,loading,settlementView=false}){
   </div>;
 }
 export default function PerDiem(){
-  const [tab,setTab]=useState('requests');
+  const query=new URLSearchParams(useLocation().search),linkedId=positiveId(query.get('perDiemId'));
+  const [tab,setTab]=useState(()=>linkedId&&query.get('view')==='settlements'?'settlements':'requests');
+  const [initialId,setInitialId]=useState(linkedId);
+  const changeTab=value=>{if(value!==tab){setInitialId(null);setTab(value);}};
   return <section className="stack per-diem-page">
-    <PageHeading title="Per Diem Management" actions={<SectionTabs label="Per diem sections" items={[[ 'requests','Travel requests' ],[ 'settlements','Settlements' ],[ 'rates','Per diem rates' ]]} value={tab} onChange={setTab}/>}/>
-    {tab==='rates'?<Rates/>:<Requests key={tab} settlementView={tab==='settlements'}/>}
+    <PageHeading title="Per Diem Management" actions={<SectionTabs label="Per diem sections" items={[[ 'requests','Travel requests' ],[ 'settlements','Settlements' ],[ 'rates','Per diem rates' ]]} value={tab} onChange={changeTab}/>}/>
+    {tab==='rates'?<Rates/>:<Requests key={tab} settlementView={tab==='settlements'} initialId={initialId}/>}
   </section>;
 }
-function Requests({settlementView=false}){
+function Requests({settlementView=false,initialId=null}){
   const manage=usePermission('per_diem.manage'),employeeRead=usePermission('employees.read');
-  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[travelType,setTravelType]=useState(''),[status,setStatus]=useState(''),[paymentStatus,setPaymentStatus]=useState(''),[settlementStatus,setSettlementStatus]=useState(''),[dialog,setDialog]=useState(null);
+  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[travelType,setTravelType]=useState(''),[status,setStatus]=useState(''),[paymentStatus,setPaymentStatus]=useState(''),[settlementStatus,setSettlementStatus]=useState(''),[dialog,setDialog]=useState(()=>initialId?{kind:'detail',id:initialId}:null);
   const list=useResource(PATH,{page,pageSize:PAGE,search,travelType,status:settlementView?'approved':status,paymentStatus,settlementStatus});
   const columns=[
     {key:'requestCode',header:'Request ID',render:r=><strong className="nowrap">{r.requestCode}</strong>},

@@ -107,7 +107,13 @@ try{
  assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>—<\/td>/);
  assert.match(loansLayout,/<td[^>]*>Operations<\/td><td[^>]*>Legacy title<\/td>/);
  assert.match(loansLayout,/<td[^>]*>—<\/td><td[^>]*>—<\/td>/);
- delete fixtures['/staff-loans'];
+ fixtures['/staff-loans/1']={...loanRow,version:1,quote:{monthlyMinor:8333},purpose:'QA linked loan',disbursedMinor:0,repaidMinor:0,reservedMinor:0,history:[]};
+ fixtures['/staff-loans/1/repayments']={items:[],total:0,reservedMinor:0};
+ const linkedLoan=await render('pages/StaffLoans.jsx','default',{},'/finance/staff-loans?loanId=1');
+ assert.ok(linkedLoan.includes('role="dialog"')&&linkedLoan.includes('QA linked loan'),'Dashboard loan record opens exact loan details');
+ const invalidLoan=await render('pages/StaffLoans.jsx','default',{},'/hr/staff-loans?loanId=-1');
+ assert.ok(!invalidLoan.includes('role="dialog"'),'Invalid loan link must not open a record');
+ delete fixtures['/staff-loans/1'];delete fixtures['/staff-loans/1/repayments'];delete fixtures['/staff-loans'];
  const diemRate={id:1,version:2,travelType:'domestic',destination:'Adama',dailyRateMinor:125025,currencyCode:'ETB',description:'Destination rate',active:true};
  const diemRequest={id:1,requestCode:'PD-000001',employeeId:person.id,employeeCode:'E-1',employeeName:'Example Employee',departmentName:'Operations',positionName:'Officer',rateId:1,rateVersion:2,travelType:'domestic',destination:'Adama',departureDate:'2026-12-01',returnDate:'2026-12-05',eligibleDays:4,dailyRateMinor:125025,configuredRateMinor:125025,totalMinor:500100,currencyCode:'ETB',purpose:'Field visit',status:'draft',version:1,canEdit:true,canCancel:true,canOverride:true,canSubmit:true,paymentStatus:'not_applicable',advanceMinor:0,companyToday:'2026-12-24',history:[]};
  fixtures['/per-diem']={items:[diemRequest],total:1,summary:{total:1,drafts:1,pending:0,requestedMinor:'500100',awaitingPayment:0,advancedMinor:'0'}};
@@ -165,6 +171,8 @@ try{
  fixtures['/per-diem/1']={...awaiting,canReconcile:false,canSettle:false,settlementStatus:'settled',settlementDate:'2026-12-24',reconciliation:{...recData,status:'settled',confirmedBy:'Reviewer',paymentMethod:'bank_transfer',paymentReference:'Final reference'}};
  const closedDetail=await render('pages/PerDiem.jsx','RequestDetail',{id:1,onClose(){},onEdit(){},onAction(){}});
  assert.ok(closedDetail.includes('Final reference')&&closedDetail.includes('Reviewer')&&!closedDetail.includes('Confirm settlement')&&!closedDetail.includes('Edit reconciliation'));
+ const linkedDiem=await render('pages/PerDiem.jsx','default',{},'/finance/per-diem?perDiemId=1&view=settlements');
+ assert.ok(linkedDiem.includes('role="dialog"')&&linkedDiem.includes('PD-000001')&&linkedDiem.includes('aria-pressed="true">Settlements'),'Dashboard per diem link opens the appropriate settlement record');
  const priorDiemUser=globalThis.__compactReview.user;
  const financeDiem={...person,role:'employee',accessRoles:['finance']};financeDiem.permissions=permissionsFor(financeDiem);globalThis.__compactReview.user=financeDiem;
  fixtures['/per-diem/rates']={...fixtures['/per-diem/rates'],canManage:false};
@@ -221,6 +229,8 @@ try{
  const incomingPage=await render('pages/DepartmentRequests.jsx','MyRequests',{inbox:true},'/hr/requests');
  for(const label of ['Incoming requests filters','REQ-000001','Employee ID','Requester','Example Employee','E-1','Receiving department','Request office supplies'])assert.ok(incomingPage.includes(label),label);
  assert.ok(!incomingPage.includes('New request'));
+ const linkedInbox=await render('pages/DepartmentRequests.jsx','default',{},'/hr/requests?requestId=1&view=inbox');
+ assert.ok(linkedInbox.includes('role="dialog"')&&linkedInbox.includes('>Accept</button>')&&linkedInbox.includes('>Reject</button>'),'Dashboard request link opens the authorized inbox record');
  const pendingInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
  assert.ok(pendingInbox.includes('>Accept</button>')&&pendingInbox.includes('>Reject</button>')&&pendingInbox.includes('Request history')&&pendingInbox.includes('Submitted')&&!pendingInbox.includes('Withdraw request'));
  const rejectedForm=await render('pages/DepartmentRequests.jsx','RequestActionForm',{action:'reject',note:'',onChange(){},onSubmit(){}});
@@ -843,6 +853,8 @@ try{
  await render('pages/IncomeTaxTab.jsx','BracketEditor',{saved:[{fromMinor:0,toMinor:null,rate:10,fixedDeductionMinor:0}],serverProblems:[]});
  await render('pages/IncomeTaxTab.jsx','Preview',{items:[]});await render('pages/PensionTab.jsx','PensionForm',{saved:calc});
  await render('pages/OtherTaxesTab.jsx','OtherTaxDialog',{tax:null,bases:['gross','basic']});await render('pages/DeductionsTab.jsx','DeductionDialog',{item:null,employeeId:1});
+ const linkedFund=await render('pages/Settlements.jsx','default',{},'/finance/settlements?loanFundPeriodId=1');
+ assert.ok(linkedFund.includes('role="dialog"')&&linkedFund.includes('Staff loan fund payable'),'Dashboard fund link opens exact period details');
  await render('pages/Settlements.jsx','PaymentForm',{period,kind:'income_tax',balance:12000});await render('pages/Settlements.jsx','SettlementDetails',{period,kind:'pension'});
  await render('pages/Announcements.jsx','AnnouncementEditor',{item:{title:'Example',body:'Full message',status:'draft'}});
  await render('pages/Vacancies.jsx','VacancyEditor',{item:vacancy,today:period.today});await render('pages/Vacancies.jsx','Applications',{vacancy});

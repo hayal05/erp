@@ -4,6 +4,8 @@ import {usePageRefresh} from '../api/pageRefresh.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import {usePermission} from '../api/auth.jsx';
 import { useEffect,useState } from 'react';
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
@@ -26,7 +28,9 @@ function useList(path,params,reload){
   },[path,query,reload, pageRefresh]);return data;
 }
 export default function Settlements(){
-  const [page,setPage]=useState(1),[view,setView]=useState('unsettled'),[reload,setReload]=useState(0),[selected,setSelected]=useState(null);
+  const linkedId=positiveId(new URLSearchParams(useLocation().search).get('loanFundPeriodId'));
+  const [page,setPage]=useState(1),[view,setView]=useState(()=>linkedId?'loans':'unsettled'),[reload,setReload]=useState(0),
+    [selected,setSelected]=useState(()=>linkedId?{period:{id:linkedId},kind:LOAN_FUND_KIND}:null);
   const data=useList('/settlements',{page,pageSize:SIZE,view},reload),refresh=()=>setReload(n=>n+1);
   const money=(key,header)=>({key,header,align:'num',render:r=>formatMoney(r[key])});
   const balance=(kind,key,header)=>({key,header,align:'num',render:r=><button type="button" className="salary-cell" onClick={()=>setSelected({period:r,kind})} aria-label={`View ${settlementLabel(kind)} payable for ${r.month}`}>{formatMoney(r[key])}</button>});
@@ -63,7 +67,8 @@ function SettlementDetails({period,kind,onClose,onRecorded}){
   const money=(key,header)=>({key,header,align:'num',render:r=>formatMoney(r[key])});
   const cols=[{key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee'},...(loanFund?[{key:'label',header:'Loan deduction'},money('amountMinor','Deduction withheld')]:kind==='income_tax'?[money('taxableIncomeMinor','Taxable income'),money('incomeTaxMinor','Income tax withheld')]
     :[money('pensionableMinor','Pensionable salary'),money('employeePensionMinor','Employee pension'),money('employerPensionMinor','Company pension'),{key:'combined',header:'Total pension',align:'num',render:r=>formatMoney(r.employeePensionMinor+r.employerPensionMinor)}])];
-  return <Modal open wide title={`${label} payable · ${period.month}`} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>} dismissible={!busy}>
+  const month=current?.month??period.month;
+  return <Modal open wide title={`${label} payable${month?' · '+month:''}`} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>} dismissible={!busy}>
     <div className="stack settlement-details">
       {error?<ErrorState onRetry={refresh}>{error}</ErrorState>:!current?<Skeleton label="Loading balance…" />:<>
         <div className="row between settlement-meta"><span>{current.currency} · {current.employeeCount} employees · Paid {current.paidOn}</span>{canManage&&amounts.balance>0&&!recording&&<Button size="sm" variant="primary" onClick={()=>setRecording(true)}>{loanFund?'Record fund transfer':'Record payment'}</Button>}</div>

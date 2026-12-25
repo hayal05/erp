@@ -11,6 +11,7 @@ const {app}=await import('../src/server.js'),{seedAdmin}=await import('../src/db
 const {fingerprint}=await import('../src/services/changeRequests.js'),{approvalPolicy}=await import('../src/services/approvalPolicy.js');
 const {staffLoanInstallments}=await import('../src/services/staffLoanSchedule.js');
 const {companyDate}=await import('../src/services/attendance.js');
+const {loadDashboardIssueRecords}=await import('../src/services/dashboardIssues.js');
 const password='password-123',url='/api/staff-loans/types';
 const reply=async(p,status=200)=>{const r=await p;assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
 let admin,hr,finance,employeeClient,scoped,scopedManager,scopedReviewer,root,employee,hrEmployee,financeEmployee,outside,type,periodId,payrollEntryId;
@@ -568,6 +569,9 @@ test('Staff loan fund settlement discovers paid deductions without changing loan
     assert.deepEqual([p.staffLoanRepaymentMinor,p.staffLoanSettledMinor,p.staffLoanBalanceMinor],[60000,settled,60000-settled]);
     assert.deepEqual([p.incomeTaxMinor,p.pensionMinor],[0,0]);
     assert.equal(p.paidOn,today);
+    const issue=await loadDashboardIssueRecords(db,'loan_fund_transfer',{page:1,pageSize:100},{user:{id:root,role:'hr',accessRoles:['admin']}});
+    assert.equal(issue.items.some(r=>r.recordId===id),settled<60000,'Dashboard follows the outstanding paid-payroll fund liability');
+    assert.equal(issue.items.find(r=>r.recordId===id)?.employeeId??null,null);
   };
   await check(0);
   assert.equal((await reply(admin.get(base+'/'+periodId))).staffLoanRepaymentMinor,0);

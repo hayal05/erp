@@ -1,6 +1,8 @@
 import { EmptyState } from '../components/FeedbackState.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useState} from 'react';
+import {useLocation} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {Plus} from 'lucide-react';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
@@ -35,7 +37,8 @@ function LoanSummary({summary,loading}){
 }
 export default function StaffLoans(){
   const manage=usePermission('staff_loans.manage');
-  const [tab,setTab]=useState('loans'),[page,setPage]=useState(1),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[typeId,setTypeId]=useState(''),[monitor,setMonitor]=useState(''),[dialog,setDialog]=useState(null);
+  const linkedId=positiveId(new URLSearchParams(useLocation().search).get('loanId'));
+  const [tab,setTab]=useState('loans'),[page,setPage]=useState(1),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[typeId,setTypeId]=useState(''),[monitor,setMonitor]=useState(''),[dialog,setDialog]=useState(()=>linkedId?{kind:'detail',id:linkedId}:null);
   const types=useResource(PATH+'/types');
   const list=useResource(tab==='loans'?PATH:null,{page,pageSize:PAGE,search,status,loanTypeId:typeId,monitor});
   const items=types.data?.items??[];
