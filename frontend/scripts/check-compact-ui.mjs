@@ -28,7 +28,7 @@ const extraExports={
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter','EmployeeMatches'],
- 'DepartmentRequests.jsx':['MyRequests','NewRequest','RequestDetail','DepartmentTypes','TypeEditor','TypePicker','DepartmentPicker'],
+ 'DepartmentRequests.jsx':['MyRequests','NewRequest','RequestDetail','DepartmentTypes','TypeEditor','TypePicker','DepartmentPicker','RequestHistory','RequestActionForm'],
  'PerDiem.jsx':['DraftEditor','RateEditor','Rates','Requests','RequestDetail','WorkflowDialog','SettlementDialog'],
 };
 const server=await createServer({root,configFile:root+'vite.config.js',server:{middlewareMode:true},appType:'custom',plugins:[{
@@ -202,6 +202,38 @@ try{
  assert.ok(types.includes('Add type')&&types.includes('Stationery')&&types.includes('Active'));
  const editor=await render('pages/DepartmentRequests.jsx','TypeEditor',{department:requestDept,type:requestType,onClose(){},onSaved(){}});
  assert.ok(editor.includes('Active request type')&&editor.includes('Save')&&editor.includes('Stationery'));
+ const history=[{id:1,version:1,fromStatus:null,toStatus:'pending',actorName:'Example Employee',note:'',occurredAt:'2026-12-25T09:00:00Z',occurredOn:'2026-12-25',occurredTime:'12:00'},
+  {id:2,version:2,fromStatus:'pending',toStatus:'accepted',actorName:'Authorized Officer',note:'Prepared for processing',occurredAt:'2026-12-25T10:00:00Z',occurredOn:'2026-12-25',occurredTime:'13:00'}];
+ const incoming={...sampleRequest,canCancel:false,isOwnRequest:false,actions:['accept','reject'],history:[history[0]]};
+ fixtures['/requests/inbox']={...fixtures['/requests'],items:[incoming]};
+ fixtures['/requests/inbox/1']=incoming;
+ const incomingUser={...person,role:'employee',accessRoles:[],customGrants:[{scopeType:'departments',departmentIds:[1],permissions:['requests.inbox.read','requests.inbox.manage']}]};
+ incomingUser.permissions=permissionsFor(incomingUser);globalThis.__compactReview.user=incomingUser;
+ const tabs=await render('pages/DepartmentRequests.jsx','default',{},'/hr/requests');
+ assert.ok(tabs.includes('Incoming requests')&&!tabs.includes('Request types'));
+ const incomingPage=await render('pages/DepartmentRequests.jsx','MyRequests',{inbox:true},'/hr/requests');
+ for(const label of ['Incoming requests filters','REQ-000001','Employee ID','Requester','Example Employee','E-1','Receiving department','Request office supplies'])assert.ok(incomingPage.includes(label),label);
+ assert.ok(!incomingPage.includes('New request'));
+ const pendingInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(pendingInbox.includes('>Accept</button>')&&pendingInbox.includes('>Reject</button>')&&pendingInbox.includes('Request history')&&pendingInbox.includes('Submitted')&&!pendingInbox.includes('Withdraw request'));
+ const rejectedForm=await render('pages/DepartmentRequests.jsx','RequestActionForm',{action:'reject',note:'',onChange(){},onSubmit(){}});
+ assert.ok(rejectedForm.includes('Rejection reason')&&rejectedForm.includes('required')&&rejectedForm.includes('visible to the requester'));
+ fixtures['/requests/inbox/1']={...incoming,actions:[]};
+ const readOnly=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(!readOnly.includes('>Accept</button>')&&!readOnly.includes('>Reject</button>')&&readOnly.includes('Request history'));
+ fixtures['/requests/inbox/1']={...incoming,isOwnRequest:true};
+ const selfInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(selfInbox.includes('Another authorized officer must handle it')&&!selfInbox.includes('>Accept</button>'));
+ fixtures['/requests/inbox/1']={...incoming,status:'accepted',version:2,actions:['start'],history};
+ const acceptedInbox=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}});
+ assert.ok(acceptedInbox.includes('Start processing')&&acceptedInbox.includes('Authorized Officer')&&acceptedInbox.includes('Prepared for processing'));
+ fixtures['/requests/inbox/1']={...incoming,status:'in_progress',version:3,actions:['complete'],history};
+ assert.ok((await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,inbox:true,onClose(){},onChanged(){}})).includes('Complete request'));
+ fixtures['/requests/1']={...sampleRequest,status:'accepted',canCancel:false,history};
+ const ownHistory=await render('pages/DepartmentRequests.jsx','RequestDetail',{id:1,onClose(){},onChanged(){}},'/portal/requests');
+ assert.ok(ownHistory.includes('Authorized Officer')&&ownHistory.includes('Prepared for processing')&&!ownHistory.includes('Start processing')&&!ownHistory.includes('Withdraw request'));
+ delete fixtures['/requests/inbox'];delete fixtures['/requests/inbox/1'];
+
  globalThis.__compactReview.user=prevRequestUser;
  for(const key of ['/requests','/requests/1','/requests/departments','/requests/types'])delete fixtures[key];
  }

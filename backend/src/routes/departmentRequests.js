@@ -7,7 +7,8 @@ import {wrap,HttpError} from '../middleware/error.js';
 import {idParams} from '../services/hrSchemas.js';
 import {requestDepartmentQuery,requestTypeQuery,requestTypeCreate,requestTypeUpdate,
   listRequestDepartments,listRequestTypes,createRequestType,updateRequestType,
-  ownRequestQuery,submitRequestBody,cancelOwnRequestBody,listOwnRequests,readOwnRequest,submitOwnRequest,cancelOwnRequest} from '../services/departmentRequests.js';
+  ownRequestQuery,submitRequestBody,cancelOwnRequestBody,listOwnRequests,readOwnRequest,submitOwnRequest,cancelOwnRequest,
+  incomingActionBody,rejectIncomingBody,listIncomingRequests,readIncomingRequest,processIncomingRequest} from '../services/departmentRequests.js';
 
 const router=Router();
 // Everyone authenticated may browse the minimal request destination directory.
@@ -33,6 +34,21 @@ router.get('/',validate(ownRequestQuery,'query'),wrap(async(req,res)=>
   res.json(await listOwnRequests({query},req.user,req.query))));
 router.post('/',validate(submitRequestBody),wrap(async(req,res)=>
   res.status(201).json(await withTransaction(db=>submitOwnRequest(db,req.user,req.body)))));
+// Incoming view is explicitly separated from the authenticated owner's view.
+const readInbox=requirePermission('requests.inbox.read'),manageInbox=requirePermission('requests.inbox.manage');
+router.get('/inbox',readInbox,validate(ownRequestQuery,'query'),wrap(async(req,res)=>
+  res.json(await listIncomingRequests({query},req.user,req.query))));
+router.get('/inbox/:id',readInbox,validate(idParams,'params'),wrap(async(req,res)=>
+  res.json(await readIncomingRequest({query},req.user,req.params.id))));
+for(const action of ['accept','reject','start','complete']){
+  router.post('/inbox/:id/'+action,readInbox,manageInbox,validate(idParams,'params'),validate(action==='reject'?rejectIncomingBody:incomingActionBody),wrap(async(req,res)=>{
+    try{res.json(await withTransaction(db=>processIncomingRequest(db,req.user,req.params.id,action,req.body)));}
+    catch(e){
+      if(['23514','40001','40P01'].includes(e.code))throw new HttpError(409,'Request conditions changed. Reload and review.','conflict');
+      throw e;
+    }
+  }));
+}
 router.get('/:id',validate(idParams,'params'),wrap(async(req,res)=>
   res.json(await readOwnRequest({query},req.user,req.params.id))));
 router.post('/:id/cancel',validate(idParams,'params'),validate(cancelOwnRequestBody),wrap(async(req,res)=>

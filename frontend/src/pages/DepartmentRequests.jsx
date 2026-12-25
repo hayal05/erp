@@ -11,7 +11,7 @@ import FormSection from '../components/FormSection.jsx';
 import Modal from '../components/Modal.jsx';
 import Table,{Badge,Pager} from '../components/Table.jsx';
 import {useToast} from '../components/Toast.jsx';
-import {requestPriorities,requestStatuses,priorityLabel,requestStatusLabel,requestStatusTone,requestPriorityTone,newRequestForm,parseRequestForm,requestTypeForm,parseRequestTypeForm} from './departmentRequestForm.js';
+import {requestPriorities,requestStatuses,priorityLabel,requestStatusLabel,requestStatusTone,requestPriorityTone,newRequestForm,parseRequestForm,requestTypeForm,parseRequestTypeForm,requestActionInfo,visibleRequestActions,parseRequestAction} from './departmentRequestForm.js';
 
 const PATH='/requests',PAGE=20;
 const labelDepartment=d=>d.code+' · '+d.name;
@@ -21,26 +21,32 @@ const errorText=e=>Object.values(e.fields??{})[0]||e.message;
 const numberOrDash=(value,loading)=>loading?'—':value??'—';
 
 export default function DepartmentRequests(){
-  const manageTypes=usePermission('requests.types.manage'),[tab,setTab]=useState('mine');
+  const manageTypes=usePermission('requests.types.manage'),readInbox=usePermission('requests.inbox.read'),[tab,setTab]=useState('mine');
+  const tabs=[['mine','My requests'],...(readInbox?[['inbox','Incoming requests']]:[]),...(manageTypes?[['types','Request types']]:[])];
+  const current=tabs.some(([key])=>key===tab)?tab:'mine';
   return <section className="stack department-requests-page">
-    <PageHeading title="Requests" actions={manageTypes?<SectionTabs label="Request sections" value={tab} onChange={setTab}
-      items={[[ 'mine','My requests' ],[ 'types','Request types' ]]}/>:null}/>
-    {tab==='types'&&manageTypes?<TypeCatalog/>:<MyRequests/>}
+    <PageHeading title="Requests" actions={tabs.length>1?<SectionTabs label="Request sections" value={current} onChange={setTab} items={tabs}/>:null}/>
+    {current==='types'?<TypeCatalog/>:<MyRequests key={current} inbox={current==='inbox'}/>}
   </section>;
 }
-function Summary({summary,loading}){
-  return <div className="department-request-summary" aria-label="My requests summary" aria-busy={loading||undefined}>
-    {[['Total requests','total'],['Pending','pending'],['In progress','inProgress'],['Completed','completed']].map(([label,key])=>
+function Summary({summary,loading,inbox=false}){
+  return <div className="department-request-summary" aria-label={inbox?'Incoming requests summary':'My requests summary'} aria-busy={loading||undefined}>
+    {[[inbox?'Incoming requests':'Total requests','total'],['Pending','pending'],['In progress','inProgress'],['Completed','completed']].map(([label,key])=>
       <div className="card department-request-metric" key={key}><small className="muted">{label}</small><strong>{numberOrDash(summary?.[key],loading)}</strong></div>)}
   </div>;
 }
-function MyRequests(){
+function MyRequests({inbox=false}){
   const [page,setPage]=useState(1),[search,setSearch]=useState(''),[department,setDepartment]=useState(''),[priority,setPriority]=useState(''),[status,setStatus]=useState(''),[dialog,setDialog]=useState(null);
-  const list=useResource(PATH,{page,pageSize:PAGE,search,departmentId:department,priority,status});
+  const list=useResource(inbox?PATH+'/inbox':PATH,{page,pageSize:PAGE,search,departmentId:department,priority,status});
   const {data,loading,error}=list;
   const change=(setter,value)=>{setter(value);setPage(1);};
   const columns=[
     {key:'requestCode',header:'Request ID',className:'nowrap',render:r=><strong>{r.requestCode}</strong>},
+    ...(inbox?[
+      {key:'requesterEmployeeCode',header:'Employee ID',className:'nowrap',render:r=>r.requesterEmployeeCode??'—'},
+      {key:'requesterName',header:'Requester',render:r=><strong className="department-request-text">{r.requesterName}</strong>},
+      {key:'requesterDepartmentName',header:'Requester’s department',render:r=>r.requesterDepartmentName??'—'}
+    ]:[]),
     {key:'subject',header:'Subject',render:r=><strong className="department-request-text">{r.subject}</strong>},
     {key:'departmentName',header:'Receiving department',render:r=><span className="department-request-text">{r.departmentName}</span>},
     {key:'requestTypeName',header:'Request type',render:r=><span className="department-request-text">{r.requestTypeName}</span>},
@@ -52,18 +58,18 @@ function MyRequests(){
   ];
   function saved(r){list.reload();setPage(1);setDialog({kind:'detail',id:r.id});}
   return <div className="stack">
-    <Summary summary={error?null:data?.summary} loading={loading}/>
-    <PageToolbar label="My requests filters and actions">
-      <Field label="Search requests" type="search" placeholder="Request ID, subject or department" maxLength={200} value={search} onChange={e=>change(setSearch,e.target.value)}/>
+    <Summary summary={error?null:data?.summary} loading={loading} inbox={inbox}/>
+    <PageToolbar label={inbox?'Incoming requests filters':'My requests filters and actions'}>
+      <Field label={inbox?'Search incoming requests':'Search requests'} type="search" placeholder={inbox?'Request ID, employee ID, name or subject':'Request ID, subject or department'} maxLength={200} value={search} onChange={e=>change(setSearch,e.target.value)}/>
       <Field label="Receiving department filter" hideLabel as="select" placeholder="All departments" options={(data?.departments??[]).map(d=>({value:d.id,label:labelDepartment(d)}))} value={department} onChange={e=>change(setDepartment,e.target.value)}/>
       <Field label="Status filter" hideLabel as="select" placeholder="All statuses" options={requestStatuses} value={status} onChange={e=>change(setStatus,e.target.value)}/>
       <Field label="Priority filter" hideLabel as="select" placeholder="All priorities" options={requestPriorities} value={priority} onChange={e=>change(setPriority,e.target.value)}/>
-      <Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16} aria-hidden="true"/> New request</Button>
+      {!inbox&&<Button variant="primary" size="sm" onClick={()=>setDialog({kind:'new'})}><Plus size={16} aria-hidden="true"/> New request</Button>}
     </PageToolbar>
-    <Table caption="My requests" columns={columns} rows={data?.items??[]} loading={loading} error={error} onRetry={list.reload} empty="No requests found."/>
+    <Table caption={inbox?'Incoming requests':'My requests'} columns={columns} rows={data?.items??[]} loading={loading} error={error} onRetry={list.reload} empty={inbox?'No incoming requests found.':'No requests found.'}/>
     <Pager page={page} pageSize={PAGE} total={data?.total??0} onPage={setPage} loading={loading} error={error}/>
-    {dialog?.kind==='new'&&<NewRequest today={data?.companyToday} onClose={()=>setDialog(null)} onSaved={saved}/>}
-    {dialog?.kind==='detail'&&<RequestDetail key={dialog.id} id={dialog.id} onClose={()=>setDialog(null)} onChanged={list.reload}/>}
+    {dialog?.kind==='new'&&!inbox&&<NewRequest today={data?.companyToday} onClose={()=>setDialog(null)} onSaved={saved}/>}
+    {dialog?.kind==='detail'&&<RequestDetail key={dialog.id} inbox={inbox} id={dialog.id} onClose={()=>setDialog(null)} onChanged={list.reload}/>}
   </div>;
 }
 function DepartmentMatches({search,page,onPage,onChoose,manageOnly,disabled,error}){
@@ -149,18 +155,53 @@ function NewRequest({today,onClose,onSaved}){
     </form>
   </Modal>;
 }
-function RequestDetail({id,onClose,onChanged}){
-  const resource=useResource(PATH+'/'+id),toast=useToast(),[cancelling,setCancelling]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+function RequestHistory({events=[]}){
+  return <section className="stack department-request-history">
+    <h3>Request history</h3>
+    {events.length===0?<EmptyState>No status history recorded.</EmptyState>:<ol className="department-request-timeline">
+      {events.map(e=><li key={e.id}>
+        <div className="row between wrap">
+          <Badge tone={requestStatusTone(e.toStatus)}>{e.fromStatus==null?'Submitted':requestStatusLabel(e.toStatus)}</Badge>
+          <time className="muted" dateTime={e.occurredAt}>{e.occurredOn} · {e.occurredTime}</time>
+        </div>
+        <strong className="department-request-text">{e.actorName}</strong>
+        {e.note&&<p className="department-request-note">{e.note}</p>}
+      </li>)}
+    </ol>}
+  </section>;
+}
+function RequestActionForm({action,note,onChange,error,busy,onSubmit}){
+  const info=requestActionInfo[action];
+  return <form id="request-status-form" className="stack" onSubmit={onSubmit} noValidate>
+    <p>{info.message}</p>
+    <Field label={info.noteLabel} as="textarea" rows={3} maxLength={2000} required={!!info.required} hint="Visible to the requester and authorized receiving department officers." value={note} disabled={busy} error={error} onChange={e=>onChange(e.target.value)}/>
+  </form>;
+}
+function RequestDetail({id,onClose,onChanged,inbox=false}){
+  const path=PATH+(inbox?'/inbox/':'/')+id,resource=useResource(path),toast=useToast();
+  const [selected,setSelected]=useState(null),[note,setNote]=useState(''),[noteError,setNoteError]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const r=resource.data,available=r&&!resource.error&&!resource.loading;
-  async function cancel(e){
-    e.preventDefault();if(busy||!available||!r.canCancel)return;setBusy(true);setError('');
-    try{await post(PATH+'/'+id+'/cancel',{version:r.version,reason});toast.success('Request withdrawn');setCancelling(false);resource.reload();onChanged();}
-    catch(e){setError(errorText(e));if(e.status===409){setCancelling(false);resource.reload();onChanged();}}
-    finally{setBusy(false);}
+  const actions=available?visibleRequestActions(r,inbox):[];
+  const action=selected&&actions.includes(selected.key)&&selected.version===r?.version?selected.key:null;
+  function choose(key){setSelected(key?{key,version:r.version}:null);setNote('');setNoteError('');setError('');}
+  async function submit(e){
+    e.preventDefault();if(busy||!available||!action)return;
+    const parsed=parseRequestAction(action,selected.version,note);setNoteError(parsed.fields.note??'');setError(parsed.fields.action??'');
+    if(!parsed.body)return;
+    setBusy(true);
+    try{
+      await post(path+'/'+action,parsed.body);toast.success(requestActionInfo[action].success);choose(null);resource.reload();onChanged();
+    }catch(e){
+      setError(errorText(e));setNoteError(e.fields?.note??'');
+      if([403,404,409].includes(e.status)){setSelected(null);resource.reload();onChanged();}
+    }finally{setBusy(false);}
   }
   return <Modal open wide title={r?.requestCode??'Request details'} onClose={onClose} dismissible={!busy} footer={<>
     <Button disabled={busy} onClick={onClose}>Close</Button>
-    {available&&r.canCancel&&(cancelling?<><Button disabled={busy} onClick={()=>{setCancelling(false);setError('');}}>Back</Button><Button variant="danger" busy={busy} type="submit" form="withdraw-request">Confirm withdrawal</Button></>:<Button onClick={()=>setCancelling(true)}>Withdraw request</Button>)}
+    {available&&(action?<>
+      <Button disabled={busy} onClick={()=>choose(null)}>Back</Button>
+      <Button variant={requestActionInfo[action].danger?'danger':'primary'} busy={busy} type="submit" form="request-status-form">{requestActionInfo[action].confirm}</Button>
+    </>:actions.map(key=><Button key={key} disabled={busy} variant={key==='reject'||key==='cancel'?'default':'primary'} onClick={()=>choose(key)}>{requestActionInfo[key].label}</Button>))}
   </>}>
     <ResourceState {...resource} onRetry={resource.reload}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
@@ -171,12 +212,12 @@ function RequestDetail({id,onClose,onChanged}){
           [ 'Receiving department',r.departmentCode+' · '+r.departmentName ],[ 'Request type',r.requestTypeName ],[ 'Priority',<Priority value={r.priority}/> ],
           [ 'Submitted',r.submittedOn ],[ 'Required by',r.requiredBy ]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}
         <div className="full"><dt>Details</dt><dd>{r.description}</dd></div>
-        {r.statusNote&&<div className="full"><dt>Decision / withdrawal note</dt><dd>{r.statusNote}</dd></div>}
+        {r.statusNote&&!r.history?.length&&<div className="full"><dt>Decision / withdrawal note</dt><dd>{r.statusNote}</dd></div>}
       </dl>
-      {cancelling&&r.canCancel&&<form id="withdraw-request" className="stack" onSubmit={cancel}>
-        <p>Withdraw this pending request? It will remain in your history and cannot be reopened.</p>
-        <Field label="Withdrawal reason (optional)" as="textarea" rows={3} maxLength={2000} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/>
-      </form>}
+      {inbox&&r.isOwnRequest&&['pending','accepted','in_progress'].includes(r.status)&&<small className="muted">You submitted this request. Another authorized officer must handle it.</small>}
+      {selected&&!action&&<small className="muted" role="status">The request changed. Review the latest status before continuing.</small>}
+      {action&&<RequestActionForm action={action} note={note} onChange={value=>{setNote(value);setNoteError('');}} error={noteError} busy={busy} onSubmit={submit}/>}
+      <RequestHistory events={r.history??[]}/>
     </div>}
   </Modal>;
 }

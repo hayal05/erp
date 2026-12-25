@@ -1457,3 +1457,8 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .department-request-details dt { color:var(--muted); font-size:.8rem; }
 .department-request-details dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:700px) { .department-request-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.department-request-history h3 { margin:0; }
+.department-request-timeline { display:grid; gap:var(--space-sm); list-style:none; margin:0; padding:0; }
+.department-request-timeline > li { display:grid; min-width:0; gap:4px; border-inline-start:2px solid var(--border); padding:var(--space-xs) var(--space-sm); }
+.department-request-timeline time { font-size:.8rem; }
+.department-request-note { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }

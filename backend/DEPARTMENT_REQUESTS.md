@@ -1,4 +1,4 @@
-# Internal Requests — Phases 1–2
+# Internal Requests — Phases 1–3
 
 Requests are a new independent company-wide service, not the existing
 administrative change-approval, leave, staff loan, per diem or payroll workflow.
@@ -57,12 +57,12 @@ are changed, and no department-specific type names are assumed.
   checks that a selected type is active, belongs to the selected department and
   matches its version. Null type IDs use General request.
 - Requests enter pending directly. Submitted details cannot be changed.
-  Planned transitions: pending → accepted → in_progress → completed, or pending
+  Transitions: pending → accepted → in_progress → completed, or pending
   → rejected (reason required), or pending → cancelled by the requester. An
   independent authorized officer processes the request, even for same-department
   or administrator-originated requests. No self-processing. Terminal records
-  stay unchanged. The server will enforce receiving-department authorization and
-  expected versions on actual processing endpoints in later phases.
+  stay unchanged. Phase 3 enforces receiving-department authorization and
+  expected versions on processing endpoints.
 - `department_request_events`: append-only status history generated in the
   same transaction as insertion or status change, with prior/new status, actor,
   note and request version. Historic type and department names remain intact
@@ -106,18 +106,63 @@ are changed, and no department-specific type names are assumed.
   current scoped manager can see inactive types or write configuration.
 - Submission and withdrawal write the request, status event and minimal audit
   metadata atomically. Subject, free-form details and withdrawal reasons are
-  not copied into the general audit log. Request body/history is confidential
-  to its owner at this stage, even for Admin's own-request endpoint. Incoming
-  request visibility and officer processing will be separate in Phase 3.
-- Request attachments/comments, notifications, officer inbox and BI/audit
-  display are deliberately not included yet. No payroll mutations.
+  not copied into the general audit log. The own-request endpoint stays private
+  to the owner even for Admin; Phase 3 adds explicitly scoped incoming reads
+  and status processing.
+- Request attachments/comments, notifications and BI/audit UI are deliberately
+  not included yet. No payroll mutations.
+
+## Phase 3: incoming department inbox and status history
+
+- A user with requests.inbox.read sees the Incoming requests tab in the same
+  Requests page (employee portal or any permitted management workspace).
+  Separate compact columns show request ID, requester employee ID/name/source
+  department, subject, receiving department, request type, priority, dates and
+  status. The searchable, paginated list and summary cover only the assigned
+  receiving departments. Filter options include assigned departments with
+  empty inboxes. Source department membership or a selected employee grant
+  never grants inbox access.
+- GET /api/requests/inbox accepts the same list filters as My requests;
+  search also matches requester employee ID, name and source department code
+  or name. GET /api/requests/inbox/:id reads one scoped detail or returns 404.
+  These are separate guarded routes; even Admin's /api/requests and /:id
+  owner endpoints cannot return other people's requests.
+- The inbox detail contains server-derived actions for a record. Reading a
+  department does not grant handling there, even when another grant permits
+  handling a different department. A requester never handles their own request,
+  including Admin. When a department has an authorized reader but no handler,
+  that reader can see details/history but cannot change status.
+- POST /api/requests/inbox/:id/accept, /reject, /start, /complete each require
+  the current version, scoped read and manage permissions and a different
+  requester/actor. Body: version and note (max 2,000; rejection reason required,
+  other notes optional). Every submitted status/actor field outside this schema
+  is ignored. Pending → accepted → in_progress → completed; pending → rejected;
+  the requester may withdraw pending requests only through My requests.
+  Terminal states cannot be reopened. Any authorized officer for the receiving
+  department may handle the next step; no individual assignment is imposed.
+- Each update locks the request row, checks the current version/status and
+  commits the status, immutable event and minimal audit metadata together.
+  The general audit log contains the receiving department and status change,
+  not request content or processing notes.
+- Both own and incoming detail responses include ordered history with status
+  transitions, actor names, company-local dates/times and the notes shared
+  with the requester and authorized receiving department. The original
+  submission uses the stored requester name; later actor user IDs remain in
+  immutable history and their current display names are resolved for the UI.
+  History is capped at the read request version to avoid displaying a future
+  event alongside a stale status. The UI retains only actions allowed by the
+  response and asks for confirmation, without exposing handling buttons for
+  a read-only or own incoming request.
+- No new migration, new permission, existing feature changes or payroll effects
+  are needed for this phase. Comments, file attachments, notifications and
+  report/audit bar presentation remain later phases.
 
 ## Verification
 
 Run from repository root:
 
 ```sh
-(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js)
+(cd backend && node --test tests/departmentRequestsEmbedded.test.js tests/departmentRequestsSelfServiceEmbedded.test.js tests/departmentRequestsInboxEmbedded.test.js)
 (cd backend && node --test tests/permissions.test.js tests/accessScope.test.js tests/customAccessEmbedded.test.js tests/accessGrantsEmbedded.test.js tests/perDiemFoundationEmbedded.test.js)
 npm --prefix backend run build
 npm --prefix frontend test
@@ -131,15 +176,17 @@ authorization, department and own-request boundaries, mixed and employee-only
 role grants, revocation, lifecycle constraints and append-only history. Five
 Phase 1 and six Phase 2 integration tests pass, including forged requester/status
 payloads, cross-account privacy, type versions, filters, summary pagination,
-withdrawal, CSRF/tablet-lock protections and audit rollback. All 57 targeted
-access/Per Diem regression tests, 288 frontend unit tests, 428 offline UI render
-cases and both production builds pass. Native PostgreSQL
+withdrawal, CSRF/tablet-lock protections and audit rollback. Six Phase 3
+integration tests cover receiving-department scope vs origin/membership,
+read-vs-manage permissions, independent handling, invalid/stale transitions,
+rejection, cancellation, immutable history, rollback and revocation. All 57
+targeted access/Per Diem regression tests, 290 frontend unit tests, 437 offline
+UI render cases and both production builds pass. Native PostgreSQL
 and live browser verification are still pending; the offline UI is not a live
 browser run.
 
 ## Remaining
 
-3. Authorized receiving-department inbox, status processing and history.
 4. Comments, private attachment uploads/downloads, notifications.
 5. Scoped reporting/BI and audit-history UI.
 6. Final database, browser, security and UI regression testing.

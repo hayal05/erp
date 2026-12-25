@@ -4,7 +4,7 @@ import {hasPermission,ROLE_PERMISSIONS} from './permissions.js';
 import {audit,diffFields} from './audit.js';
 import {likePattern,pageSchema,pageOffset,pageResult} from './sql.js';
 import {validationError} from './dbErrors.js';
-import {companyDate} from './attendance.js';
+import {companyDate,companyTime} from './attendance.js';
 
 export const REQUESTS_PERMISSIONS=['requests.inbox.read','requests.inbox.manage','requests.types.manage'];
 // Do not use the regular employee-based scope helper: a request's recipient
@@ -101,8 +101,8 @@ export async function updateRequestType(db,user,id,body){
   return dto(saved);
 }
 
-// Own-request endpoints. Officer inbox and processing are a separate phase;
-// no permission, query option or request body can switch these to a wider view.
+// The own and incoming endpoints have separate, server-selected views.
+// No permission, query option or request body can broaden the own view.
 export const requestStatuses=['pending','accepted','in_progress','completed','rejected','cancelled'];
 export const requestPriorities=['low','normal','high','urgent'];
 export const ownRequestQuery={...pageSchema,search:v.string({max:200}),departmentId:v.int({min:1}),
@@ -122,23 +122,56 @@ const typeConflict=()=>new HttpError(409,'The selected request type changed or i
   {fields:{requestTypeId:'Choose a current request type'}});
 const retrySubmission=()=>new HttpError(409,'Request conditions changed. Reload and review your selection.','conflict');
 const dateText=value=>value==null?null:typeof value==='string'?value.slice(0,10):companyDate(value);
-function requestItem(r,detail=false){
+// The database trigger enforces the same status progression. Never infer
+// authority from status alone or from the requester’s department.
+const transitions=Object.freeze({
+  accept:{from:'pending',to:'accepted'},
+  reject:{from:'pending',to:'rejected'},
+  start:{from:'accepted',to:'in_progress'},
+  complete:{from:'in_progress',to:'completed'}
+});
+export const incomingActionBody={version:v.int({required:true,min:1}),note:v.string({max:2000,default:''})};
+export const rejectIncomingBody={version:incomingActionBody.version,note:v.string({required:true,min:1,max:2000})};
+function isRequester(user,r){return Number(r.requester_user_id)===Number(user.id);}
+function canManageIncoming(user,r){
+  return !isRequester(user,r)&&coversRequestDepartment(user,'requests.inbox.read',r.department_id)&&coversRequestDepartment(user,'requests.inbox.manage',r.department_id);
+}
+function requestItem(user,r,view='mine',detail=false){
+  const incoming=view==='inbox';
   return {id:Number(r.id),requestCode:requestCode(r.id),requesterName:r.requester_name,
     requesterEmployeeCode:r.requester_employee_code,requesterDepartmentName:r.requester_department_name,
     requesterDepartmentCode:r.requester_department_code,departmentId:Number(r.department_id),
     departmentName:r.department_name,departmentCode:r.department_code,requestTypeName:r.request_type_name,
     subject:r.subject,priority:r.priority,status:r.status,version:r.version,requiredBy:dateText(r.required_by_text??r.required_by),
-    createdAt:r.created_at,submittedOn:companyDate(new Date(r.created_at)),updatedAt:r.updated_at,canCancel:r.status==='pending',
+    createdAt:r.created_at,submittedOn:companyDate(new Date(r.created_at)),updatedAt:r.updated_at,
+    canCancel:!incoming&&isRequester(user,r)&&r.status==='pending',
+    ...(incoming?{isOwnRequest:isRequester(user,r),actions:canManageIncoming(user,r)?Object.keys(transitions).filter(a=>transitions[a].from===r.status):[]}:{}),
     ...(detail?{description:r.description,statusNote:r.status_note}:{})};
 }
-export async function listOwnRequests(db,user,filters){
-  const args=[],conditions=[requestVisibilitySql(user,args,'r','mine')];
+async function requestDetail(db,user,r,view='mine'){
+  // The caller has already checked the request scope. Cap history at the
+  // read version so concurrent processing cannot display a future event with
+  // an older status. Only participant-visible status notes are returned.
+  const {rows}=await db.query(`SELECT e.id,e.request_version,e.from_status,e.to_status,e.note,e.occurred_at,u.full_name AS actor
+    FROM department_request_events e JOIN users u ON u.id=e.actor_user_id
+    WHERE e.request_id=$1 AND e.request_version<=$2 ORDER BY e.request_version`,[r.id,r.version]);
+  return {...requestItem(user,r,view,true),history:rows.map(e=>({id:Number(e.id),version:e.request_version,
+    fromStatus:e.from_status,toStatus:e.to_status,actorName:e.request_version===1?r.requester_name:e.actor,
+    note:e.note,occurredAt:e.occurred_at,occurredOn:companyDate(new Date(e.occurred_at)),occurredTime:companyTime(e.occurred_at)}))};
+}
+function requireInboxRead(user){
+  if(!hasPermission(user,'requests.inbox.read'))throw new HttpError(403,'Incoming requests are not permitted','forbidden');
+}
+async function listRequests(db,user,filters,view){
+  const incoming=view==='inbox';
+  if(incoming)requireInboxRead(user);
+  const args=[],conditions=[requestVisibilitySql(user,args,'r',view)];
   if(filters.search){
     args.push(likePattern(filters.search));
     const p='$'+args.length;
-    conditions.push(`(${codeSql} ILIKE ${p} ESCAPE '\\' OR r.subject ILIKE ${p} ESCAPE '\\'
-      OR r.department_name ILIKE ${p} ESCAPE '\\' OR r.department_code ILIKE ${p} ESCAPE '\\'
-      OR r.request_type_name ILIKE ${p} ESCAPE '\\')`);
+    const fields=[codeSql,'r.subject','r.department_name','r.department_code','r.request_type_name',
+      ...(incoming?['r.requester_name','r.requester_employee_code','r.requester_department_name','r.requester_department_code']:[])];
+    conditions.push('('+fields.map(f=>`${f} ILIKE ${p} ESCAPE '\\'`).join(' OR ')+')');
   }
   for(const [key,column] of [['departmentId','department_id'],['status','status'],['priority','priority']]){
     if(filters[key]!==undefined){args.push(filters[key]);conditions.push(`r.${column}=$${args.length}`);}
@@ -152,16 +185,53 @@ export async function listOwnRequests(db,user,filters){
     count(*) FILTER(WHERE status='completed')::int AS completed,
     count(*) FILTER(WHERE status='rejected')::int AS rejected,
     count(*) FILTER(WHERE status='cancelled')::int AS cancelled FROM department_requests r WHERE ${where}`,args);
-  // Only destinations of this user's own requests; keep options stable while filtering.
-  const {rows:destinations}=await db.query(`SELECT DISTINCT d.id,d.code,d.name FROM department_requests r
-    JOIN departments d ON d.id=r.department_id WHERE r.requester_user_id=$1 ORDER BY d.name,d.id`,[user.id]);
-  return {...pageResult(rows.map(r=>requestItem(r)),filters,summary.total),summary,companyToday:companyDate(),
+  // Stable filter options: own destinations only, or assigned receiving
+  // departments even if an inbox is currently empty.
+  let destinations;
+  if(incoming){
+    const scope=requestDepartmentScope(user,'requests.inbox.read');
+    ({rows:destinations}=await db.query(`SELECT id,code,name FROM departments WHERE ${scope===null?'TRUE':'id=ANY($1::bigint[])'} ORDER BY name,id`,scope===null?[]:[scope]));
+  }else{
+    ({rows:destinations}=await db.query(`SELECT DISTINCT d.id,d.code,d.name FROM department_requests r
+      JOIN departments d ON d.id=r.department_id WHERE r.requester_user_id=$1 ORDER BY d.name,d.id`,[user.id]));
+  }
+  return {...pageResult(rows.map(r=>requestItem(user,r,view)),filters,summary.total),summary,companyToday:companyDate(),
     departments:destinations.map(d=>({...d,id:Number(d.id)}))};
 }
+export const listOwnRequests=(db,user,filters)=>listRequests(db,user,filters,'mine');
+export const listIncomingRequests=(db,user,filters)=>listRequests(db,user,filters,'inbox');
 export async function readOwnRequest(db,user,id){
   const {rows:[r]}=await db.query('SELECT r.*,r.required_by::text AS required_by_text FROM department_requests r WHERE r.id=$1 AND r.requester_user_id=$2',[id,user.id]);
   if(!r)throw ownNotFound();
-  return requestItem(r,true);
+  return requestDetail(db,user,r);
+}
+async function incomingRow(db,user,id,lock=false){
+  requireInboxRead(user);
+  const args=[id],scope=requestVisibilitySql(user,args,'r','inbox');
+  const {rows:[r]}=await db.query(`SELECT r.*,r.required_by::text AS required_by_text FROM department_requests r WHERE r.id=$1 AND ${scope}${lock?' FOR UPDATE':''}`,args);
+  if(!r)throw ownNotFound();
+  return r;
+}
+export async function readIncomingRequest(db,user,id){
+  return requestDetail(db,user,await incomingRow(db,user,id),'inbox');
+}
+export async function processIncomingRequest(db,user,id,action,body){
+  if(!hasPermission(user,'requests.inbox.manage'))throw new HttpError(403,'Incoming request handling is not permitted','forbidden');
+  const step=Object.hasOwn(transitions,action)?transitions[action]:null;
+  if(!step)throw new HttpError(400,'Invalid request action','validation');
+  if(action==='reject'&&!body.note?.trim())throw validationError({note:'Enter a rejection reason'});
+  const before=await incomingRow(db,user,id,true);
+  if(!canManageIncoming(user,before))throw new HttpError(403,isRequester(user,before)?'You cannot handle your own request':'Request handling is not permitted for this department','forbidden');
+  if(before.status!==step.from||before.version!==body.version)
+    throw new HttpError(409,'Request changed or this action is no longer available. Reload and review.','conflict');
+  const {rows:[r]}=await db.query(`UPDATE department_requests SET status=$2,status_note=$3,
+    version=version+1,updated_by_user_id=$4 WHERE id=$1 RETURNING *,required_by::text AS required_by_text`,
+    [id,step.to,body.note,user.id]);
+  // Free text is kept with the protected request history rather than copied
+  // into generic audit records. The update/event/audit commit atomically.
+  await audit(db,{actorId:user.id,action:'department_request.'+action,entityType:'department_request',entityId:id,
+    details:{departmentId:Number(before.department_id),changes:{status:{from:before.status,to:r.status}}}});
+  return requestDetail(db,user,r,'inbox');
 }
 export async function submitOwnRequest(db,user,body){
   if((body.requestTypeId===null)!==(body.requestTypeVersion===null))
@@ -182,7 +252,7 @@ export async function submitOwnRequest(db,user,body){
   }catch(e){if(['23514','23503','40001','40P01'].includes(e.code))throw retrySubmission();throw e;}
   await audit(db,{actorId:user.id,action:'department_request.create',entityType:'department_request',entityId:r.id,
     details:{departmentId:Number(r.department_id),requestTypeId:r.request_type_id==null?null:Number(r.request_type_id),status:r.status,priority:r.priority}});
-  return requestItem(r,true);
+  return requestDetail(db,user,r);
 }
 export async function cancelOwnRequest(db,user,id,body){
   const {rows:[before]}=await db.query('SELECT id,status,version,department_id FROM department_requests WHERE id=$1 AND requester_user_id=$2 FOR UPDATE',[id,user.id]);
@@ -192,5 +262,5 @@ export async function cancelOwnRequest(db,user,id,body){
     version=version+1,updated_by_user_id=$2 WHERE id=$1 AND requester_user_id=$2 RETURNING *,required_by::text AS required_by_text`,[id,user.id,body.reason]);
   await audit(db,{actorId:user.id,action:'department_request.cancel',entityType:'department_request',entityId:id,
     details:{departmentId:Number(before.department_id),changes:{status:{from:'pending',to:'cancelled'}}}});
-  return requestItem(r,true);
+  return requestDetail(db,user,r);
 }

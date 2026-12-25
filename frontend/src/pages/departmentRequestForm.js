@@ -38,3 +38,27 @@ export function parseRequestTypeForm(form,department,type){
   if(type&&(!validId(type.version)||type.departmentId!==department?.id))fields.name='Reload this request type before editing';
   return {fields,body:Object.keys(fields).length?null:{name,description,...(type?{version:type.version,active:form.active}:{departmentId:department.id})}};
 }
+
+// These actions are presentation metadata only. The server returns permitted
+// actions for the current record, and enforces the version and transition.
+export const requestActionInfo=Object.freeze({
+  accept:{label:'Accept',confirm:'Confirm acceptance',message:'Accept this request for processing?',noteLabel:'Acceptance note (optional)',success:'Request accepted'},
+  reject:{label:'Reject',confirm:'Confirm rejection',message:'Reject this pending request? The reason will be visible to the requester.',noteLabel:'Rejection reason',required:true,danger:true,success:'Request rejected'},
+  start:{label:'Start processing',confirm:'Confirm start',message:'Mark this accepted request as in progress?',noteLabel:'Processing note (optional)',success:'Request in progress'},
+  complete:{label:'Complete request',confirm:'Confirm completion',message:'Mark this request completed? Completed requests cannot be reopened.',noteLabel:'Completion note (optional)',success:'Request completed'},
+  cancel:{label:'Withdraw request',confirm:'Confirm withdrawal',message:'Withdraw this pending request? It will remain in your history and cannot be reopened.',noteLabel:'Withdrawal reason (optional)',danger:true,success:'Request withdrawn'}
+});
+export function visibleRequestActions(request,inbox=false){
+  if(!request)return [];
+  if(!inbox)return request.canCancel&&request.status==='pending'?['cancel']:[];
+  if(request.isOwnRequest)return [];
+  const statusActions=request.status==='pending'?['accept','reject']:request.status==='accepted'?['start']:request.status==='in_progress'?['complete']:[];
+  return statusActions.filter(a=>Array.isArray(request.actions)&&request.actions.includes(a));
+}
+export function parseRequestAction(action,version,note){
+  const fields={},info=Object.hasOwn(requestActionInfo,action)?requestActionInfo[action]:null,text=String(note??'').trim();
+  if(!info||!validId(version))fields.action='Reload request details before continuing';
+  if(info?.required&&!text)fields.note='Enter a rejection reason';
+  else if(text.length>2000)fields.note='Enter at most 2,000 characters';
+  return {fields,body:Object.keys(fields).length?null:{version,[action==='cancel'?'reason':'note']:text}};
+}
