@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {onMutation} from '../api/client.js';
-import {dashboardIssueDefinition} from '../../../shared/dashboardIssues.mjs';
+import {groupDashboardIssues} from './dashboardIssueGroups.js';
 import {issueHref} from './dashboardIssueLinks.js';
 import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList,ChevronRight} from 'lucide-react';
 import {workspacePath} from '../api/workspaces.js';
@@ -98,14 +98,31 @@ function DashboardIssueGroup({group,title,children}){
  </section>;
 }
 
+function DashboardIssueCount({count}){
+ return <span className={`dashboard-issue-count${count==null||count===0?' dashboard-issue-count-neutral':''}`}>{count==null?'Not set':count}</span>;
+}
+
 function DashboardIssueRow({label,count,to}){
  const linked=count!=null&&Boolean(to);
  return <div className="dashboard-issue-row">
   <dt>{linked?<WorkspaceLink className="dashboard-issue-link" aria-label={label+": "+count} to={to}>{label}</WorkspaceLink>:label}</dt>
-  <dd><span className={`dashboard-issue-count${count==null||count===0?' dashboard-issue-count-neutral':''}`}>{count==null?'Not set':count}</span>
+  <dd><DashboardIssueCount count={count}/>
    {linked&&<ChevronRight className="dashboard-issue-chevron" size={14} aria-hidden="true" focusable="false"/>}
   </dd>
  </div>;
+}
+
+// Native disclosure keeps counters visible when closed, is keyboard operable,
+// and reuses the same individual record links after expansion.
+function DashboardIssueEntry({entry}){
+ if(entry.members.length===1)return <dl><DashboardIssueRow label={entry.label} count={entry.count} to={issueHref(entry.key)}/></dl>;
+ return <details className="dashboard-issue-cluster">
+  <summary className="dashboard-issue-row dashboard-issue-cluster-header" aria-label={`${entry.label}: ${entry.count==null?'Count unavailable':entry.count+' alerts'}`}>
+   <span className="dashboard-issue-cluster-label">{entry.label}</span>
+   <span className="dashboard-issue-cluster-count"><DashboardIssueCount count={entry.count}/><ChevronRight className="dashboard-issue-chevron" size={14} aria-hidden="true" focusable="false"/></span>
+  </summary>
+  <dl className="dashboard-issue-children">{entry.members.map(member=><DashboardIssueRow key={member.key} label={member.label} count={member.count} to={issueHref(member.key)}/>)}</dl>
+ </details>;
 }
 
 function DashboardIssueSummary({data:d,resource}){
@@ -126,14 +143,10 @@ function DashboardIssueSummary({data:d,resource}){
    </DashboardIssueGroup>
   </div>
  </>;
- const visible=resource.data.issues.filter(row=>dashboardIssueDefinition(row.key));
  return <div className="card dashboard-issue-summary">{issueGroups.map(([group,title])=>{
-  const rows=visible.filter(row=>dashboardIssueDefinition(row.key).group===group);
+  const entries=groupDashboardIssues(resource.data.issues,group);
   return <DashboardIssueGroup key={group} group={group} title={title}>
-   {rows.length?<dl>{rows.map(row=>{
-    const def=dashboardIssueDefinition(row.key);
-    return <DashboardIssueRow key={row.key} label={def.label} count={row.count} to={issueHref(row.key)}/>;
-   })}</dl>:<span className="muted dashboard-issue-empty">No accessible issue categories</span>}
+   {entries.length?<div className="dashboard-issue-items">{entries.map(entry=><DashboardIssueEntry key={entry.key} entry={entry}/>)}</div>:<span className="muted dashboard-issue-empty">No accessible issue categories</span>}
   </DashboardIssueGroup>;
  })}</div>;
 }
