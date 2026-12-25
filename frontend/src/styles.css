@@ -1312,6 +1312,17 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   .pager { font-size: var(--type-control); min-width: 0; }
   .pager-controls { gap: var(--space-xs); justify-content: flex-end; max-width: 100%; min-width: 0; flex-wrap: wrap; }
 }
+/* Fine-pointer pagination only: halve the normal 32px controls. Keep 8px
+   separation between the small targets, and retain touch and print sizing. */
+@media screen and (min-width: 701px) and (hover: hover) and (pointer: fine) {
+  .pager .pager-controls { gap: 8px; }
+  .pager .pager-controls > .btn.sm {
+    min-height: 16px; min-width: 16px; padding: 0 4px;
+    font-size: .6875rem; line-height: 1.2;
+  }
+  .pager .pager-controls > .btn.pager-page { padding-inline: 2px; font-variant-numeric: tabular-nums; }
+  .pager .pager-controls > .pager-gap { padding-inline: 0; font-size: .6875rem; }
+}
 
 /* Phase 4: shared screen dialog frame and compact form/validation hierarchy. */
 @media screen {
