@@ -38,3 +38,12 @@ test('issue rows preserve readable plain text and full-row keyboard and pointer 
  assert.equal(declarations('.dashboard-issue-link::after').inset,'0');
  assert.equal(declarations('.dashboard-issue-link:focus-visible::after').outline,'2px solid var(--accent)');
 });
+
+
+test('related issue disclosures reuse the existing rows and counter layout without adding markers',()=>{
+ assert.equal(declarations('.dashboard-issue-cluster-header')['list-style'],'none');
+ assert.equal(declarations('.dashboard-issue-cluster-header::-webkit-details-marker').display,'none');
+ assert.equal(declarations('.dashboard-issue-cluster-count')['grid-template-columns'],'auto 14px');
+ assert.equal(declarations('.dashboard-issue-cluster[open] .dashboard-issue-cluster-header .dashboard-issue-chevron').transform,'rotate(90deg)');
+ assert.equal(declarations('.dashboard-issue-cluster-header:focus-visible')['outline-offset'],'-2px');
+});

@@ -491,6 +491,19 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .dashboard-issue-row:has(.dashboard-issue-link:hover), .dashboard-issue-row:has(.dashboard-issue-link:focus-visible) { background: var(--ui-row-hover, var(--surface-2)); }
 .dashboard-issue-link:focus-visible { outline: none; }
 .dashboard-issue-link:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+/* Nested, native disclosures share the same priority colors and counter chips. */
+.dashboard-issue-items { display: grid; min-width: 0; }
+.dashboard-issue-items > :not(:last-child) { border-bottom: 1px solid var(--border); }
+.dashboard-issue-cluster { min-width: 0; }
+.dashboard-issue-cluster-header { list-style: none; cursor: pointer; border-bottom: 0; }
+.dashboard-issue-cluster-header::-webkit-details-marker { display: none; }
+.dashboard-issue-cluster-header:hover, .dashboard-issue-cluster-header:focus-visible { background: var(--ui-row-hover, var(--surface-2)); }
+.dashboard-issue-cluster-header:focus-visible { outline-offset: -2px; border-radius: 4px; }
+.dashboard-issue-cluster-label { min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.dashboard-issue-cluster-count { display: grid; grid-template-columns: auto 14px; align-items: center; gap: var(--space-xs); }
+.dashboard-issue-cluster[open] .dashboard-issue-cluster-header .dashboard-issue-chevron { transform: rotate(90deg); }
+.dashboard-issue-group .dashboard-issue-children { margin-inline-start: var(--space-sm); border-inline-start: 1px solid var(--border); }
+
 .dashboard-issue-leave-card { padding: var(--space-sm); }
 .dashboard .dashboard-issues .dashboard-issue-leave-card > .table-wrap { box-shadow: none; }
 .skeleton-block.dashboard-loading-chart { height: 202px; }

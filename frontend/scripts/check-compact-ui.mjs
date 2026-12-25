@@ -353,7 +353,18 @@ try{
   assert.equal((fullIssues.match(/class="dashboard-issue-group dashboard-issue-(urgent|pending|upcoming)"/g)||[]).length,3);
   assert.equal((fullIssues.match(/class="dashboard-issue-row"/g)||[]).length,dashboardIssueDefinitions.length,'Retain every accessible issue row');
   assert.equal((fullIssues.match(/class="dashboard-issue-link"/g)||[]).length,dashboardIssueDefinitions.length,'Every known issue count, including zero, remains clickable');
-  assert.equal((fullIssues.match(/class="[^"]*dashboard-issue-chevron[^"]*"/g)||[]).length,dashboardIssueDefinitions.length);
+  const clusters=[...fullIssues.matchAll(/<details class="dashboard-issue-cluster"([^>]*)>([\s\S]*?)<\/details>/g)];
+  assert.equal(clusters.length,4,'Four related issue categories should collapse within existing priority groups');
+  assert.equal(dashboardIssueDefinitions.length-clusters.reduce((n,cluster)=>n+(cluster[2].match(/class="dashboard-issue-row"/g)||[]).length-1,0),20,'20 main rows with every issue still available');
+  for(const [i,[label,keys]] of [['Employee records &amp; probation',['missing_salary','probation_ended']],['Payroll &amp; settlements',['unpaid_payroll','payroll_approvals','loan_fund_transfer']],['Staff loans',['loan_approval','loan_disbursement']],['Per diem',['per_diem_approval','per_diem_advance','per_diem_settlement']]].entries()){
+   const [,detailsAttrs,body]=clusters[i],header=body.slice(0,body.indexOf('</summary>'));
+   const total=keys.reduce((sum,key)=>sum+fixtures['/dashboard/issues'].issues.find(issue=>issue.key===key).count,0);
+   assert.ok(!detailsAttrs.includes('open'),'Groups start collapsed for a compact panel');
+   assert.ok(header.includes(`${label}: ${total} alerts`)&&header.includes(`<span class="dashboard-issue-count">${total}</span>`),'Combined counter is always visible in the disclosure summary');
+   for(const key of keys)assert.ok(body.includes(`?dashboardIssue=${key}`),`${key} retains its individual link`);
+   assert.ok(!header.includes('<a ')&&!header.includes('<button'),'Native summary is the only header control');
+  }
+  assert.equal((fullIssues.match(/class="[^"]*dashboard-issue-chevron[^"]*"/g)||[]).length,dashboardIssueDefinitions.length+4);
   assert.match(fullIssues,/<span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span>/,'Zero count must be neutral');
   assert.match(fullIssues,/<span class="dashboard-issue-count">1<\/span>/,'Positive count should use its priority tone');
   assert.match(fullIssues,/aria-label="Incomplete attendance: 0"/,'Preserve accessible count in issue link');
@@ -367,6 +378,10 @@ try{
   assert.equal((scoped.match(/class="[^"]*dashboard-issue-chevron[^"]*"/g)||[]).length,1,'Do not display a navigation affordance for an unavailable count');
   assert.ok(scoped.includes('/finance/leave?dashboardIssue=pending_leave')&&scoped.includes('Not set')&&scoped.includes('No accessible issue categories'));
   assert.ok(!scoped.includes('missing_salary')&&!scoped.includes('retirement_reached?dashboardIssue')&&!scoped.includes('?dashboardIssue=retirement_reached')&&!scoped.includes('unknown_issue'),'Unavailable or unauthorized issue links must not render');
+  const limitedGroups=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issues:{data:{issues:[{key:'loan_disbursement',count:2},{key:'per_diem_approval',count:0},{key:'per_diem_settlement',count:0}]}}},'/finance');
+  assert.equal((limitedGroups.match(/<details class="dashboard-issue-cluster"/g)||[]).length,1,'A single authorized member should not become a disclosure');
+  assert.match(limitedGroups,/<summary[^>]*aria-label="Per diem: 0 alerts"[^>]*>[\s\S]*?<span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span>/,'Collapsed zero counts remain visible and neutral');
+  assert.ok(limitedGroups.includes('/finance/staff-loans?dashboardIssue=loan_disbursement')&&limitedGroups.includes('/finance/per-diem?dashboardIssue=per_diem_settlement')&&!limitedGroups.includes('dashboardIssue=loan_approval')&&!limitedGroups.includes('dashboardIssue=per_diem_advance'),'Grouped rows retain authorized links and omit unreturned members');
   const failedIssues=await render('pages/Dashboard.jsx','DashboardContent',{data:fixtures['/dashboard'],issues:{error:'Endpoint unavailable',reload(){}}});
   assert.ok(failedIssues.includes('Additional issue totals unavailable.')&&failedIssues.includes('Try again')&&failedIssues.includes('Retirement age reached'),'Preserve issue-load fallback and retry');
 
