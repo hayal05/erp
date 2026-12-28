@@ -2,6 +2,8 @@ import RowActions from '../components/RowActions.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useVacancyUnread} from '../api/vacancyUnread.jsx';
 import {useEffect,useRef,useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
+import {positiveId} from './dashboardIssueLinks.js';
 import {usePermission} from '../api/auth.jsx';
 import {post,put,patch} from '../api/client.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
@@ -21,6 +23,14 @@ export default function Vacancies({employee=false}){
  const {openVacancy,refreshUnread}=useVacancyUnread();
  const canManage=usePermission('vacancies.manage'),canReview=usePermission('vacancies.review'),toast=useToast();
  const [page,setPage]=useState(1),[view,setView]=useState('open'),[status,setStatus]=useState(''),[editing,setEditing]=useState(null),[details,setDetails]=useState(null),[applicants,setApplicants]=useState(null),[applying,setApplying]=useState(null);
+ const [params,setParams]=useSearchParams();
+ const linkedVacancy=positiveId(params.get('vacancyId')),linkedApplication=positiveId(params.get('applicationId'));
+ const direct=!employee&&canReview&&linkedVacancy&&linkedApplication?{id:linkedVacancy,applicationId:linkedApplication}:null;
+ const reviewing=direct??applicants;
+ function closeApplications(){
+  setApplicants(null);
+  if(direct){const next=new URLSearchParams(params);next.delete('vacancyId');next.delete('applicationId');setParams(next,{replace:true});}
+ }
  const r=useResource('/vacancies',{page,pageSize:SIZE,view:employee?view:'manage',status:employee?undefined:status});
  async function apply(item){
   if(applying!==null)return;setApplying(item.id);
@@ -52,7 +62,7 @@ export default function Vacancies({employee=false}){
   {details&&<Modal open title={details.title} onClose={()=>setDetails(null)} footer={<>{employee&&applyButton(details)}<Button onClick={()=>setDetails(null)}>Close</Button></>}><div className="stack vacancy-details">
    <div className="row"><strong>{details.department}</strong><span>{details.position}</span></div><small className="muted">Closing date: {details.closingOn}</small>{details.description&&<p className="profile-summary">{details.description}</p>}
   </div></Modal>}
-  {applicants&&canReview&&<Applications vacancy={applicants} onClose={()=>setApplicants(null)} onChanged={r.reload}/>}
+  {reviewing&&canReview&&<Applications key={`${reviewing.id}:${direct?.applicationId??''}`} vacancy={reviewing} initialApplicationId={direct?.applicationId} onClose={closeApplications} onChanged={r.reload}/>}
  </section>;
 }
 function VacancyEditor({item,today,onClose,onSaved}){
@@ -77,22 +87,23 @@ function VacancyEditor({item,today,onClose,onSaved}){
   </form>
  </Modal>;
 }
-function Applications({vacancy,onClose,onChanged}){
+function Applications({vacancy,initialApplicationId=null,onClose,onChanged}){
  const listRef=useRef(null),profileRef=useRef(null),lastSelected=useRef(null);
 
- const [page,setPage]=useState(1),[selected,setSelected]=useState(null),[reviewStatus,setReviewStatus]=useState('shortlisted'),[busy,setBusy]=useState(false),[error,setError]=useState('');const toast=useToast();
+ const [page,setPage]=useState(1),[selected,setSelected]=useState(initialApplicationId),[chosenStatus,setReviewStatus]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');const toast=useToast();
  useEffect(()=>{
   if(selected){lastSelected.current=selected;profileRef.current?.focus();}
   else if(lastSelected.current){(listRef.current?.querySelector(`[data-application-id="${lastSelected.current}"]`)??listRef.current?.querySelector('[role="region"]'))?.focus();}
  },[selected]);
  const list=useResource(`/vacancies/${vacancy.id}/applications`,{page,pageSize:SIZE});
  const detail=useResource(selected?`/vacancies/${vacancy.id}/applications/${selected}`:null);
+ const reviewStatus=chosenStatus||(detail.data?.status==='applied'?'shortlisted':detail.data?.status)||'shortlisted';
  async function review(){
   if(busy||!detail.data||detail.data.id!==selected)return;setBusy(true);setError('');
   try{await patch(`/vacancies/${vacancy.id}/applications/${selected}`,{status:reviewStatus,version:detail.data.version});toast.success('Application updated');setSelected(null);list.reload();onChanged();}
   catch(e){if(e.status===202){toast.success('Review submitted for approval');setSelected(null);list.reload();onChanged();}else{setError(e.message);if(e.status===409){detail.reload();list.reload();}}}finally{setBusy(false);}
  }
- return <Modal open wide title={`Applications · ${vacancy.title}`} dismissible={!busy} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>}><div className="stack vacancy-applications">
+ return <Modal open wide title={vacancy.title||list.data?.vacancy?.title?`Applications · ${vacancy.title||list.data.vacancy.title}`:'Vacancy applications'} dismissible={!busy} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>}><div className="stack vacancy-applications">
   {error&&<p role="alert" className="form-error">{error}</p>}
   {!selected&&<div className="stack" ref={listRef}><Table caption="Vacancy applications" columns={[{key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee'},
    {key:'appliedAt',header:'Applied on',render:r=>stamp(r.appliedAt)},{key:'status',header:'Status',render:r=><Badge tone={vacancyApplicationTone(r.status)}>{label(r.status)}</Badge>},

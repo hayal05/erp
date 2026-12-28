@@ -19,6 +19,7 @@ export function recordHref(key,row){
   case 'missing_salary':case 'probation_ended':case 'probation_upcoming':return linkWithQuery('/hr/employees',{search:row.employeeCode,status:'active'});
   case 'retirement_reached':case 'retirement_upcoming':return linkWithQuery('/hr/retirement',{search:row.employeeCode,status:key==='retirement_reached'?'reached':'within_year'});
   case 'pending_leave':return linkWithQuery('/hr/leave',{employeeId:row.employeeId,status:'pending'});
+  case 'pending_vacancy_applications':return linkWithQuery('/hr/vacancies',{vacancyId:row.vacancyId,applicationId:row.recordId});
   case 'pending_letters':return linkWithQuery('/hr/letters',{letterId:row.recordId,status:'pending'});
   case 'employee_approvals':case 'payroll_approvals':case 'other_approvals':return linkWithQuery('/hr/approvals',{requestId:row.recordId});
   case 'unpaid_payroll':return linkWithQuery('/hr/payroll',{period:row.recordId});

@@ -413,7 +413,7 @@ try{
   assert.equal((fullIssues.match(/class="dashboard-issue-link"/g)||[]).length,dashboardIssueDefinitions.length,'Every known issue count, including zero, remains clickable');
   const clusters=[...fullIssues.matchAll(/<details class="dashboard-issue-cluster"([^>]*)>([\s\S]*?)<\/details>/g)];
   assert.equal(clusters.length,4,'Four related issue categories should collapse within existing priority groups');
-  assert.equal(dashboardIssueDefinitions.length-clusters.reduce((n,cluster)=>n+(cluster[2].match(/class="dashboard-issue-row"/g)||[]).length-1,0),20,'20 main rows with every issue still available');
+  assert.equal(dashboardIssueDefinitions.length-clusters.reduce((n,cluster)=>n+(cluster[2].match(/class="dashboard-issue-row"/g)||[]).length-1,0),21,'21 main rows with every issue still available');
   for(const [i,[label,keys]] of [['Employee records &amp; probation',['missing_salary','probation_ended']],['Payroll &amp; settlements',['unpaid_payroll','payroll_approvals','loan_fund_transfer']],['Staff loans',['loan_approval','loan_disbursement']],['Per diem',['per_diem_approval','per_diem_advance','per_diem_settlement']]].entries()){
    const [,detailsAttrs,body]=clusters[i],header=body.slice(0,body.indexOf('</summary>'));
    const total=keys.reduce((sum,key)=>sum+fixtures['/dashboard/issues'].issues.find(issue=>issue.key===key).count,0);
@@ -446,6 +446,20 @@ try{
   const issueRecords=await render('App.jsx','default',{},'/finance/leave?dashboardIssue=pending_leave');
   assert.ok(issueRecords.includes('1 matching record')&&issueRecords.includes('Annual leave')&&issueRecords.includes('/finance/leave?employeeId=1&amp;status=pending'),'Issue records must stay in their module and workspace');
   assert.ok(!issueRecords.includes('dashboard-panes'),'Issue record list must not mount the dashboard');
+  // The counter leads to the correct application, with dedicated candidate/vacancy/status columns.
+  const issueKey='pending_vacancy_applications',issuePath='/dashboard/issues/'+issueKey;
+  fixtures[issuePath]={date:'2026-12-21',total:1,items:[{id:'73',employeeCode:'E-1',employeeId:1,name:'Example Employee',detail:'Target vacancy',status:'shortlisted',date:'2026-12-21',recordId:73,vacancyId:42}]};
+  fixtures['/vacancies/42/applications']={items:[],total:1,vacancy:{id:42,title:'Target vacancy'}};
+  fixtures['/vacancies/42/applications/73']={id:73,employeeProfileId:null,status:'shortlisted',version:2,appliedAt:'2026-12-20T22:00:00Z',profile:{...person,positionHistory:[]}};
+  const vacancyIssues=await render('App.jsx','default',{},'/hr/vacancies?dashboardIssue='+issueKey);
+  assertTableFields(vacancyIssues,'Vacancy applications awaiting decision',{'Employee ID':'E-1','Candidate':'Example Employee','Vacancy':'Target vacancy','Status':'Shortlisted','Applied on':'2026-12-21'});
+  assert.ok(vacancyIssues.includes('/hr/vacancies?vacancyId=42&amp;applicationId=73'));
+  const linkedCandidate=await render('App.jsx','default',{},'/hr/vacancies?vacancyId=42&applicationId=73');
+  for(const text of ['Applications · Target vacancy','Profile at application','Example Employee','Save review'])assert.ok(linkedCandidate.includes(text),'Linked application review missing '+text);
+  assert.match(linkedCandidate,/<option value="shortlisted" selected="">Shortlisted<\/option>/,'Opening a shortlisted application must preserve its initial status');
+  assert.match(fullIssues,/aria-label="Vacancy applications awaiting decision: \d+"/,'Vacancy counter remains immediately visible');
+  delete fixtures[issuePath];delete fixtures['/vacancies/42/applications'];delete fixtures['/vacancies/42/applications/73'];
+
 
   try{
    globalThis.__compactReview.resourceStates={'/dashboard':{data:null,loading:true,error:''}};

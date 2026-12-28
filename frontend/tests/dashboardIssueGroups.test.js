@@ -6,15 +6,15 @@ import {groupDashboardIssues} from '../src/pages/dashboardIssueGroups.js';
 const priorities=['urgent','pending','upcoming'];
 const all=dashboardIssueDefinitions.map((def,i)=>({...def,count:i}));
 
-test('all 26 issue types belong to 20 top-level rows in their original priority sections',()=>{
+test('all 27 issue types belong to 21 top-level rows in their original priority sections',()=>{
  const byGroup=priorities.map(priority=>groupDashboardIssues(all,priority));
- assert.deepEqual(byGroup.map(entries=>entries.length),[6,8,6]);
+ assert.deepEqual(byGroup.map(entries=>entries.length),[6,9,6]);
  const members=byGroup.flatMap((entries,i)=>entries.flatMap(entry=>{
   assert.ok(entry.members.every(member=>member.group===priorities[i]));
   return entry.members.map(member=>member.key);
  }));
  assert.deepEqual([...members].sort(),dashboardIssueDefinitions.map(issue=>issue.key).sort());
- assert.equal(new Set(members).size,26);
+ assert.equal(new Set(members).size,27);
  assert.deepEqual(byGroup.flat().filter(entry=>entry.members.length>1).map(entry=>[entry.key,entry.members.map(member=>member.key)]),[
   ['employee_records',['missing_salary','probation_ended']],
   ['payroll_settlements',['unpaid_payroll','payroll_approvals','loan_fund_transfer']],
