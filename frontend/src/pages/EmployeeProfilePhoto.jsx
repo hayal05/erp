@@ -34,10 +34,13 @@ export function ProfilePortrait({profile,path,allowEdit=false,onSaved}){
  const [editing,setEditing]=useState(false),[viewing,setViewing]=useState(false),[failed,setFailed]=useState(null);
  const photo=useSecurePhoto(profile.photoVersion>0?path:null,profile.photoVersion);
  const visible=photo.url&&failed!==photo.url;
+ const editLabel=profile.photoVersion>0?'Change photo':'Upload photo';
  return <><div className="employee-photo-portrait">
-  {visible?<button type="button" className="employee-profile-avatar employee-photo-button" aria-label={`Preview profile photo of ${profile.fullName}`} onClick={()=>setViewing(true)}><img src={photo.url} alt="" onError={()=>setFailed(photo.url)}/></button>:<div className="employee-profile-avatar" aria-hidden="true">{initials(profile.fullName)}</div>}
+  <div className={`employee-photo-frame${allowEdit?' employee-photo-frame-editable':''}`}>
+   {visible?<button type="button" className="employee-profile-avatar employee-photo-button" aria-label={`Preview profile photo of ${profile.fullName}`} onClick={()=>setViewing(true)}><img src={photo.url} alt="" onError={()=>setFailed(photo.url)}/></button>:<div className="employee-profile-avatar" aria-hidden="true">{initials(profile.fullName)}</div>}
+   {allowEdit&&<button type="button" className="employee-photo-edit" aria-label={editLabel} title={editLabel} onClick={()=>setEditing(true)}><Camera size={14} aria-hidden="true"/></button>}
+  </div>
   {(photo.error||photo.url&&!visible)&&<Button size="sm" onClick={()=>{setFailed(null);photo.retry();}}>Retry photo</Button>}
-  {allowEdit&&<Button size="sm" className="employee-photo-edit" onClick={()=>setEditing(true)}><Camera size={14} aria-hidden="true"/>{profile.photoVersion>0?'Change photo':'Upload photo'}</Button>}
  </div>
  {viewing&&visible&&<Modal open title={`Profile photo · ${profile.fullName}`} onClose={()=>setViewing(false)} footer={<Button onClick={()=>setViewing(false)}>Close</Button>}><img className="profile-photo-large" src={photo.url} alt={`Profile photo of ${profile.fullName}`}/></Modal>}
  {editing&&allowEdit&&<PhotoEditor profile={profile} path={path} onClose={()=>setEditing(false)} onSaved={()=>{setEditing(false);onSaved?.();}}/>}</>;
