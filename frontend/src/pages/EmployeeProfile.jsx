@@ -24,7 +24,7 @@ export default function EmployeeProfile(){
   {r.error?<ResourceState error={r.error} onRetry={r.reload}/>:!r.data||r.data.id!==Number(id)?<ResourceState variant="profile" loading={r.loading}/>:<EmployeeProfileDetails key={id} profile={r.data} page={page} onPage={setPage} loading={r.loading}/>}
  </section>;
 }
-export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
+export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false,readOnly=false}){
  const history=p.positionHistory;
  return <>
   <ProfileIdentity profile={p} position={p.positionName||p.jobTitle||'—'} department={p.departmentName||'—'}/>
@@ -47,6 +47,6 @@ export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false}){
     {(history.total>SIZE||page>1)&&<Pager page={page} pageSize={SIZE} total={history.total} onPage={onPage} loading={loading}/>}
    </section>
   </div>
-  <div className="employee-profile-grid employee-profile-records"><EmployeeAttachments key={`${p.id}-incoming`} employeeId={p.id} allowManage={p.canManage!==false} direction="incoming"/><EmployeeAttachments key={`${p.id}-outgoing`} employeeId={p.id} allowManage={p.canManage!==false} direction="outgoing"/></div>
+  <div className="employee-profile-grid employee-profile-records employee-profile-attachments"><EmployeeAttachments key={`${p.id}-incoming`} employeeId={p.id} allowManage={!readOnly&&p.canManage!==false} direction="incoming"/><EmployeeAttachments key={`${p.id}-outgoing`} employeeId={p.id} allowManage={!readOnly&&p.canManage!==false} direction="outgoing"/></div>
  </>;
 }

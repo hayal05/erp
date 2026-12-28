@@ -10,6 +10,7 @@ const db=new PGlite({extensions:{btree_gist}}),{pool}=await import('../src/db/po
 const q=(s,p)=>db.query(s,p);pool.query=q;pool.connect=async()=>({query:q,release(){}});
 const {app}=await import('../src/server.js'),{seedAdmin}=await import('../src/db/seed.js'),{signIn}=await import('./hrClient.js');
 const {companyDate}=await import('../src/services/attendance.js');
+const {attachmentDeps}=await import('../src/routes/employeeAttachments.js');
 const request=(await import('supertest')).default;
 let admin,hr,hr2,finance,employee,other,root,department,position,people={};
 const password='password-123',URL='/api/vacancies';
@@ -53,7 +54,7 @@ test('one-click apply uses only the signed-in employee profile, freezes its hist
  const snapshot=rows[0].profile_snapshot;assert.equal(snapshot.fullName,'employee');assert.equal(snapshot.gender,'female');assert.equal(snapshot.dateOfBirth,'1995-02-28');assert.equal(snapshot.fieldOfStudy,'Economics');assert.equal(snapshot.phone,'0911111111');assert.equal(snapshot.experienceSummary,'Operations experience');assert.ok(snapshot.positionHistory.length);
  const text=JSON.stringify(snapshot);assert.doesNotMatch(text,/password|salary|basicMinor|allowanceMinor|accessRoles|photo/);
  await q("UPDATE employees SET experience_summary='Changed later',phone='0922222222' WHERE id=$1",[people.employee.id]);
- const detail=await hr.get(`${URL}/${id}/applications/${applied.body.id}`);assert.equal(detail.status,200);assert.deepEqual(detail.body.profile,snapshot);
+ const detail=await hr.get(`${URL}/${id}/applications/${applied.body.id}`);assert.equal(detail.status,200);assert.deepEqual(detail.body.profile,snapshot);assert.equal(detail.body.employeeProfileId,people.employee.id);
  await assert.rejects(q("UPDATE vacancy_applications SET profile_snapshot='{}'::jsonb WHERE id=$1",[applied.body.id]),/cannot be changed/);
  const mine=await employee.get(URL+'?view=mine');assert.equal(mine.body.items[0].applicationId,applied.body.id);assert.equal(mine.body.items[0].applicationStatus,'applied');
  assert.equal((await other.get(URL+'?view=mine')).body.total,0);
@@ -85,6 +86,52 @@ test('reviewer profile access is HR/Admin only and application status changes re
  const selected=await admin.patch(`${URL}/${id}/applications/${a.body.id}`).send({status:'selected',version:2});assert.equal(selected.status,200);
  assert.equal((await employee.get(URL+'?view=mine')).body.items[0].applicationStatus,'selected');
  const audit=await admin.get('/api/audit-history?area=vacancies');assert.equal(audit.status,200);assert.ok(audit.body.items.some(r=>r.action==='vacancy.application.review'));assert.doesNotMatch(JSON.stringify(audit.body),/Operations experience|0911111111/);
+});
+test('candidate full profile and both document lists respect employee scope independently of vacancy review',async()=>{
+ const vacancyId=await create(),application=await employee.post(`${URL}/${vacancyId}/apply`).send({});
+ assert.equal(application.status,201);
+ const path=`${URL}/${vacancyId}/applications/${application.body.id}`,employeePath=`/api/employees/${people.employee.id}`;
+ const pdf=Buffer.from('%PDF-1.7\nCandidate document\n%%EOF'),originalStore=attachmentDeps.store,files=new Map();
+ attachmentDeps.store={upload:async f=>{const id=`candidate-doc-${files.size+1}`;files.set(id,f.bytes);return id;},download:async id=>files.get(id),delete:async id=>files.delete(id)};
+ const grants=[];
+ try{
+  await q("UPDATE employees SET spouse_name='Candidate spouse',tin_number='00012345',experience_summary='Current career details' WHERE id=$1",[people.employee.id]);
+  for(const direction of ['incoming','outgoing']){
+   const uploaded=await admin.post(employeePath+'/attachments').send({direction,documentType:direction+' letter',fileName:direction+'.pdf',fileBase64:pdf.toString('base64')});
+   assert.equal(uploaded.status,201,JSON.stringify(uploaded.body));
+   const docs=await hr.get(employeePath+'/attachments?direction='+direction);
+   assert.equal(docs.status,200);assert.equal(docs.body.items[0].id,uploaded.body.id);assert.equal(docs.body.items[0].documentType,direction+' letter');
+   const downloadPath=`/attachments/${uploaded.body.id}/download`;
+   const download=await hr.get(employeePath+downloadPath);assert.equal(download.status,200);assert.deepEqual(download.body,pdf);
+   assert.equal((await other.get(employeePath+downloadPath)).status,403);
+   assert.equal((await hr.get(`/api/employees/${people.other.id}${downloadPath}`)).status,404);
+  }
+  const detail=await hr.get(path);assert.equal(detail.status,200);assert.equal(detail.body.employeeProfileId,people.employee.id);
+  assert.notEqual(detail.body.profile.experienceSummary,'Current career details');
+  const current=await hr.get(employeePath+'/profile');assert.equal(current.status,200);assert.equal(current.body.experienceSummary,'Current career details');assert.equal(current.body.spouseName,'Candidate spouse');assert.equal(current.body.tinNumber,'00012345');
+  // A scoped reviewer can read the application snapshot without gaining the employee profile.
+  async function grant(name,activities,employeeId){
+   const role=await admin.post('/api/custom-access/roles').send({name,activities});assert.equal(role.status,201,JSON.stringify(role.body));
+   const granted=await admin.post(`/api/custom-access/employees/${people.other.id}/custom-grants`).send({roleId:role.body.id,scopeType:'employees',employeeIds:[employeeId]});
+   assert.equal(granted.status,201,JSON.stringify(granted.body));grants.push(granted.body.id);
+  }
+  await grant('Candidate reviewer',['vacancies.review'],people.employee.id);
+  await grant('Different employee profile',['employees.read'],people.hr.id);
+  const reviewer=await signIn(app,{username:'other.user',password});
+  const restricted=await reviewer.get(path);assert.equal(restricted.status,200);assert.equal(restricted.body.employeeProfileId,null);
+  assert.equal((await reviewer.get(employeePath+'/profile')).status,404);
+  assert.equal((await reviewer.get(employeePath+'/attachments?direction=incoming')).status,404);
+  await grant('Candidate profile reader',['employees.read'],people.employee.id);
+  const reader=await signIn(app,{username:'other.user',password});
+  assert.equal((await reader.get(path)).body.employeeProfileId,people.employee.id);
+  const limited=await reader.get(employeePath+'/profile');assert.equal(limited.status,200);assert.equal(limited.body.canManage,false);assert.equal(limited.body.spouseName,undefined);assert.equal(limited.body.tinNumber,undefined);
+  assert.equal((await reader.get(employeePath+'/attachments?direction=outgoing')).status,200);
+ }finally{
+  for(const id of grants)await admin.post(`/api/custom-access/employees/${people.other.id}/custom-grants/${id}/revoke`).send({reason:'Candidate profile test complete'});
+  await q('DELETE FROM employee_attachments WHERE employee_id=$1',[people.employee.id]);
+  await q('UPDATE employees SET spouse_name=NULL,tin_number=NULL WHERE id=$1',[people.employee.id]);
+  attachmentDeps.store=originalStore;
+ }
 });
 test('vacancy closing, existing applications and optimistic versions preserve recruitment history',async()=>{
  const id=await create();await employee.post(`${URL}/${id}/apply`).send({});

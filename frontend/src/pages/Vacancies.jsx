@@ -6,6 +6,7 @@ import {usePermission} from '../api/auth.jsx';
 import {post,put,patch} from '../api/client.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
 import {tenure,employmentLabel} from './portal/profileView.js';
+import {EmployeeProfileDetails} from './EmployeeProfile.jsx';
 import Button from '../components/Button.jsx';
 import Field from '../components/Field.jsx';
 import Modal from '../components/Modal.jsx';
@@ -100,13 +101,27 @@ function Applications({vacancy,onClose,onChanged}){
   <Pager page={page} pageSize={SIZE} total={list.data?.total??0} onPage={setPage} loading={list.loading} error={list.error} disabled={busy}/></div>}
   {selected&&<div className="profile-back" ref={profileRef} tabIndex={-1} aria-label="Applicant profile"><Button size="sm" disabled={busy} onClick={()=>setSelected(null)}>← Applications</Button></div>}
   {selected&&((!detail.data||detail.data.id!==selected)?<ResourceState loading={detail.loading||!detail.error} error={detail.error} onRetry={detail.reload}/>:<section className="stack applicant-review">
-   <h2>Profile at application</h2>
    <small className="muted">Applied on {stamp(detail.data.appliedAt)}</small>
-   <ApplicantProfile profile={detail.data.profile}/>
+   <CandidateProfile key={detail.data.id} application={detail.data}/>
    <div className="applicant-review-actions"><Field as="select" label="Application status" value={reviewStatus} options={['shortlisted','selected','rejected'].map(value=>({value,label:label(value)}))} onChange={e=>setReviewStatus(e.target.value)} disabled={busy}/>
    <Button variant="primary" onClick={review} busy={busy} size="sm" disabled={detail.loading||reviewStatus===detail.data.status}>Save review</Button></div>
   </section>)}
  </div></Modal>;
+}
+// Current employee information is separate from the immutable application snapshot.
+function CandidateProfile({application}){
+ const employeeId=application.employeeProfileId,[page,setPage]=useState(1);
+ const current=useResource(employeeId?`/employees/${employeeId}/profile`:null,{page,pageSize:10});
+ return <>
+  {employeeId?<div className="stack candidate-current-profile">
+   <h2>Current employee profile</h2>
+   {current.error?<ResourceState error={current.error} onRetry={current.reload}/>:current.data?.id!==employeeId?<ResourceState variant="profile" loading={current.loading}/>:<>
+    {current.data.canManage===false&&<small className="muted">Some personal details are restricted by your employee permissions.</small>}
+    <EmployeeProfileDetails profile={current.data} page={page} onPage={setPage} loading={current.loading} readOnly/>
+   </>}
+  </div>:<small className="muted">The current employee profile and attachments are restricted by your employee permissions.</small>}
+  {employeeId?<details className="applicant-extra applicant-snapshot"><summary>Profile at application</summary><ApplicantProfile profile={application.profile}/></details>:<div className="applicant-snapshot"><h2>Profile at application</h2><ApplicantProfile profile={application.profile}/></div>}
+ </>;
 }
 function ApplicantProfile({profile:p}){
  const facts=[['Name',p.fullName],['Employee ID',p.employeeCode],['Username',p.username],['Gender',p.gender?label(p.gender):null],['Date of birth',p.dateOfBirth],['Field of study',p.fieldOfStudy],['Department',p.department],['Position',p.position],['Email',p.email],['Phone',p.phone],['Employment type',employmentLabel(p.employmentType)],['Joined',p.startDate],['Experience in company',tenure(p.startDate,p.today)],['Shift',p.shift]];

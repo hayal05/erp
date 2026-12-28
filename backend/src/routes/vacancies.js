@@ -1,4 +1,4 @@
-import {scopeSql,departmentScopeSql} from '../services/accessScope.js';
+import {scopeSql,departmentScopeSql,coversEmployee} from '../services/accessScope.js';
 import {assertRecordEmployeeScope} from '../services/employeeActivityScope.js';
 import {Router} from 'express';
 import {withTransaction} from '../db/pool.js';
@@ -83,9 +83,15 @@ router.get('/:id/applications',requirePermission('vacancies.review'),validate(id
 }));
 router.get('/:id/applications/:applicationId',requirePermission('vacancies.review'),validate({...idParams,applicationId:v.int({required:true,min:1})},'params'),wrap(async(req,res)=>{
  const row=await withTransaction(async db=>{
+  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   await assertRecordEmployeeScope(db,req.user,'vacancies.review','vacancy_applications',req.params.applicationId,{column:'vacancy_id',id:req.params.id});
-  const {rows:[r]}=await db.query(`SELECT id,profile_snapshot AS profile,status,version,applied_at AS "appliedAt" FROM vacancy_applications WHERE id=$1 AND vacancy_id=$2`,[req.params.applicationId,req.params.id]);
-  if(!r)throw new HttpError(404,'Application not found','not_found');return {...r,id:Number(r.id)};
+  const {rows:[r]}=await db.query(`SELECT a.id,a.profile_snapshot AS profile,a.status,a.version,a.applied_at AS "appliedAt",a.employee_id,e.department_id
+   FROM vacancy_applications a JOIN employees e ON e.id=a.employee_id WHERE a.id=$1 AND a.vacancy_id=$2`,[req.params.applicationId,req.params.id]);
+  if(!r)throw new HttpError(404,'Application not found','not_found');
+  // Reviewing a vacancy does not grant access to otherwise restricted employee records.
+  // The employee profile and attachment APIs independently enforce their existing scopes.
+  const {employee_id,department_id,...detail}=r;
+  return {...detail,id:Number(r.id),employeeProfileId:coversEmployee(req.user,'employees.read',employee_id,department_id)?Number(employee_id):null};
  });res.json(row);
 }));
 router.patch('/:id/applications/:applicationId',requirePermission('vacancies.review'),validate({...idParams,applicationId:v.int({required:true,min:1})},'params'),validate({status:v.enum({required:true,values:['shortlisted','selected','rejected']}),version:v.int({required:true,min:1})}),approvalWrap(async(req,res)=>{
