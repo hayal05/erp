@@ -1,3 +1,4 @@
+import EmployeeSearchOverlay from '../components/EmployeeSearchOverlay.jsx';
 import {useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
@@ -103,15 +104,14 @@ function Requests({settlementView=false,initialId=null}){
       <WorkflowDialog action={dialog.action} request={dialog.request} onClose={()=>setDialog({kind:'detail',id:dialog.request.id})} onSaved={saved}/>)}
   </div>;
 }
-function Matches({kind,search,page,onPage,onChoose,disabled}){
-  const isEmployee=kind==='employee';
-  const result=useResource(PATH+(isEmployee?'/employees':'/rates'),{search,page,pageSize:PAGE,...(isEmployee?{}:{activeOnly:true})});
+function RateMatches({search,page,onPage,onChoose,disabled}){
+  const result=useResource(PATH+'/rates',{search,page,pageSize:PAGE,activeOnly:true});
   if(result.loading||result.error)return <ResourceState {...result} onRetry={result.reload}/>;
   const items=result.data?.items??[];
-  return <>{items.length?<Field as="select" label={isEmployee?'Matching employees':'Matching rates'} placeholder={isEmployee?'Select employee':'Select destination rate'} value="" disabled={disabled}
-    options={items.map(e=>({value:e.id,label:isEmployee?[e.employeeCode,e.employeeName,e.departmentName,e.positionName||e.jobTitle].filter(Boolean).join(' · '):[e.destination,travelLabel(e.travelType),money(e.dailyRateMinor)+'/day'].join(' · ')}))}
+  return <>{items.length?<Field as="select" label="Matching rates" placeholder="Select destination rate" value="" disabled={disabled}
+    options={items.map(e=>({value:e.id,label:[e.destination,travelLabel(e.travelType),money(e.dailyRateMinor)+'/day'].join(' · ')}))}
     onChange={e=>{const found=items.find(i=>String(i.id)===e.target.value);if(found)onChoose(found);}}/>:
-    <EmptyState>{isEmployee?'No active employees match this search.':'No active rates found. Configure a destination rate in the Per diem rates tab.'}</EmptyState>}
+    <EmptyState>No active rates found. Configure a destination rate in the Per diem rates tab.</EmptyState>}
     {(result.data?.total>PAGE||page>1)&&<Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={onPage} disabled={disabled}/>}</>;
 }
 function Picker({kind,item,onChoose,disabled,error,locked=false}){
@@ -120,9 +120,10 @@ function Picker({kind,item,onChoose,disabled,error,locked=false}){
   return <div className="stack">
     {item?<div className="card row between wrap"><div><strong>{isEmployee?item.employeeName:item.destination}</strong>
       <small className="muted block">{isEmployee?[item.employeeCode,item.departmentName,item.positionName||item.jobTitle].filter(Boolean).join(' · '):travelLabel(item.travelType)+' · '+money(item.dailyRateMinor)+'/day · Rate v'+item.version}</small></div>
-      {!locked&&<Button size="sm" disabled={disabled} onClick={()=>{onChoose(null);setSearch('');setPage(1);}}>Change</Button>}</div>:<>
-      <Field label={isEmployee?'Search employee ID or name':'Search destination rates'} type="search" placeholder={isEmployee?'Search employee ID or name':'Search destination rates'} value={search} maxLength={isEmployee?120:160} disabled={disabled} error={error} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
-      {(!isEmployee||search.trim())&&<Matches key={JSON.stringify([search.trim(),page])} kind={kind} search={search.trim()} page={page} onPage={setPage} onChoose={onChoose} disabled={disabled}/>}
+      {!locked&&<Button size="sm" autoFocus={isEmployee} disabled={disabled} onClick={()=>{onChoose(null);setSearch('');setPage(1);}}>Change</Button>}</div>:isEmployee?
+      <EmployeeSearchOverlay path={PATH+'/employees'} label="Search employee ID or name" pageSize={PAGE} onChoose={onChoose} disabled={disabled} error={error}/>:<>
+      <Field label="Search destination rates" type="search" placeholder="Search destination rates" value={search} maxLength={160} disabled={disabled} error={error} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+      <RateMatches key={JSON.stringify([search.trim(),page])} search={search.trim()} page={page} onPage={setPage} onChoose={onChoose} disabled={disabled}/>
     </>}
     {item&&error&&<small className="field-error" role="alert">{error}</small>}
   </div>;
