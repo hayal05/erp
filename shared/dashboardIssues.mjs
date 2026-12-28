@@ -8,6 +8,7 @@ export const dashboardIssueDefinitions=Object.freeze([
  {key:'per_diem_returned',group:'urgent',label:'Per diem reconciliation due',module:'per-diem'},
  {key:'requests_overdue',group:'urgent',label:'Overdue department requests',module:'requests'},
  {key:'pending_leave',group:'pending',label:'Leave requests',module:'leave'},
+ {key:'pending_vacancy_applications',group:'pending',label:'Vacancy applications awaiting decision',module:'vacancies'},
  {key:'employee_approvals',group:'pending',label:'Employee changes / progress approvals',module:'approvals'},
  {key:'pending_letters',group:'pending',label:'Letters awaiting approval',module:'letters'},
  {key:'unpaid_payroll',group:'pending',label:'Unpaid payroll periods',module:'payroll'},

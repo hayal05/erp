@@ -54,7 +54,7 @@ after(()=>db.close());
 const adminUser=()=>({id:root,role:'hr',accessRoles:['admin']});
 test('company timezone, exact date boundaries and all category aggregates',async()=>{
  const r=await summary(adminUser());assert.equal(r.date,'2026-12-21');
- assert.deepEqual(counts(r),{incomplete_attendance:2,missing_salary:2,probation_ended:1,retirement_reached:1,pending_leave:2,employee_approvals:2,pending_letters:2,unpaid_payroll:1,payroll_approvals:1,other_approvals:2,probation_upcoming:2,retirement_upcoming:2,training_upcoming:1,appraisal_upcoming:2,loan_overdue:0,per_diem_returned:0,requests_overdue:0,loan_approval:0,loan_disbursement:0,loan_fund_transfer:0,per_diem_approval:0,per_diem_advance:0,per_diem_settlement:0,requests_open:0,per_diem_upcoming:0,requests_upcoming:0});
+ assert.deepEqual(counts(r),{incomplete_attendance:2,missing_salary:2,probation_ended:1,retirement_reached:1,pending_leave:2,pending_vacancy_applications:0,employee_approvals:2,pending_letters:2,unpaid_payroll:1,payroll_approvals:1,other_approvals:2,probation_upcoming:2,retirement_upcoming:2,training_upcoming:1,appraisal_upcoming:2,loan_overdue:0,per_diem_returned:0,requests_overdue:0,loan_approval:0,loan_disbursement:0,loan_fund_transfer:0,per_diem_approval:0,per_diem_advance:0,per_diem_settlement:0,requests_open:0,per_diem_upcoming:0,requests_upcoming:0});
  for(const item of r.issues){
   const list=await loadDashboardIssueRecords(db,item.key,page,{user:adminUser(),now});
   assert.equal(list.total,item.count,item.key);assert.equal(list.items.length,item.count,item.key);
@@ -197,4 +197,43 @@ test('new issue categories match module lifecycles, date boundaries and intersec
  await assert.rejects(detail('requests_overdue',noInbox),e=>e.status===403);
  // Actual HTTP endpoint only returns categories the signed-in user can read.
  const response=await admin.get('/api/dashboard/issues/loan_approval');assert.equal(response.status,200);assert.equal(response.body.items[0].recordId,pendingLoan.id);
+});
+
+
+test('vacancy application counts include unfinished decisions across postings, respect scopes and link to the exact candidate',async()=>{
+ const key='pending_vacancy_applications';
+ const scoped=(dashboardIds,reviewIds,scopeType='departments')=>({id:d.userId,role:'employee',accessRoles:[],customGrants:[
+  {scopeType,[scopeType==='employees'?'employeeIds':'departmentIds']:dashboardIds,permissions:['dashboard.read']},
+  {scopeType,[scopeType==='employees'?'employeeIds':'departmentIds']:reviewIds,permissions:['vacancies.review']},
+ ]});
+ async function posting(dept,title,status){
+  const position=await admin.post(`/api/departments/${dept}/positions`).send({name:title,basicMinor:100000,allowanceMinor:0});assert.equal(position.status,201,JSON.stringify(position.body));
+  return Number((await q("INSERT INTO internal_vacancies(title,department_id,position_id,closing_on,status,published_at,created_by_user_id) VALUES($1,$2,$3,'2026-12-20',$4,now(),$5) RETURNING id",[title,dept,position.body.id,status,root])).rows[0].id);
+ }
+ const closed=await posting(deptA,'Closed posting','closed'),open=await posting(deptB,'Open posting','open');
+ async function apply(vacancy,employee,status){
+  const snap={fullName:employee.employeeCode,employeeCode:employee.employeeCode,experienceSummary:'Private experience should not appear'};
+  return Number((await q("INSERT INTO vacancy_applications(vacancy_id,employee_id,profile_snapshot,status,applied_at,reviewed_by_user_id,reviewed_at) VALUES($1,$2,$3::jsonb,$4,'2026-12-20T22:00:00Z',CASE WHEN $4='applied' THEN NULL ELSE $5::bigint END,CASE WHEN $4='applied' THEN NULL ELSE now() END) RETURNING id",[vacancy,employee.id,JSON.stringify(snap),status,root])).rows[0].id);
+ }
+ const first=await apply(closed,a,'applied'),second=await apply(open,a,'shortlisted'),outside=await apply(closed,b,'applied');
+ await apply(open,c,'selected');await apply(closed,d,'rejected');
+ assert.equal(counts(await summary(adminUser()))[key],3,'Each application counts, including two by the same employee and closed postings');
+ const result=await loadDashboardIssueRecords(db,key,page,{user:adminUser(),now});
+ assert.equal(result.total,3);assert.deepEqual(result.items.map(r=>r.recordId).sort((x,y)=>x-y),[first,second,outside]);
+ assert.deepEqual(result.items.find(r=>r.recordId===first),{id:String(first),name:a.employeeCode,detail:'Closed posting',date:'2026-12-21',employeeId:a.id,employeeCode:a.employeeCode,recordId:first,vacancyId:closed,status:'applied'});
+ assert.equal(result.items.find(r=>r.recordId===second).status,'shortlisted');assert.doesNotMatch(JSON.stringify(result),/Private experience/);
+ const inScope=scoped([deptA],[deptA]);assert.equal(counts(await summary(inScope))[key],2);
+ const local=await loadDashboardIssueRecords(db,key,page,{user:inScope,now});assert.ok(local.items.every(r=>r.employeeId===a.id));
+ assert.equal(counts(await summary(scoped([deptA],[deptB])))[key],0);
+ assert.equal(counts(await summary(scoped([b.id],[b.id],'employees')))[key],1);
+ assert.equal(counts(await summary(scopeUser))[key],undefined,'No review permission: no counter');
+ await assert.rejects(loadDashboardIssueRecords(db,key,page,{user:scopeUser,now}),e=>e.status===403);
+ const live=await admin.get('/api/dashboard/issues/'+key+'?pageSize=1&page=2');assert.equal(live.status,200);assert.equal(live.body.total,3);assert.equal(live.body.items.length,1);
+ const target=live.body.items[0];assert.equal((await admin.get(`/api/vacancies/${target.vacancyId}/applications/${target.recordId}`)).status,200);
+ assert.equal((await plain.get('/api/dashboard/issues/'+key)).status,403);
+ // Completing or rejecting a decision removes the outstanding application.
+ assert.equal((await admin.patch(`/api/vacancies/${closed}/applications/${first}`).send({status:'selected',version:1})).status,200);
+ assert.equal(counts(await summary(adminUser()))[key],2);
+ assert.equal((await admin.patch(`/api/vacancies/${open}/applications/${second}`).send({status:'rejected',version:1})).status,200);
+ assert.equal(counts(await summary(adminUser()))[key],1);
 });

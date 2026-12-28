@@ -20,7 +20,7 @@ const employeeChangePaths=alias=>`ARRAY['/api/employees/'||${alias}.id::text,'/a
 const permissionList=values=>values.map(value=>`'${value}'`).join(','); // fixed server constants
 const required={
  incomplete_attendance:['attendance.read'],missing_salary:['employees.read','payroll.read'],
- probation_ended:['employees.read'],retirement_reached:['employees.read'],pending_leave:['leave.read'],
+ probation_ended:['employees.read'],retirement_reached:['employees.read'],pending_leave:['leave.read'],pending_vacancy_applications:['vacancies.review'],
  employee_approvals:['approvals.read'],pending_letters:['letters.read'],unpaid_payroll:['payroll.read'],
  payroll_approvals:['approvals.read'],other_approvals:['approvals.read'],probation_upcoming:['employees.read'],
  retirement_upcoming:['employees.read'],training_upcoming:['training.admin_read'],appraisal_upcoming:['appraisals.read'],
@@ -135,6 +135,11 @@ function issueQuery(user,key,args){
   case 'retirement_reached':return emp(`e.date_of_birth<=${today} AND ${age} IS NOT NULL AND ${retirement}<=${today}`,"'Retirement age reached'",`${retirement}::text`);
   case 'retirement_upcoming':return emp(`e.date_of_birth<=${today} AND ${age} IS NOT NULL AND ${retirement}>${today} AND ${retirement}<=(${today}+INTERVAL '3 months')::date`,"'Retirement date'",`${retirement}::text`);
   case 'pending_leave':return `SELECT l.id::text id,u.full_name name,COALESCE(l.leave_type_name,t.name) AS detail,l.start_date::text date,${employeeFields},l.id record_id FROM leave_requests l JOIN employees e ON e.id=l.employee_id JOIN users u ON u.id=e.user_id JOIN leave_types t ON t.id=l.leave_type_id WHERE ${filter} AND l.status='pending'`;
+  // Count applications, not vacancies. A closed posting can still have pending decisions.
+  case 'pending_vacancy_applications':return `SELECT a.id::text id,a.profile_snapshot->>'fullName' name,v.title detail,
+   ${localDate('a.applied_at')} date,e.id employee_id,a.profile_snapshot->>'employeeCode' employee_code,a.id record_id,
+   a.vacancy_id,a.status FROM vacancy_applications a JOIN employees e ON e.id=a.employee_id
+   JOIN internal_vacancies v ON v.id=a.vacancy_id WHERE ${filter} AND a.status IN ('applied','shortlisted')`;
   case 'pending_letters':return `SELECT l.id::text id,u.full_name name,l.subject detail,(l.submitted_at AT TIME ZONE (SELECT timezone FROM issue_clock))::date::text date,${employeeFields},l.id record_id FROM employee_letters l JOIN employees e ON e.id=l.employee_id JOIN users u ON u.id=e.user_id WHERE ${filter} AND l.status='pending'`;
   case 'unpaid_payroll':{
    // A scoped viewer sees a period only if a payroll entry in that period is visible.
@@ -165,5 +170,5 @@ export async function loadDashboardIssueRecords(db,key,q,{user,now=null}={}){
  const {date,retirementAge,args}=await issueContext(db,now);
  const sql=issueQuery(user,key,args);
  const {rows:[result]}=await db.query(`${clockCte}, eligible AS (${sql}), selected AS (SELECT * FROM eligible ORDER BY date NULLS LAST,id LIMIT $${args.length+1} OFFSET $${args.length+2}) SELECT (SELECT count(*)::int FROM eligible) AS total,COALESCE((SELECT json_agg(selected ORDER BY date NULLS LAST,id) FROM selected),'[]'::json) AS items`,[...args,q.pageSize,pageOffset(q)]);
- return {...pageResult(result.items.map(r=>({id:r.id,name:r.name,detail:r.detail,date:r.date,employeeId:r.employee_id==null?null:Number(r.employee_id),employeeCode:r.employee_code,recordId:Number(r.record_id)})),q,result.total),date,unavailable:key.startsWith('retirement_')&&retirementAge==null,issue:definition};
+ return {...pageResult(result.items.map(r=>({id:r.id,name:r.name,detail:r.detail,date:r.date,employeeId:r.employee_id==null?null:Number(r.employee_id),employeeCode:r.employee_code,recordId:Number(r.record_id),...(key==='pending_vacancy_applications'?{vacancyId:Number(r.vacancy_id),status:r.status}:{})})),q,result.total),date,unavailable:key.startsWith('retirement_')&&retirementAge==null,issue:definition};
 }

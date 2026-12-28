@@ -5,8 +5,9 @@ import {useAuth} from '../api/auth.jsx';
 import {allowed,workspacePath} from '../api/workspaces.js';
 import {onMutation} from '../api/client.js';
 import {issueLocation,recordHref} from './dashboardIssueLinks.js';
+import {vacancyApplicationTone} from '../components/statusTone.js';
 import {useResource,ResourceState} from './payrollResource.jsx';
-import Table,{Pager} from '../components/Table.jsx';
+import Table,{Badge,Pager} from '../components/Table.jsx';
 
 // A filtered record view in the existing destination module, without duplicating its actions.
 // Normal module URLs still mount the original page and its unchanged controls.
@@ -19,11 +20,13 @@ function IssueRecords({issue}){
  const result=useResource('/dashboard/issues/'+issue.key,{page,pageSize:25});
  useEffect(()=>onMutation(result.reload),[result.reload]);
  const data=result.data;
+ const vacancy=issue.key==='pending_vacancy_applications';
  const columns=[
   {key:'employeeCode',header:'Employee ID',render:r=>r.employeeCode??'—'},
-  {key:'name',header:'Record',render:r=><strong>{r.name}</strong>},
-  {key:'detail',header:'Details'},
-  {key:'date',header:'Date',render:r=>r.date??'—'},
+  {key:'name',header:vacancy?'Candidate':'Record',render:r=><strong>{r.name}</strong>},
+  {key:'detail',header:vacancy?'Vacancy':'Details'},
+  ...(vacancy?[{key:'status',header:'Status',render:r=><Badge tone={vacancyApplicationTone(r.status)}>{r.status==='shortlisted'?'Shortlisted':'Applied'}</Badge>}]:[]),
+  {key:'date',header:vacancy?'Applied on':'Date',render:r=>r.date??'—'},
   {key:'actions', align: 'action',header:'Actions',render:r=><Link to={workspacePath(recordHref(issue.key,r),pathname)}>Open</Link>},
  ];
  return <section className="stack">
