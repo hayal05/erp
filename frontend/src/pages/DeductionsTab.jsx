@@ -12,7 +12,7 @@ import { del, patch, post } from '../api/client.js';
 import { formatMoney } from '../api/money.js';
 import { useResource } from './payrollResource.jsx';
 import { saveErrorView } from './settingsView.js';
-import { DEDUCTION_KIND_OPTIONS, EMPTY_DEDUCTION, buildDeductionCreate, buildDeductionPatch, deductionForm, deductionKindLabel, deductionStatus,
+import { DEDUCTION_KIND_OPTIONS, EMPTY_DEDUCTION, buildDeductionCreate, buildDeductionPatch, deductionForm, deductionKindLabel,
   deductionTone, employeeFromParam, employeeLabel, isConsumed, serverDeductionErrors, validateDeduction } from './payrollSettingsView.js';
 
 // Other Deductions tab (spec 16): advances, loans, penalties and other amounts taken from one employee's pay.
@@ -53,11 +53,13 @@ export default function DeductionsTab({ readOnly: permissionReadOnly = false }) 
   }
 
   const columns = [
-    { key: 'name', header: 'Deduction', render: (d) => <span className="deduction-name"><strong>{d.name}</strong><small className="muted">{deductionKindLabel(d.kind)}</small></span> },
+    { key: 'name', header: 'Deduction', render: d => <strong>{d.name}</strong> },
+    { key: 'kind', header: 'Deduction type', render: d => deductionKindLabel(d.kind) },
     { key: 'amount', header: 'Amount', align: 'num', render: (d) => formatMoney(d.amountMinor) },
-    { key: 'state', header: 'Applies', render: (d) => <Badge tone={deductionTone(d)}>{deductionStatus(d)}</Badge> },
-    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (d) => (isConsumed(d)
-      ? <small className="muted">Applied</small>
+    { key: 'recurring', header: 'Frequency', render: d => d.recurring ? 'Every month' : isConsumed(d) ? 'One-time' : 'Next payroll' },
+    { key: 'state', header: 'Status', render: d => <Badge tone={deductionTone(d)}>{isConsumed(d) ? 'Used' : d.enabled ? 'Active' : 'Paused'}</Badge> },
+    { key: 'act', align: 'action', header:'Actions', className: 'nowrap', render: (d) => (isConsumed(d)
+      ? null
       : (
         <RowActions label={`Actions for deduction ${d.name}`} actions={[
           {label:d.enabled?'Pause':'Resume',ariaLabel:`${d.enabled?'Pause':'Resume'} ${d.name}`,disabled:readOnly,busy:toggling===d.id,onClick:()=>toggle(d)},

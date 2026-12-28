@@ -52,17 +52,21 @@ export default function StaffLoans(){
     {key:'departmentName',header:'Department',render:r=>r.departmentName||'—'},
     {key:'positionName',header:'Position',render:r=>r.positionName||r.jobTitle||'—'},
     {key:'loanTypeName',header:'Loan type'},
-    {key:'principalMinor',header:'Principal (ETB)',align:'num',render:r=>r.currencyCode==='ETB'?formatMoney(r.principalMinor):money(r.principalMinor,r.currencyCode)},
+    {key:'principalMinor',header:'Principal',align:'num',render:r=>formatMoney(r.principalMinor)},
     {key:'disbursedOn',header:'Disbursed date',className:'nowrap',render:r=>r.disbursedOn??'—'},
-    {key:'repaymentMonths',header:'Repayment',render:r=><>{r.repaymentMonths} months<small className="muted block">From {r.repaymentStartMonth.slice(0,7)}</small></>},
-    {key:'outstandingMinor',header:'Outstanding (ETB)',align:'num',render:r=><>{r.currencyCode==='ETB'?formatMoney(r.outstandingMinor):money(r.outstandingMinor,r.currencyCode)}{r.reservedMinor>0&&<small className="muted block">{money(r.reservedMinor,r.currencyCode)} reserved</small>}</>},
-    {key:'status',header:'Status',render:r=><><Status value={r.status}/>{r.overdueMinor>0&&<small className="muted block">{money(r.overdueMinor,r.currencyCode)} overdue</small>}</>},
-    {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canApprove?'Review':r.canDisburse?'View / disburse':r.canEdit?'View / edit':'View'}</Button>}
+    {key:'repaymentMonths',header:'Repayment period (months)',align:'num'},
+    {key:'repaymentStartMonth',header:'Repayment start month',render:r=>r.repaymentStartMonth?.slice(0,7)??'—'},
+    {key:'outstandingMinor',header:'Outstanding',align:'num',render:r=>formatMoney(r.outstandingMinor)},
+    {key:'reservedMinor',header:'Reserved',align:'num',render:r=>r.reservedMinor>0?formatMoney(r.reservedMinor):'—'},
+    {key:'overdueMinor',header:'Overdue',align:'num',render:r=>r.overdueMinor>0?formatMoney(r.overdueMinor):'—'},
+    {key:'currencyCode',header:'Currency'},
+    {key:'status',header:'Status',render:r=><Status value={r.status}/>},
+    {key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>{r.canApprove?'Review':r.canDisburse?'View / disburse':r.canEdit?'View / edit':'View'}</Button>}
   ];
   const typeColumns=[
     {key:'name',header:'Loan type',render:r=><strong>{r.name}</strong>},{key:'description',header:'Description',render:r=>r.description||'—'},
     {key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},
-    ...(types.data?.canManage?[{key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'type',type:r})}>Edit</Button>}]:[])
+    ...(types.data?.canManage?[{key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDialog({kind:'type',type:r})}>Edit</Button>}]:[])
   ];
   function saved(loan){list.reload();setPage(1);setDialog({kind:'detail',id:loan.id});}
   return <section className="stack staff-loans-page">
@@ -189,7 +193,8 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
         {!repayments.loading&&!repayments.error&&repayments.data&&<p className="muted">Approved unpaid payroll: <strong>{money(repayments.data.reservedMinor,r.currencyCode)}</strong> reserved, not yet repaid.</p>}
         <Table caption="Actual repayments" rows={repayments.data?.items??[]} loading={repayments.loading} error={repayments.error} onRetry={repayments.reload} empty="No repayments recorded." columns={[
           {key:'paidOn',header:'Payment date'},{key:'payrollMonth',header:'Payroll month',render:e=>e.payrollMonth??'—'},
-          {key:'kind',header:'Method / reference',render:e=>e.kind==='payroll_repayment'?'Payroll':<>{loanPaymentMethods.find(m=>m.value===e.paymentMethod)?.label??'Direct'}{e.paymentReference&&<small className="muted block">{e.paymentReference}</small>}</>},
+          {key:'kind',header:'Payment method',render:e=>e.kind==='payroll_repayment'?'Payroll':loanPaymentMethods.find(m=>m.value===e.paymentMethod)?.label??'Direct'},
+          {key:'paymentReference',header:'Payment reference',render:e=>e.kind==='payroll_repayment'?'—':e.paymentReference||'—'},
           {key:'amountMinor',header:'Amount ('+r.currencyCode+')',align:'num',render:e=>formatMoney(e.amountMinor)},{key:'recordedBy',header:'Recorded by'}
         ]}/>
         <Pager page={repaymentPage} pageSize={PAGE} total={repayments.data?.total??0} onPage={setRepaymentPage} loading={repayments.loading} error={repayments.error}/>
@@ -197,8 +202,14 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
           <h3>Repayment adjustments</h3>
           <Table caption="Repayment adjustments" rows={adjustments.data?.items??[]} loading={adjustments.loading} error={adjustments.error} onRetry={adjustments.reload} columns={[
             {key:'kind',header:'Adjustment',render:e=>loanWorkflowLabels[e.kind]??e.kind},
-            {key:'terms',header:'Change',render:e=>e.kind==='reschedule'?e.previousTerms.repaymentMonths+' → '+e.newTerms.repaymentMonths+' months · '+e.newTerms.repaymentStartMonth.slice(0,7)+' · '+money(e.newTerms.schedulePrincipalMinor,r.currencyCode):loanStatusLabel(e.previousTerms.status)+' → '+loanStatusLabel(e.newTerms.status)},
-            {key:'reason',header:'Reason'},{key:'recordedBy',header:'Recorded by',render:e=><>{e.recordedBy}{e.approvedBy&&<small className="muted block">Approved by {e.approvedBy}</small>}</>},
+            {key:'previousMonths',header:'Previous period (months)',align:'num',render:e=>e.kind==='reschedule'?e.previousTerms.repaymentMonths:'—'},
+            {key:'newMonths',header:'New period (months)',align:'num',render:e=>e.kind==='reschedule'?e.newTerms.repaymentMonths:'—'},
+            {key:'startMonth',header:'New repayment start month',render:e=>e.kind==='reschedule'?e.newTerms.repaymentStartMonth?.slice(0,7)??'—':'—'},
+            {key:'schedulePrincipal',header:'New schedule principal',align:'num',render:e=>e.kind==='reschedule'?money(e.newTerms.schedulePrincipalMinor,r.currencyCode):'—'},
+            {key:'previousStatus',header:'Previous status',render:e=>e.kind!=='reschedule'?loanStatusLabel(e.previousTerms.status):'—'},
+            {key:'newStatus',header:'New status',render:e=>e.kind!=='reschedule'?loanStatusLabel(e.newTerms.status):'—'},
+            {key:'reason',header:'Reason'},{key:'recordedBy',header:'Recorded by'},
+            {key:'approvedBy',header:'Approved by',render:e=>e.approvedBy||'—'},
             {key:'recordedAt',header:'Date',render:e=>new Date(e.recordedAt).toLocaleDateString()}
           ]}/>
           <Pager page={adjustPage} pageSize={PAGE} total={adjustments.data?.total??0} onPage={setAdjustPage} loading={adjustments.loading} error={adjustments.error}/>

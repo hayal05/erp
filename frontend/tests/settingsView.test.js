@@ -58,7 +58,7 @@ test('schedule body: numbers, trimmed name, sorted days; change detection ignore
 });
 
 test('schedule row: hours, grace text, work days and head count', () => {
-  assert.deepEqual(shiftRow(SHIFT), { id: 1, name: 'Day', hours: '09:00–17:00', grace: '10 min', days: 'Mon–Fri', count: 12 });
+  assert.deepEqual(shiftRow(SHIFT), { id: 1, name: 'Day', startTime:'09:00', endTime:'17:00', hours: '09:00–17:00', grace: '10 min', days: 'Mon–Fri', count: 12 });
   assert.equal(shiftRow({ ...SHIFT, graceMinutes: 0 }).grace, 'None');
 });
 

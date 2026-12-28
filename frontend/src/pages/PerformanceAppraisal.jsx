@@ -51,11 +51,10 @@ function EmployeeRoster() {
     { key: 'employeeCode', header: 'Employee ID' },
     { key: 'fullName', header: 'Employee' },
     { key: 'department', header: 'Department', render: row => row.department ?? '—' },
-    { key: 'template', header: 'Draft template match', render: ({ template }) => {
-      if (template?.status === 'matched') return template.name;
-      if (template?.status === 'conflict') return `Conflict · ${template.count} ${templateScopeLabels[template.scope].toLowerCase()} templates`;
-      return 'No match';
-    } },
+    { key: 'templateName', header: 'Draft template', render: ({template}) => template?.status==='matched'?template.name:'—' },
+    { key: 'templateStatus', header: 'Template match', render: ({template}) => template?.status==='matched'?'Matched':template?.status==='conflict'?'Conflict':'No match' },
+    { key: 'templateScope', header: 'Conflict scope', render: ({template}) => template?.status==='conflict'?templateScopeLabels[template.scope]:'—' },
+    { key: 'templateCount', header: 'Conflicting templates', align:'num', render: ({template}) => template?.status==='conflict'?template.count:'—' },
     ...(canReview ? [{ key: 'canReview', header: 'Review access', render: row => row.canReview ? 'Allowed' : '—' }] : []),
     ...(canApprove ? [{ key: 'canApprove', header: 'Approval access', render: row => row.canApprove ? 'Allowed' : '—' }] : []),
   ];

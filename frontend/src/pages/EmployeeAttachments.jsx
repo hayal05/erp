@@ -37,7 +37,7 @@ export default function EmployeeAttachments({employeeId,direction,allowManage=tr
  }
  const draft=canManage?<tr className="attachment-draft">
   <td className="attachment-type"><Field label={`${titles[direction]} document type`} hideLabel placeholder="Enter type" value={documentType} maxLength={TYPE_MAX} required disabled={busy} onChange={e=>{setDocumentType(e.target.value);clearMessages();}}/></td>
-  <td className="attachment-document"><div className="attachment-upload">
+  <td className="attachment-document" colSpan={5}><div className="attachment-upload">
    <Field key={inputKey} type="file" label={`${titles[direction]} document`} hideLabel accept={ATTACHMENT_ACCEPT} required disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);clearMessages();}}/>
    <Button size="sm" variant="primary" type="submit" busy={busy} disabled={!file||!validType}>Upload</Button>
   </div>{file&&<small className="attachment-selected">{file.name}</small>}<small className="muted attachment-limit">PDF, Word, Excel or picture · Max 5 MB</small></td>
@@ -52,9 +52,10 @@ export default function EmployeeAttachments({employeeId,direction,allowManage=tr
 export function AttachmentList({employeeId,items,loading=false,error='',onRetry,caption='Attachments',draft=null}){
  return <Table density="embedded" caption={caption} rows={items} loading={loading} error={error} onRetry={onRetry} empty="No attachments" leadingRow={draft} columns={[
   {key:'documentType',header:'Document type',className:'attachment-type',render:r=>r.documentType?<strong>{r.documentType}</strong>:<span className="muted">Not specified</span>},
-  {key:'document',header:'Document',className:'attachment-document',render:r=><div className="attachment-record">
-   <div className="attachment-name"><strong>{r.fileName}</strong><small className="muted">{Math.max(1,Math.ceil(r.byteSize/1024))} KB · {r.uploadedBy} · <time dateTime={r.uploadedAt}>{new Date(r.uploadedAt).toLocaleDateString()}</time></small></div>
-   <AttachmentDownload path={`/employees/${employeeId}/attachments/${r.id}/download`} fileName={r.fileName}/>
-  </div>}
+  {key:'fileName',header:'Document',className:'attachment-document',render:r=><strong>{r.fileName}</strong>},
+  {key:'byteSize',header:'Size (KB)',align:'num',render:r=>Math.max(1,Math.ceil(r.byteSize/1024))},
+  {key:'uploadedBy',header:'Uploaded by',render:r=>r.uploadedBy||'—'},
+  {key:'uploadedAt',header:'Uploaded on',render:r=>r.uploadedAt?<time dateTime={r.uploadedAt}>{new Date(r.uploadedAt).toLocaleDateString()}</time>:'—'},
+  {key:'download',header:'Download',align:'action',render:r=><AttachmentDownload path={`/employees/${employeeId}/attachments/${r.id}/download`} fileName={r.fileName}/>},
  ]}/>;
 }

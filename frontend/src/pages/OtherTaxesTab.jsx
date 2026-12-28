@@ -9,7 +9,7 @@ import { useToast } from '../components/Toast.jsx';
 import { del, patch, post } from '../api/client.js';
 import { useResource } from './payrollResource.jsx';
 import { saveErrorView } from './settingsView.js';
-import { EMPTY_OTHER_TAX, baseOptions, buildOtherTaxCreate, buildOtherTaxPatch, otherTaxForm, otherTaxLine, validateOtherTax } from './payrollSettingsView.js';
+import { EMPTY_OTHER_TAX, baseOptions, baseLabel, buildOtherTaxCreate, buildOtherTaxPatch, otherTaxForm, validateOtherTax } from './payrollSettingsView.js';
 
 // Other Taxes tab (spec 14): extra percentage taxes taken from pay, each on one of the server's fixed bases.
 // Pausing keeps the tax but stops it applying to new drafts; deleting never changes approved payroll (entries keep their own copies).
@@ -35,9 +35,10 @@ export default function OtherTaxesTab() {
 
   const columns = [
     { key: 'name', header: 'Tax', render: (t) => <strong>{t.name}</strong> },
-    { key: 'calc', header: 'Calculation', render: otherTaxLine },
+    { key: 'rate', header: 'Tax rate (%)', align: 'num' },
+    { key: 'base', header: 'Tax base', render: t => baseLabel(t.base) },
     { key: 'state', header: 'Status', render: (t) => <Badge tone={t.enabled ? 'ok' : 'neutral'}>{t.enabled ? 'Active' : 'Paused'}</Badge> },
-    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (t) => (
+    { key: 'act', align: 'action', header:'Actions', className: 'nowrap', render: (t) => (
       <RowActions label={`Actions for tax ${t.name}`} actions={[
         {label:t.enabled?'Pause':'Resume',ariaLabel:`${t.enabled?'Pause':'Resume'} ${t.name}`,busy:toggling===t.id,onClick:()=>toggle(t)},
         {label:'Edit',ariaLabel:`Edit ${t.name}`,onClick:()=>setDialog({tax:t})},

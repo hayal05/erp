@@ -31,8 +31,9 @@ export default function Vacancies({employee=false}){
   if(employee)openVacancy(item.id).then(()=>r.reload()).catch(e=>toast.error(e.message));
  }
  const applyButton=item=>item.applicationId?<Badge tone={vacancyApplicationTone(item.applicationStatus)}>{label(item.applicationStatus)}</Badge>:item.acceptingApplications?<Button size="sm" variant="primary" busy={applying===item.id} disabled={applying!==null} onClick={()=>apply(item)}>Apply</Button>:<Badge>Closed</Badge>;
- const columns=[{key:'title',header:'Vacancy',render:item=><button type="button" className="salary-cell" onClick={()=>open(item)}>{item.title}{employee&&item.unopened&&<> <Badge tone="info">New</Badge></>}</button>},
+ const columns=[{key:'title',header:'Vacancy',render:item=><button type="button" className="salary-cell" onClick={()=>open(item)}>{item.title}</button>},
   {key:'department',header:'Department'},{key:'position',header:'Position'},{key:'closingOn',header:'Closing date',className:'nowrap'},
+  ...(employee?[{key:'unopened',header:'Read status',render:item=>item.unopened?<Badge tone="info">New</Badge>:item.unopened===false?'Viewed':'—'}]:[]),
   {key:'status',header:'Status',render:item=><Badge tone={item.acceptingApplications?'ok':'neutral'}>{item.status==='open'&&!item.acceptingApplications?'Expired':label(item.status)}</Badge>},
   ...(!employee?[{key:'applicationCount',header:'Applications',align:'num'}]:[]),
   {key:'actions', align: 'action',header:employee?'Application':'Actions',render:item=>employee?applyButton(item):<RowActions label={`Actions for vacancy ${item.title}`}
@@ -92,7 +93,7 @@ function Applications({vacancy,onClose,onChanged}){
  }
  return <Modal open wide title={`Applications · ${vacancy.title}`} dismissible={!busy} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>}><div className="stack vacancy-applications">
   {error&&<p role="alert" className="form-error">{error}</p>}
-  {!selected&&<div className="stack" ref={listRef}><Table caption="Vacancy applications" columns={[{key:'employeeCode',header:'ID'},{key:'fullName',header:'Employee'},
+  {!selected&&<div className="stack" ref={listRef}><Table caption="Vacancy applications" columns={[{key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee'},
    {key:'appliedAt',header:'Applied on',render:r=>stamp(r.appliedAt)},{key:'status',header:'Status',render:r=><Badge tone={vacancyApplicationTone(r.status)}>{label(r.status)}</Badge>},
    {key:'reviewedBy',header:'Reviewed by',render:r=>r.reviewedBy||'—'},{key:'reviewedAt',header:'Reviewed on',render:r=>stamp(r.reviewedAt)},
    {key:'profile',align:'action',header:'Profile',render:r=><Button data-application-id={r.id} size="sm" disabled={busy} onClick={()=>{setSelected(r.id);setReviewStatus(r.status==='applied'?'shortlisted':r.status);setError('');}}>View profile</Button>}]} rows={list.data?.items??[]} loading={list.loading} error={list.error} onRetry={list.reload} empty="No applications yet"/>

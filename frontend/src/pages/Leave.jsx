@@ -71,18 +71,16 @@ function Requests({ lookups }) {
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
 
   const columns = [
-    { key: 'employee', header: 'Employee', render: (r) => <span className="leave-person"><strong>{r.employee}</strong><small className="muted">{r.code}</small></span> },
+    { key: 'code', header: 'Employee ID', className: 'nowrap' },
+    { key: 'employee', header: 'Employee', render: r => <strong>{r.employee}</strong> },
     { key: 'type', header: 'Type' },
-    { key: 'dates', header: 'Dates', className: 'nowrap' },
+    { key: 'startDate', header: 'Start date', className: 'nowrap' },
+    { key: 'endDate', header: 'End date', className: 'nowrap' },
     { key: 'days', header: 'Days', align: 'num' },
     { key: 'reason', header: 'Reason', render: (r) => r.reason ? <details className="leave-text"><summary>View reason</summary><p>{r.reason}</p></details> : '—' },
-    { key: 'status', header: 'Status', render: (r) => (
-      <div className="leave-status">
-        <Badge tone={r.tone}>{r.status}</Badge>
-        {r.remarks && <details className="leave-text"><summary>Decision note</summary><p>{r.remarks}</p></details>}
-      </div>
-    ) },
-    { key: 'act', align: 'action', header: <span className="sr-only">Decide</span>, className: 'nowrap', render: (r) => canManage && r.canManage!==false && r.canDecide && (
+    { key: 'status', header: 'Status', render: r => <Badge tone={r.tone}>{r.status}</Badge> },
+    { key: 'remarks', header: 'Decision note', render: r => r.remarks ? <details className="leave-text"><summary>View note</summary><p>{r.remarks}</p></details> : '—' },
+    { key: 'act', align: 'action', header:'Decide', className: 'nowrap', render: (r) => canManage && r.canManage!==false && r.canDecide && (
       <span className="row">
         <Button size="sm" variant="primary" onClick={() => setDeciding({ request: r, decision: 'approve' })} aria-label={`Approve leave of ${r.employee}, ${r.dates}`}>Approve</Button>
         <Button size="sm" onClick={() => setDeciding({ request: r, decision: 'reject' })} aria-label={`Reject leave of ${r.employee}, ${r.dates}`}>Reject</Button>
@@ -136,13 +134,14 @@ function Entitlements({ employees }) {
 
   const years = data.year ? [data.year - 1, data.year, data.year + 1].map((y) => ({ value: y, label: String(y) })) : [];
   const columns = [
-    { key: 'name', header: 'Leave type', render: (b) => <span><strong>{b.name}</strong>{b.active===false&&<small className="muted"> (Retired)</small>}</span> },
+    { key: 'name', header: 'Leave type', render: b => <strong>{b.name}</strong> },
+    { key: 'active', header: 'Status', render: b => b.active===false ? 'Retired' : 'Active' },
     { key: 'entitled', header: 'Entitlement', align: 'num', render: (b) => (b.hasBalance ? b.entitled : '—') },
     { key: 'adjusted', header: 'HR adjustment', align: 'num', render: (b) => (b.hasBalance ? `${b.adjusted > 0 ? '+' : ''}${b.adjusted}` : '—') },
     { key: 'used', header: 'Used', align: 'num' },
     { key: 'pending', header: 'Pending', align: 'num' },
     { key: 'remaining', header: 'Left', align: 'num', render: (b) => (b.hasBalance ? b.remaining : 'No limit') },
-    { key: 'act', align: 'action', header: <span className="sr-only">Change</span>, render: (b) => canManage && data.canManage!==false && b.hasBalance && (
+    { key: 'act', align: 'action', header:'Change', render: (b) => canManage && data.canManage!==false && b.hasBalance && (
       <Button size="sm" onClick={() => setEditing(b)} aria-label={`Change ${b.name.toLowerCase()} balance of ${employee?.fullName}`}>Change</Button>
     ) },
   ];

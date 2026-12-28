@@ -39,7 +39,7 @@ export default function AuditBottomBar({scope}){
   {open&&<section ref={panel} id={panelId} className="audit-bottom-log stack" tabIndex={-1} aria-label={`${scope.label} change log`}>
    <div className="row between"><h2>{scope.label} change log</h2><Button size="sm" onClick={close}>Close change log</Button></div>
    <Table caption={`${scope.label} audit events`} loading={busy} error={error} onRetry={()=>setRetry(n=>n+1)} rows={data?.items??[]} empty="No recorded activity in this section" columns={[
-    {key:'actor',header:'By'},{key:'at',header:'On',render:r=>stamp(r.at)},{key:'record',header:'Record',render:r=>`${auditLabel(r.type)}${r.recordId?` #${r.recordId}`:''}`},
+    {key:'actor',header:'By'},{key:'at',header:'On',render:r=>stamp(r.at)},{key:'type',header:'Record type',render:r=>auditLabel(r.type)},{key:'recordId',header:'Record ID',render:r=>r.recordId??'—'},
     {key:'action',header:'Action',render:r=>auditLabel(r.action)},
     {key:'changes',header:'Changes',render:r=>r.changes.length?<ul>{r.changes.map(c=><li key={c.field}>{auditLabel(c.field)}: {Object.hasOwn(c,'value')?value(c.field,c.value):`${value(c.field,c.from)} → ${value(c.field,c.to)}`}</li>)}</ul>:'No field values recorded'},
     {key:'reason',header:'Reason',render:r=>r.reason||'—'}]}/>

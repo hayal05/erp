@@ -59,7 +59,7 @@ export function shiftChanged(f, s) {
     || JSON.stringify(b.workDays) !== JSON.stringify([...s.workDays].sort((x, y) => x - y));
 }
 
-export const shiftRow = (s) => ({ id: s.id, name: s.name, hours: `${s.startTime}–${s.endTime}`, grace: s.graceMinutes ? `${s.graceMinutes} min` : 'None',
+export const shiftRow = (s) => ({ id: s.id, name: s.name, startTime: s.startTime, endTime: s.endTime, hours: `${s.startTime}–${s.endTime}`, grace: s.graceMinutes ? `${s.graceMinutes} min` : 'None',
   days: formatWorkDays(s.workDays), count: s.employeeCount });
 
 // A failed save -> { fields, message }. Field messages sit under the inputs; `message` is for the top of the dialog.

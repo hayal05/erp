@@ -23,9 +23,6 @@ const Status=({value})=><Badge tone={statusTone(value)}>{statusLabel(value)}</Ba
 const PaymentStatus=({value})=><Badge tone={value==='recorded'?'ok':value==='awaiting'?'warn':'neutral'}>{paymentLabel(value)}</Badge>;
 const SettlementStatus=({value})=><Badge tone={value==='settled'?'ok':value==='pending'?'warn':'neutral'}>{settlementLabel(value)}</Badge>;
 const amountValue=n=>n==null?'—':moneyText(n);
-function Balance({minor}){
-  return minor==null?'—':<>{moneyText(Math.abs(minor))}<small className="muted block">{balanceLabel(minor)}</small></>;
-}
 function Summary({summary,loading,settlementView=false}){
   const s=summary??{};
   const totals=settlementView?[
@@ -67,21 +64,23 @@ function Requests({settlementView=false,initialId=null}){
       {key:'totalMinor',header:'Approved (ETB)',align:'num',render:r=>moneyText(r.totalMinor)},
       {key:'advanceMinor',header:'Advance (ETB)',align:'num',render:r=>moneyText(r.advanceMinor)},
       {key:'actualTotalMinor',header:'Actual (ETB)',align:'num',render:r=>amountValue(r.actualTotalMinor)},
-      {key:'balanceMinor',header:'Final balance (ETB)',align:'num',render:r=><Balance minor={r.balanceMinor}/>},
+      {key:'balanceMinor',header:'Final balance (ETB)',align:'num',render:r=>r.balanceMinor==null?'—':moneyText(Math.abs(r.balanceMinor))},
+      {key:'balanceDirection',header:'Balance direction',render:r=>r.balanceMinor==null?'—':balanceLabel(r.balanceMinor)},
       {key:'settlementStatus',header:'Settlement',render:r=><SettlementStatus value={r.settlementStatus}/>},
       {key:'settlementDate',header:'Settlement date',className:'nowrap',render:r=>r.settlementDate||'—'}
     ]:[
     {key:'departureDate',header:'Departure',className:'nowrap'},
     {key:'returnDate',header:'Return',className:'nowrap'},
     {key:'eligibleDays',header:'Days',align:'num'},
-    {key:'dailyRateMinor',header:'Daily rate (ETB)',align:'num',render:r=><>{moneyText(r.dailyRateMinor)}{r.dailyRateMinor!==r.configuredRateMinor&&<small className="muted block">Override</small>}</>},
+    {key:'dailyRateMinor',header:'Daily rate (ETB)',align:'num',render:r=>moneyText(r.dailyRateMinor)},
+    {key:'rateOverride',header:'Rate override',render:r=>r.dailyRateMinor!==r.configuredRateMinor?'Yes':'No'},
     {key:'totalMinor',header:'Total (ETB)',align:'num',render:r=>moneyText(r.totalMinor)},
     {key:'status',header:'Status',render:r=><Status value={r.status}/>},
     {key:'paymentStatus',header:'Payment',render:r=><PaymentStatus value={r.paymentStatus}/>},
     {key:'advanceMinor',header:'Advance (ETB)',align:'num',render:r=>r.advanceMinor?moneyText(r.advanceMinor):'—'},
     {key:'advancePaidOn',header:'Payment date',className:'nowrap',render:r=>r.advancePaidOn||'—'},
     {key:'settlementStatus',header:'Settlement',render:r=><SettlementStatus value={r.settlementStatus}/>}]),
-    {key:'actions',align:'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>View</Button>}
+    {key:'actions',align:'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>View</Button>}
   ];
   function saved(request){list.reload();setPage(1);setDialog({kind:'detail',id:request.id});}
   return <div className={`stack per-diem-register${settlementView?' per-diem-settlements':''}`}>
@@ -339,7 +338,7 @@ function Rates(){
   const columns=[{key:'destination',header:'Destination',render:r=><strong>{r.destination}</strong>},{key:'travelType',header:'Travel type',render:r=>travelLabel(r.travelType)},
     {key:'dailyRateMinor',header:'Daily rate (ETB)',align:'num',render:r=>moneyText(r.dailyRateMinor)},
     {key:'description',header:'Description',render:r=>r.description||'—'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},
-    ...(rates.data?.canManage?[{key:'actions',align:'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({rate:r})}>Edit</Button>}]:[])];
+    ...(rates.data?.canManage?[{key:'actions',align:'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDialog({rate:r})}>Edit</Button>}]:[])];
   return <div className="stack per-diem-rates">
     <PageToolbar label="Per diem rate filters and actions">
       <Field type="search" label="Search destination rates" placeholder="Search destination" maxLength={160} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>

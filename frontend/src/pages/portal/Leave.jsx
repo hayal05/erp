@@ -80,12 +80,12 @@ export default function Leave() {
 
   const columns = [
     { key: 'type', header: 'Type' },
-    { key: 'dates', header: 'Dates', className: 'nowrap' },
+    { key: 'startDate', header: 'Start date', className: 'nowrap' },
+    { key: 'endDate', header: 'End date', className: 'nowrap' },
     { key: 'days', header: 'Days', align: 'num' },
-    { key: 'status', header: 'Status', render: (r) => (
-      <span className="portal-leave-status"><Badge tone={r.tone}>{r.status}</Badge>{r.remarks && <details className="portal-leave-note"><summary aria-label="HR decision note">Note</summary><p>{r.remarks}</p></details>}</span>
-    ) },
-    { key: 'act', align: 'action', header: '', render: (r) => r.canCancel && (
+    { key: 'status', header: 'Status', render: r => <Badge tone={r.tone}>{r.status}</Badge> },
+    { key: 'remarks', header: 'Decision note', render: r => r.remarks ? <details className="portal-leave-note"><summary aria-label="HR decision note">Note</summary><p>{r.remarks}</p></details> : '—' },
+    { key: 'act', align: 'action', header: 'Actions', render: (r) => r.canCancel && (
       <Button size="sm" onClick={() => setConfirm({ request: r, busy: false })} aria-label={`Cancel request for ${r.dates}`}>Cancel</Button>
     ) },
   ];

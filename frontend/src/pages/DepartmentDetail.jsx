@@ -95,14 +95,16 @@ function Detail({ id }) {
   const dept = department.value;
   const columns = [
     { key: 'name', header: 'Position', render: (r) => <strong>{r.name}</strong> },
+    { key: 'salaryBasis', header: 'Salary basis' },
     { key: 'basic', header: 'Basic salary', align: 'num' },
-    { key: 'allowance', header: 'Allowance', align: 'num', render: (r) => (
-      <span className="position-allowance">{r.allowance}{r.allowanceNote && <small className="muted">{r.allowanceNote}</small>}{!!r.allowances?.length&&<small className="muted">{r.allowances.slice(0,3).map(item=>item.type).join(', ')}{r.allowances.length>3?` +${r.allowances.length-3} more`: ''}</small>}</span>
-    ) },
-    { key: 'benefit', header: 'Benefits', align: 'num', render: r => r.benefit ?? '0.00' },
+    { key: 'allowance', header: 'Position allowance', align: 'num' },
+    { key: 'allowanceTaxability', header: 'Allowance taxability' },
+    { key: 'allowancePensionable', header: 'Allowance pensionable' },
+    { key: 'allowanceTypes', header: 'Allowance types', render: r => r.allowances?.length ? r.allowances.slice(0,3).map(item=>item.type).join(', ')+(r.allowances.length>3?` +${r.allowances.length-3} more`:'') : '—' },
+    { key: 'benefit', header: 'Position benefits', align: 'num', render: r => r.benefit ?? '0.00' },
     { key: 'pension', header: 'Pension', className: 'nowrap' },
     { key: 'employees', header: 'Employees', align: 'num' },
-    { key: 'actions', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
+    { key: 'actions', align: 'action', header:'Actions', className: 'nowrap', render: (r) => {
       const item = data.items.find((p) => p.id === r.id);
       return (
         <RowActions label={`Actions for ${r.name}`}

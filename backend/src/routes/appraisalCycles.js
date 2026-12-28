@@ -53,7 +53,7 @@ router.get('/:id/assignments', validate(idParams, 'params'), wrap(async (req, re
   const { rows: [cycle] } = await query(`SELECT ${cycleColumns} FROM appraisal_cycles WHERE id=$1`, [req.params.id]);
   if (!cycle) throw new HttpError(404, 'Appraisal cycle not found', 'not_found');
   const { rows } = await query(`SELECT a.employee_id AS "employeeId", a.reviewer_id AS "reviewerId",
-    u.full_name AS employee, r.full_name AS reviewer, a.template_version AS "templateVersion", p.snapshot->>'name' AS "templateName"
+    e.employee_code AS "employeeCode", u.full_name AS employee, r.full_name AS reviewer, a.template_version AS "templateVersion", p.snapshot->>'name' AS "templateName"
     FROM appraisal_assignments a JOIN employees e ON e.id=a.employee_id JOIN users u ON u.id=e.user_id
     JOIN users r ON r.id=a.reviewer_id LEFT JOIN appraisal_template_publications p ON p.template_id=a.template_id AND p.version=a.template_version
     WHERE a.cycle_id=$1 ORDER BY lower(u.full_name),e.id`, [req.params.id]);

@@ -110,6 +110,7 @@ test('a clean installation completes a scoped, graded appraisal cycle from templ
   await expect(admin.post(cyclePath + '/open').send({ version: 2 }));
   const { items: pinned } = await expect(admin.get(cyclePath + '/assignments'));
   assert.equal(pinned.find(row => row.employeeId === subject.id).templateName, 'Officer grade scorecard');
+  assert.equal(pinned.find(row => row.employeeId === subject.id).employeeCode, 'north.officer');
   assert.equal(pinned.find(row => row.employeeId === outsider.id).templateName, 'Company template');
 
   // Publishing revised rules cannot alter the current cycle.

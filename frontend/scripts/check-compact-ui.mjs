@@ -48,6 +48,21 @@ const server=await createServer({root,configFile:root+'vite.config.js',server:{m
   if(path.includes('/pages/')){const names=extraExports[path.split('/').pop()];if(names)return code+'\nexport { '+names.join(',')+' };';}
  }
 }]});
+// Check each value belongs to its own headed cell, not just that it appears
+// somewhere in the markup. These fixtures deliberately have separate values.
+function assertTableFields(html,caption,fields){
+ const table=[...html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/g)].map(m=>m[0]).find(t=>t.includes('>'+caption+'</caption>'));
+ assert.ok(table,caption+' table missing');
+ const text=markup=>markup.replace(/<[^>]*>/g,'').trim();
+ const headers=[...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(m=>text(m[1]));
+ const body=table.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1]??'';
+ const row=body.match(/<tr\b[^>]*>([\s\S]*?)<\/tr>/)?.[1]??'';
+ const cells=[...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m=>text(m[1]));
+ for(const [field,expected] of Object.entries(fields)){
+  assert.equal(headers.filter(h=>h===field).length,1,caption+' needs one '+field+' heading');
+  assert.equal(cells[headers.indexOf(field)],expected,caption+' '+field+' must occupy a dedicated cell');
+ }
+}
 let checks=0;
 try{
  const {ToastProvider}=await server.ssrLoadModule('/src/components/Toast.jsx');
@@ -85,6 +100,7 @@ try{
  fixtures['/training/my-calls']={items:[Object.fromEntries(Object.entries(trainingCall).filter(([key])=>key!=='selectedEmployees'))],total:1,today:'2026-11-04'};
  fixtures['/training/employee-options']={items:trainingCall.selectedEmployees,total:1};
  const trainingMarkup=await render('pages/TrainingDevelopment.jsx');
+ assertTableFields(trainingMarkup,'Training calls',{'Training':'Skill development','Provider':'Training Center','Start date':'2026-11-04','End date':'2026-11-06','Duration (days)':'3'});
  assert.match(trainingMarkup, /class="section-tabs" role="group" aria-label="Training sections"/);
  assert.match(trainingMarkup, /aria-pressed="true">Training calls<\/button>/);
  assert.match(trainingMarkup,/aria-label="Actions for training call Skill development"[^>]*aria-haspopup="menu"/);
@@ -101,8 +117,9 @@ try{
  const loanRow={id:1,loanCode:'LN-000001',employeeName:'Loan employee',employeeCode:'SL-1',departmentName:'Operations',positionName:'Loan officer',jobTitle:'Old title',loanTypeName:'Emergency',principalMinor:100000,currencyCode:'ETB',repaymentMonths:12,repaymentStartMonth:'2026-12-01',outstandingMinor:0,status:'draft',disbursedOn:null};
  fixtures['/staff-loans']={items:[{...loanRow,disbursedOn:'2026-11-20',status:'active',outstandingMinor:100000},{...loanRow,id:2,loanCode:'LN-000002',positionName:null,jobTitle:'Legacy title'},{...loanRow,id:3,loanCode:'LN-000003',departmentName:null,positionName:null,jobTitle:null}],total:3};
  const loansLayout=await render('pages/StaffLoans.jsx');
+ assertTableFields(loansLayout,'Staff loans',{'Employee ID':'SL-1','Employee':'Loan employee','Repayment period (months)':'12','Repayment start month':'2026-12','Reserved':'—','Overdue':'—','Currency':'ETB'});
  assert.match(loansLayout,/<div class="page-toolbar" role="group" aria-label="Staff loan filters and actions">[\s\S]*?type="search"[\s\S]*?All repayment states[\s\S]*?New loan<\/button><\/div>/);
- assert.match(loansLayout,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th><th[^>]*>Loan type<\/th><th[^>]*>Principal \(ETB\)<\/th><th[^>]*>Disbursed date<\/th>/);
+ assert.match(loansLayout,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th><th[^>]*>Loan type<\/th><th[^>]*>Principal<\/th><th[^>]*>Disbursed date<\/th>/);
  assert.match(loansLayout,/<td[^>]*>SL-1<\/td><td[^>]*><strong>Loan employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Loan officer<\/td>/);
  assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>2026-11-20<\/td>/);
  assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>—<\/td>/);
@@ -121,6 +138,7 @@ try{
  fixtures['/per-diem/1']=diemRequest;
  fixtures['/per-diem/rates']={items:[diemRate],total:1,canManage:true};
  const diemMarkup=await render('pages/PerDiem.jsx');
+ assertTableFields(diemMarkup,'Per diem travel requests',{'Daily rate (ETB)':'1,250.25','Rate override':'No'});
  assert.match(diemMarkup,/<div class="page-toolbar" role="group" aria-label="Per diem request filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?New request<\/button><\/div>/);
  assert.match(diemMarkup,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th>/);
  assert.match(diemMarkup,/<td[^>]*>E-1<\/td><td[^>]*><strong>Example Employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Officer<\/td>/);
@@ -276,6 +294,7 @@ try{
  ]){const markup=await render('pages/TrainingDevelopment.jsx',name,props);for(const value of labels)assert.ok(markup.includes(value),`Missing training ${name}: ${value}`);}
  fixtures['/letters']={items:[{id:1,employeeName:person.fullName,employeeCode:person.employeeCode,kind:'promotion',subject:'Promotion notice',status:'pending',canApprove:true}],total:1};
  const letterMarkup=await render('pages/Letters.jsx');
+ assertTableFields(letterMarkup,'Employee letters',{'Employee ID':'E-1','Employee':'Example Employee','Letter type':'Promotion','Subject':'Promotion notice'});
  for(const value of ['Letters','Templates','Letterhead','New letter','Promotion notice','Pending approval','Review'])assert.ok(letterMarkup.includes(value),`Missing letters page: ${value}`);
  assert.match(letterMarkup, /class="badge warn">Pending approval<\/span>/, 'Pending letters must use the warning palette');
  const issuedFixture=fixtures['/letters'].items[0];
@@ -345,6 +364,7 @@ try{
  const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
  fixtures['/employees/progress']={items:[move],total:1};
  const progressMarkup=await render('pages/EmployeesProgress.jsx');
+ assertTableFields(progressMarkup,'Employee progress history',{'Employee ID':'E-1','Employee':'Example Employee','Previous department':'Operations','Previous position':'Officer','Previous job grade':'Grade I','New department':'Operations','New position':'Officer','New job grade':'Grade II'});
  assert.match(progressMarkup, /<div class="page-toolbar" role="group" aria-label="Employee progress filters and actions">[\s\S]*?type="search"[\s\S]*?All progress types[\s\S]*?Record progress<\/button><\/div>/);
 
  for(const label of ['Employees Progress','Record progress','Promotion','Grade I','Grade II','New package','Lateral transfer','Demotion'])assert.ok(progressMarkup.includes(label),`Missing progress page: ${label}`);
@@ -764,9 +784,10 @@ try{
  const requestTotals={total:5,open:2,overdue:1,completed:1,pending:1,accepted:1,in_progress:0,rejected:1,cancelled:1,completionRate:20,averageResponseHours:4,averageCompletionHours:10,decisions:2,completions:1};
  const reqData={asOf:'2026-12-22',fromMonth:'2026-12',toMonth:'2026-12',current:requestTotals,comparison:requestTotals,comparisonRange:{fromMonth:'2026-11',toMonth:'2026-11'},
    trend:[{month:'2026-12',totals:requestTotals}],departments:[{id:'1',departmentId:1,departmentName:'Operations',...requestTotals,comparison:requestTotals}],
-   types:[{id:'1',label:'Operations · General request',...requestTotals}],priorities:[{id:'urgent',label:'Urgent',...requestTotals}]};
+   types:[{id:'1',label:'Operations · General request',departmentName:'Operations',requestTypeName:'General request',...requestTotals}],priorities:[{id:'urgent',label:'Urgent',...requestTotals}]};
  const reqResults=await render('pages/RequestAnalytics.jsx','RequestAnalyticsResults',{data:reqData,dirty:true,onReport(){}});
- for(const label of ['Requests received','Overdue requests','Avg. time to first decision','4 h','10 h','Current request outcomes','Receiving department performance','View request register','Request type breakdown','Urgent','Operations · General request'])assert.ok(reqResults.includes(label),label);
+ assertTableFields(reqResults,'Request type breakdown',{'Receiving department':'Operations','Request type':'General request'});
+ for(const label of ['Requests received','Overdue requests','Avg. time to first decision','4 h','10 h','Current request outcomes','Receiving department performance','View request register','Request type breakdown','Urgent','General request'])assert.ok(reqResults.includes(label),label);
  assert.match(reqResults,/disabled=""[^>]*>View request register/);
  const emptyRequests=await render('pages/RequestAnalytics.jsx','RequestAnalyticsResults',{data:{...reqData,current:{...Object.fromEntries(Object.keys(requestTotals).map(k=>[k,0])),completionRate:null,averageResponseHours:null,averageCompletionHours:null},comparison:null,comparisonRange:null,departments:[],types:[],priorities:[]},dirty:false,onReport(){}});
  assert.ok(emptyRequests.includes('No matching records'));
@@ -1010,7 +1031,8 @@ try{
  }
  const fileItems=[{id:7,documentType:'Employment confirmation',fileName:'Employment letter.pdf',byteSize:2048,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'},{id:8,documentType:null,fileName:'Old document.pdf',byteSize:1024,uploadedBy:'hr.example',uploadedAt:'2026-11-04T12:00:00Z'}];
  const attachmentList=await render('pages/EmployeeAttachments.jsx','AttachmentList',{employeeId:1,items:fileItems});
- for(const text of ['Document type','Document','Employment confirmation','Not specified','Old document.pdf','Employment letter.pdf','hr.example','2 KB','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
+ assertTableFields(attachmentList,'Attachments',{'Document type':'Employment confirmation','Document':'Employment letter.pdf','Size (KB)':'2','Uploaded by':'hr.example'});
+ for(const text of ['Document type','Document','Employment confirmation','Not specified','Old document.pdf','Employment letter.pdf','hr.example','Size (KB)','Uploaded by','Uploaded on','Download Employment letter.pdf'])assert.ok(attachmentList.includes(text),`Attachment list lost ${text}`);
  const previousUser=globalThis.__compactReview.user;globalThis.__compactReview.user={role:'employee',permissions:permissionsFor({role:'employee',accessRoles:['finance']})};
  const financeProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:adminProfile});
  assert.ok(!financeProfile.includes('type="file"')&&!financeProfile.includes('attachment-draft')&&financeProfile.includes('Incoming attachments')&&financeProfile.includes('Document type'),'Finance can upload or cannot view attachments');

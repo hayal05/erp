@@ -54,7 +54,8 @@ function MyRequests({inbox=false,initialId=null}){
   const {data,loading,error}=list;
   const change=(setter,value)=>{setter(value);setPage(1);};
   const columns=[
-    {key:'requestCode',header:'Request ID',className:'nowrap',render:r=><span className="request-id-cell"><strong>{r.requestCode}</strong>{r.unread&&<Badge tone="warn">Unread</Badge>}</span>},
+    {key:'requestCode',header:'Request ID',className:'nowrap',render:r=><strong>{r.requestCode}</strong>},
+    {key:'unread',header:'Read status',render:r=>r.unread?<Badge tone="warn">Unread</Badge>:r.unread===false?'Read':'—'},
     ...(inbox?[
       {key:'requesterEmployeeCode',header:'Employee ID',className:'nowrap',render:r=>r.requesterEmployeeCode??'—'},
       {key:'requesterName',header:'Requester',render:r=><strong className="department-request-text">{r.requesterName}</strong>},
@@ -67,7 +68,7 @@ function MyRequests({inbox=false,initialId=null}){
     {key:'submittedOn',header:'Submitted',className:'nowrap'},
     {key:'requiredBy',header:'Required by',className:'nowrap',render:r=>r.requiredBy??'—'},
     {key:'status',header:'Status',render:r=><Status value={r.status}/>},
-    {key:'actions',header:<span className="sr-only">Actions</span>,align:'action',render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>View</Button>}
+    {key:'actions',header:'Actions',align:'action',render:r=><Button size="sm" onClick={()=>setDialog({kind:'detail',id:r.id})}>View</Button>}
   ];
   function saved(r){refreshUnread();list.reload();setPage(1);setDialog({kind:'detail',id:r.id});}
   return <div className="stack">
@@ -277,7 +278,7 @@ function RequestCommunication({request,path,busy,setBusy,onChanged}){
     {key:'byteSize',header:'Size',className:'nowrap',render:a=>Math.max(1,Math.ceil(a.byteSize/1024))+' KB'},
     {key:'actorName',header:'Uploaded by',render:a=><span className="department-request-text">{a.actorName}</span>},
     {key:'occurredOn',header:'Uploaded',className:'nowrap'},
-    {key:'download',header:<span className="sr-only">Download</span>,align:'action',render:a=><AttachmentDownload path={path+'/attachments/'+a.id+'/download'} fileName={a.fileName} disabled={busy}/>}
+    {key:'download',header:'Download',align:'action',render:a=><AttachmentDownload path={path+'/attachments/'+a.id+'/download'} fileName={a.fileName} disabled={busy}/>}
   ];
   return <section className="stack department-request-communication">
     <h3>Comments ({comments.length})</h3>
@@ -314,7 +315,7 @@ function DepartmentTypes({department}){
     {key:'name',header:'Request type',render:r=><strong className="department-request-text">{r.name}</strong>},
     {key:'description',header:'Description',render:r=><span className="department-request-text">{r.description||'—'}</span>},
     {key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},
-    {key:'actions',header:<span className="sr-only">Actions</span>,align:'action',render:r=>canManage?<Button size="sm" onClick={()=>setEditing({type:r})}>Edit</Button>:null}
+    {key:'actions',header:'Actions',align:'action',render:r=>canManage?<Button size="sm" onClick={()=>setEditing({type:r})}>Edit</Button>:null}
   ];
   return <div className="stack">
     <PageToolbar label="Request type filters and actions">
