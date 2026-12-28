@@ -948,6 +948,12 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .admin-employee-profile h1, .portal-profile-page h1 { margin: 0; }
 .employee-profile-hero { display: flex; align-items: center; gap: 12px; padding: 12px; }
 .employee-profile-avatar { display: grid; place-items: center; width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1.25rem; font-weight: 700; }
+.employee-photo-portrait { display: grid; justify-items: center; gap: 4px; flex-shrink: 0; }
+.employee-profile-avatar.employee-photo-button { padding: 0; border: 1px solid var(--border); overflow: hidden; cursor: pointer; }
+.employee-photo-button img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.employee-photo-edit { white-space: nowrap; }
+.profile-photo-large { display: block; max-width: min(100%, 360px); max-height: 46dvh; width: auto; height: auto; object-fit: contain; margin-inline: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.profile-photo-proposal .profile-photo-large { max-height: 220px; }
 .employee-profile-identity { display: grid; gap: 3px; flex: 1; min-width: 0; }
 .employee-profile-identity h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; min-width: 0; }
 .employee-profile-name { gap: 6px 10px; }

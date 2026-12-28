@@ -36,6 +36,10 @@ async function trainingFingerprint(db,operation,body){
  return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 export async function fingerprint(db,policy,body={}){
+ if(policy.photoOperation){
+  const {rows}=await db.query('SELECT e.id,e.department_id,e.status,COALESCE(ph.version,0) AS version FROM employees e LEFT JOIN employee_profile_photos ph ON ph.employee_id=e.id WHERE e.id=$1',[policy.photoOperation.id]);
+  return crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+ }
  if(policy.trainingOperation)return trainingFingerprint(db,policy.trainingOperation,body);
  if(policy.loanAdjustment){
   const {rows}=await db.query(`SELECT jsonb_build_array(l.id,l.version,l.status,l.schedule_version,l.schedule_repaid_minor,

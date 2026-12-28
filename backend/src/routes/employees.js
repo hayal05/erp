@@ -138,7 +138,7 @@ export function readEmployeeProfile(user, employeeId, pagination) {
  return withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   await assertEmployeeScope(db, user, 'employees.read', employeeId);
-  const {rows:[r]}=await db.query(`SELECT ${COLUMNS},${PERSONAL_DATA_SELECT},e.experience_summary,
+  const {rows:[r]}=await db.query(`SELECT ${COLUMNS},${PERSONAL_DATA_SELECT},e.experience_summary,COALESCE((SELECT ph.version FROM employee_profile_photos ph WHERE ph.employee_id=e.id),0) AS photo_version,
    to_char(now() AT TIME ZONE $2,'YYYY-MM-DD') AS today ${FROM} WHERE e.id=$1`,[employeeId,config.company.timezone]);
   if(!r)throw notFound();
   const {rows}=await db.query(`SELECT id,department_name AS department,position_name AS position,
@@ -146,7 +146,7 @@ export function readEmployeeProfile(user, employeeId, pagination) {
    FROM employee_position_history WHERE employee_id=$1 ORDER BY recorded_at DESC,id DESC LIMIT $2 OFFSET $3`,[employeeId,pagination.pageSize,pageOffset(pagination),config.company.timezone]);
   const {rows:[count]}=await db.query('SELECT count(*)::int AS total FROM employee_position_history WHERE employee_id=$1',[employeeId]);
   const canManage=coversEmployee(user,'employees.manage',r.id,r.department_id);
-  return {...toEmployee(r),...(canManage?toPersonalData(r):{}),canManage,experienceSummary:r.experience_summary,today:r.today,
+  return {...toEmployee(r),...(canManage?toPersonalData(r):{}),canManage,photoVersion:r.photo_version,experienceSummary:r.experience_summary,today:r.today,
    positionHistory:pageResult(rows.map(row=>({...row,id:Number(row.id)})),pagination,count.total)};
  });
 }

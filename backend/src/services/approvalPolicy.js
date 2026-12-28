@@ -11,6 +11,7 @@ const rules=[
  ['hr','appraisals.configure',/^\/api\/appraisals\/templates\/\d+\/structure$/,['appraisal_templates','appraisal_template_structures']],
  ['hr','appraisals.configure',/^\/api\/appraisals\/templates(?:\/\d+)?$/,['appraisal_templates','departments','positions','position_job_grades']],
  ['hr','employees.manage',/^\/api\/employees\/\d+\/attachments$/,['employees']],
+ ['hr','employees.manage',/^\/api\/employees\/\d+\/photo$/,['employees','employee_profile_photos']],
  ['hr','employees.manage',/^\/api\/retirement\/settings$/,['retirement_settings']],
  ['hr','vacancies.review',/^\/api\/vacancies\/\d+\/applications\/\d+$/,['vacancy_applications']],
  ['hr','vacancies.manage',/^\/api\/vacancies(?:\/\d+)?$/,['internal_vacancies','positions','departments']],
@@ -36,6 +37,7 @@ export function approvalPolicy(method,path){
  const found=rules.find(r=>r[2].test(path));
  if(!found)return null;
  const policy={department:found[0],permission:found[1],tables:found[3],...(found[1]==='vacancies.review'?{recordScope:{table:'vacancy_applications',id:Number(path.split('/').at(-1))}}:{})};
+ if(found[1]==='employees.manage'&&path.endsWith('/photo'))policy.photoOperation={id:Number(path.split('/').at(-2))};
  if(found[1]==='staff_loans.adjust')policy.loanAdjustment={id:Number(path.split('/').at(-2))};
  if(found[1]==='training.calls.manage'||found[1]==='training.records.manage')policy.trainingOperation={kind:found[1],method,id:method==='POST'?null:Number(path.split('/').at(-1))};
  if(['payroll.prepare','payroll.approve','payroll.pay'].includes(policy.permission))policy.loanPayroll={permission:policy.permission,periodId:Number(path.split('/')[4])||null};

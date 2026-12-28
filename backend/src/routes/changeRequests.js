@@ -1,6 +1,8 @@
 import { staffLoanPayrollAvailable } from '../services/staffLoanPayroll.js';
 import {isPersonalDataField} from '../services/employeePersonalData.js';
 import {assertReviewScope,requestVisibilitySql} from '../services/requestScope.js';
+import {assertEmployeeScope} from '../services/accessScope.js';
+import {parseEmployeePhoto,sendEmployeePhoto} from '../services/employeePhotos.js';
 import {parseAttachment,sendAttachment} from '../services/employeeAttachments.js';
 import {Router} from 'express';
 import {query,withTransaction} from '../db/pool.js';
@@ -29,6 +31,15 @@ export default function changeRequestRoutes(operations){
   const {rows:[count]}=await query(`SELECT count(*)::int AS n FROM change_requests c ${where}`,params);
   const {rows}=await query(`SELECT ${columns} ${joins} ${where} ORDER BY c.id DESC LIMIT $${params.length+1} OFFSET $${params.length+2}`,[...params,limit,(page-1)*limit]);
   res.json({items:await Promise.all(rows.map(r=>present({query},req.user,r))),page,pageSize:limit,total:count.n});
+ }));
+ router.get('/:id/photo',wrap(async(req,res)=>{
+  const {rows:[row]}=await query('SELECT * FROM change_requests WHERE id=$1',[idOf(req)]);
+  const match=row?.path.match(/^\/api\/employees\/(\d+)\/photo$/);
+  if(!row||row.status!=='pending'||row.method!=='PUT'||!match||!(Number(row.requester_id)===req.user.id||canReview(req.user,row)))throw new HttpError(404,'Proposed photo not found','not_found');
+  await assertEmployeeScope({query},req.user,'employees.read',Number(match[1]));
+  await assertEmployeeScope({query},req.user,'employees.manage',Number(match[1]));
+  if(Number(row.requester_id)!==req.user.id)await assertReviewScope({query},req.user,row);
+  sendEmployeePhoto(res,parseEmployeePhoto(decrypt(row.payload_cipher)).bytes);
  }));
  router.get('/:id/attachment',wrap(async(req,res)=>{
   const {rows:[row]}=await query('SELECT * FROM change_requests WHERE id=$1',[idOf(req)]);

@@ -16,7 +16,7 @@ const employeeFrom='employees e JOIN users u ON u.id=e.user_id';
 const employeeFields='e.id AS employee_id,e.employee_code';
 const employeePermissions=EMPLOYEE_CHANGE_PERMISSIONS;
 const payrollPermissions=['payroll.prepare','payroll.approve','payroll.pay','salary_profiles.manage','payroll_settings.manage','deductions.manage'];
-const employeeChangePaths=alias=>`ARRAY['/api/employees/'||${alias}.id::text,'/api/employees/'||${alias}.id::text||'/activate','/api/employees/'||${alias}.id::text||'/deactivate','/api/employees/'||${alias}.id::text||'/suspend','/api/employees/'||${alias}.id::text||'/terminate','/api/employees/'||${alias}.id::text||'/resign','/api/employees/'||${alias}.id::text||'/attachments','/api/employees/'||${alias}.id::text||'/progress']`;
+const employeeChangePaths=alias=>`ARRAY['/api/employees/'||${alias}.id::text,'/api/employees/'||${alias}.id::text||'/activate','/api/employees/'||${alias}.id::text||'/deactivate','/api/employees/'||${alias}.id::text||'/suspend','/api/employees/'||${alias}.id::text||'/terminate','/api/employees/'||${alias}.id::text||'/resign','/api/employees/'||${alias}.id::text||'/attachments','/api/employees/'||${alias}.id::text||'/photo','/api/employees/'||${alias}.id::text||'/progress']`;
 const permissionList=values=>values.map(value=>`'${value}'`).join(','); // fixed server constants
 const required={
  incomplete_attendance:['attendance.read'],missing_salary:['employees.read','payroll.read'],

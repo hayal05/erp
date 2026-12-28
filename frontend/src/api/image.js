@@ -84,3 +84,29 @@ export function blobToBase64(blob) {
     reader.readAsDataURL(blob);
   });
 }
+
+// Prepare a bounded portrait from a user-selected still image. Canvas strips
+// EXIF/location metadata, normalizes orientation and encodes a compact JPEG.
+export const PROFILE_PHOTO_ACCEPT='.jpg,.jpeg,.png,.webp';
+export const PROFILE_PHOTO_SOURCE_LIMIT=10*1024*1024;
+export async function prepareProfilePhoto(file){
+  if(!file?.size||file.size>PROFILE_PHOTO_SOURCE_LIMIT)throw new Error('Choose an image between 1 byte and 10 MB.');
+  if(!/\.(jpe?g|png|webp)$/i.test(file.name)||file.type&&!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPG, PNG or WebP image.');
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();image.src=url;
+    try{await image.decode();}catch{throw new Error('Could not open this image. Choose another file.');}
+    const width=image.naturalWidth,height=image.naturalHeight;
+    if(!width||!height||width*height>40_000_000)throw new Error('Choose an image with no more than 40 million pixels.');
+    const canvas=document.createElement('canvas');
+    const encode=(w,h,quality)=>new Promise((resolve,reject)=>{
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d');if(!ctx)return reject(new Error('Could not prepare the photo.'));
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0,w,h);
+      canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not prepare the photo.')),'image/jpeg',quality);
+    });
+    const {blob}=await compressToTarget(encode,width,height);
+    if(blob.size>TARGET_MAX_BYTES)throw new Error('This photo could not be compressed to 200 KB. Choose a smaller image.');
+    return blob;
+  }finally{URL.revokeObjectURL(url);}
+}

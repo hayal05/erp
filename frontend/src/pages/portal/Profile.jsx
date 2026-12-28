@@ -53,7 +53,7 @@ export function ProfileDetails({profile,history,page,onPage,onRetry,summary,edit
   const employment=[['Joined',formatWorkDate(profile.startDate)],['Time employed',tenure(profile.startDate,profile.today)],['Employment type',employmentLabel(profile.employmentType)],...(profile.employmentType==='intern'?[['Probation period',probationLabel(profile.probationDays)]]:[]),['Shift',profile.shift]];
   return <section className="stack portal-profile-page">
     <PageHeading title="My profile" actions={<Link className="btn sm" to="/portal/appraisals">My appraisals</Link>}/>
-    <ProfileIdentity profile={profile} position={profile.position||'Position not assigned'} department={profile.department||'Department not assigned'}/>
+    <ProfileIdentity profile={profile} position={profile.position||'Position not assigned'} department={profile.department||'Department not assigned'} photoPath="/profile/photo"/>
     <div className="employee-profile-grid">
       <section className="card stack employee-profile-section"><h2><ContactRound size={16} aria-hidden="true"/>Personal details &amp; contact</h2><ProfileFacts items={contact}/></section>
       <section className="card stack employee-profile-section"><h2><Briefcase size={16} aria-hidden="true"/>Employment</h2><ProfileFacts items={employment}/></section>

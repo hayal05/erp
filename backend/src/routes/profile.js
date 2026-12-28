@@ -7,6 +7,7 @@ import { noStore } from '../middleware/noStore.js';
 import { HttpError, wrap } from '../middleware/error.js';
 import { validate, v } from '../middleware/validate.js';
 import { pageSchema, pageOffset, pageResult } from '../services/sql.js';
+import {sendEmployeePhoto} from '../services/employeePhotos.js';
 import { audit } from '../services/audit.js';
 
 const router = Router();
@@ -16,7 +17,7 @@ const missing = () => new HttpError(404, 'Employee profile not found', 'not_foun
 router.get('/', wrap(async (req, res) => {
   const { rows: [r] } = await query(`SELECT e.id, e.employee_code, u.full_name, u.username,u.email, e.phone,
     ${PERSONAL_DATA_SELECT}, e.gender, to_char(e.date_of_birth,'YYYY-MM-DD') AS date_of_birth, e.field_of_study,
-    d.name AS department, COALESCE(p.name,e.job_title) AS position, e.employment_type, e.probation_days, e.status, e.inactive_kind,
+    d.name AS department, COALESCE(p.name,e.job_title) AS position, e.employment_type, e.probation_days, e.status, e.inactive_kind,COALESCE((SELECT ph.version FROM employee_profile_photos ph WHERE ph.employee_id=e.id),0) AS photo_version,
     to_char(e.start_date,'YYYY-MM-DD') AS start_date, s.name AS shift, e.experience_summary,
     to_char((now() AT TIME ZONE $2)::date,'YYYY-MM-DD') AS today
     FROM employees e JOIN users u ON u.id=e.user_id LEFT JOIN departments d ON d.id=e.department_id
@@ -25,8 +26,13 @@ router.get('/', wrap(async (req, res) => {
   if (!r) throw missing();
   res.json({ employeeCode: r.employee_code, fullName: r.full_name, username:r.username,email: r.email, phone: r.phone,
     ...toPersonalData(r), gender:r.gender,dateOfBirth:r.date_of_birth,fieldOfStudy:r.field_of_study,
-    department: r.department, position: r.position, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status, inactiveKind: r.inactive_kind ?? null,
+    department: r.department, position: r.position, photoVersion:r.photo_version, employmentType: r.employment_type, probationDays: r.probation_days ?? null, status: r.status, inactiveKind: r.inactive_kind ?? null,
     startDate: r.start_date, shift: r.shift, experienceSummary: r.experience_summary, today: r.today });
+}));
+router.get('/photo',wrap(async(req,res)=>{
+  const {rows:[photo]}=await query('SELECT ph.content FROM employee_profile_photos ph JOIN employees e ON e.id=ph.employee_id WHERE e.user_id=$1',[req.user.id]);
+  if(!photo)throw new HttpError(404,'Profile photo not found','not_found');
+  sendEmployeePhoto(res,photo.content);
 }));
 router.get('/positions', validate(pageSchema, 'query'), wrap(async (req, res) => {
   const { rows: [e] } = await query('SELECT id FROM employees WHERE user_id=$1', [req.user.id]);

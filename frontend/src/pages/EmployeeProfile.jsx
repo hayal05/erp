@@ -21,13 +21,13 @@ export default function EmployeeProfile(){
  const r=useResource(`/employees/${id}/profile`,{page,pageSize:SIZE});
  return <section className="stack admin-employee-profile">
     <PageHeading title="Employee profile" actions={<Link className="btn sm" to={workspacePath('/hr/employees',pathname)}>Back to employees</Link>}/>
-  {r.error?<ResourceState error={r.error} onRetry={r.reload}/>:!r.data||r.data.id!==Number(id)?<ResourceState variant="profile" loading={r.loading}/>:<EmployeeProfileDetails key={id} profile={r.data} page={page} onPage={setPage} loading={r.loading}/>}
+  {r.error?<ResourceState error={r.error} onRetry={r.reload}/>:!r.data||r.data.id!==Number(id)?<ResourceState variant="profile" loading={r.loading}/>:<EmployeeProfileDetails key={id} profile={r.data} page={page} onPage={setPage} loading={r.loading} onPhotoSaved={r.reload}/>}
  </section>;
 }
-export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false,readOnly=false}){
+export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false,readOnly=false,onPhotoSaved}){
  const history=p.positionHistory;
  return <>
-  <ProfileIdentity profile={p} position={p.positionName||p.jobTitle||'—'} department={p.departmentName||'—'}/>
+  <ProfileIdentity profile={p} position={p.positionName||p.jobTitle||'—'} department={p.departmentName||'—'} photoPath={`/employees/${p.id}/photo`} allowPhotoEdit={!readOnly&&p.canManage===true&&!!onPhotoSaved} onPhotoSaved={onPhotoSaved}/>
   <div className="employee-profile-grid">
    <section className="card stack employee-profile-section"><h2><ContactRound size={16} aria-hidden="true"/>Personal details &amp; contact</h2><ProfileFacts emptyLabel="—" items={[
     ['Gender',p.gender==='male'?'Male':p.gender==='female'?'Female':null],['Date of birth',p.dateOfBirth?formatWorkDate(p.dateOfBirth):null],['Field of study',p.fieldOfStudy],['Username',p.username],['Email',p.email],['Phone',p.phone]]}/></section>
