@@ -115,16 +115,34 @@ test(`${name} mode: navigation, table surfaces, focus and status fills meet cont
 });
 }
 
-test('screen theme: one shared component design, with palette-only overrides and no print changes',()=>{
+test('screen theme: shared component design except the approved light dashboard, with no print changes',()=>{
   const stylesheet=postcss.parse(screenCss);
   const shared=':root:is([data-theme="light"], [data-theme="dark"], :not([data-theme]))';
   const palettes=new Map();
+  // The explicit exception is confined to the dashboard approved by the user.
+  // All other component geometry must still be shared across both modes.
+  const dayDashboard=new Map(Object.entries({
+    '.hr-shell > .content:has(> .dashboard)':{background:'#e9eef5'},
+    '.dashboard .card':{background:'#ffffff','border-color':'#cbd5e1','border-radius':'var(--radius-sm)','box-shadow':'0 2px 6px rgba(23, 43, 77, .08)'},
+    '.dashboard .dashboard-workforce :is(a.dashboard-stat, a.dashboard-mini):hover':{'border-color':'var(--accent)'},
+    '.dashboard .dashboard-stat > .dashboard-number':{'font-size':'clamp(2rem, 2.4vw, 2.25rem)','line-height':'1.15'},
+    '.dashboard :is(.dashboard-mini, .dashboard-retirement-counts) .dashboard-number':{'font-size':'clamp(1.5rem, 2vw, 1.75rem)','line-height':'1.15'},
+    '.dashboard .dashboard-mini:has(.day-metric-warn) .dashboard-number':{color:'var(--warn)'},
+    '.dashboard .dashboard-mini:has(.day-metric-danger) .dashboard-number':{color:'var(--danger)'},
+    '.dashboard .dashboard-mini:has(.day-metric-info) .dashboard-number':{color:'var(--ui-accent-hover)'},
+  }).map(([selector,decls])=>[':root[data-theme="light"] '+selector,decls]));
+  const seenDayDashboard=new Set();
   let sharedRules=0;
   stylesheet.walkRules(rule=>{
     assert.equal(rule.parent.type,'atrule');
     assert.equal(rule.parent.name,'media');
     assert.match(rule.parent.params,/^screen(?:$| and )/);
-    if(rule.selector===shared||rule.selectors.every(selector=>selector.startsWith(shared+' '))){
+    if(dayDashboard.has(rule.selector)){
+      assert.equal(rule.parent.params,'screen');
+      assert.ok(!seenDayDashboard.has(rule.selector),'duplicate light dashboard rule');
+      seenDayDashboard.add(rule.selector);
+      assert.deepEqual(Object.fromEntries(rule.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value])),dayDashboard.get(rule.selector));
+    }else if(rule.selector===shared||rule.selectors.every(selector=>selector.startsWith(shared+' '))){
       sharedRules++;
     }else{
       assert.ok(rule.selector===':root[data-theme="light"]'||rule.selector===':root:not([data-theme]), :root[data-theme="dark"]',rule.selector);
@@ -138,6 +156,7 @@ test('screen theme: one shared component design, with palette-only overrides and
       palettes.set(rule.selector,tokens);
     }
   });
+  assert.equal(seenDayDashboard.size,dayDashboard.size,'all approved light dashboard rules must be present');
   assert.ok(sharedRules>=30,'shared component rules must be present');
   assert.equal(palettes.size,2,'both palettes must be defined');
   const [light,night]=palettes.values();
