@@ -906,6 +906,9 @@ try{
  assert.ok(emptyAllowance.includes('No allowances. Use + to add one.')&&emptyAllowance.includes('Remove selected allowance'));
  const readonlyAllowance=await render('pages/AllowanceEditor.jsx','AllowanceList',{items:allowanceItems});
  assert.ok(readonlyAllowance.includes('<table')&&readonlyAllowance.includes('600.75')&&!readonlyAllowance.includes('Add allowance'));
+ assert.match(positionTyped, /class="table-wrap allowance-table-wrap" role="region" aria-label="Position allowances" tabindex="0"/);
+ assert.match(positionTyped, /class="table-wrap allowance-table-wrap" role="region" aria-label="Position benefits" tabindex="0"/);
+ assert.match(readonlyAllowance, /class="table-wrap allowance-table-wrap" role="region" aria-label="Allowance breakdown" tabindex="0"/);
 
  assert.ok(!positionTyped.includes('Inherited department allowances'));
  const newPosition=await render('pages/PositionDialog.jsx','default',{departmentId:1,position:null});
