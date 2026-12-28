@@ -1,5 +1,6 @@
+import EmployeeSearchOverlay from '../components/EmployeeSearchOverlay.jsx';
 import RowActions from '../components/RowActions.jsx';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import Button from '../components/Button.jsx';
@@ -14,12 +15,6 @@ import { saveErrorView } from './settingsView.js';
 import { DEDUCTION_KIND_OPTIONS, EMPTY_DEDUCTION, buildDeductionCreate, buildDeductionPatch, deductionForm, deductionKindLabel, deductionStatus,
   deductionTone, employeeFromParam, employeeLabel, isConsumed, serverDeductionErrors, validateDeduction } from './payrollSettingsView.js';
 
-function useDebounced(value, ms = 300) {
-  const [v, setV] = useState(value);
-  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
-  return v;
-}
-
 // Other Deductions tab (spec 16): advances, loans, penalties and other amounts taken from one employee's pay.
 // Items belong to an employee, so the tab starts with a picker (kept in ?employee= so a refresh stays on the same person).
 // One-time items apply to the next payroll only; once a payroll has used one it is history and the server refuses edits (409).
@@ -27,20 +22,21 @@ export default function DeductionsTab({ readOnly: permissionReadOnly = false }) 
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const employeeId = employeeFromParam(params.get('employee'));
-  const [find, setFind] = useState('');
-  const search = useDebounced(find.trim());
-  const people = useResource('/employees', { search, pageSize: 100,scope:'deductions.read' });
+  const [selected, setSelected] = useState(null);
+  // Preserve the scoped lookup used for existing bookmarked employee selections.
+  const current = String(selected?.id) === employeeId ? selected : null;
+  const people = useResource(employeeId && !current ? '/employees' : null, { pageSize: 100, scope: 'deductions.read' });
   const list = useResource(employeeId ? '/deductions' : null, { employeeId });
   const readOnly=permissionReadOnly||list.data?.canManage===false;
   const [dialog, setDialog] = useState(null);     // null | { item: null | {…} }
   const [removing, setRemoving] = useState(null); // null | { item, busy }
   const [toggling, setToggling] = useState(null); // id being paused/resumed
 
-  const employees = people.data?.items ?? [];
-  // Keep the chosen person selectable even when the search box has filtered them out of the list.
-  const chosen = employees.find((e) => String(e.id) === employeeId);
-  const options = [...(!chosen && employeeId ? [{ value: employeeId, label: `Employee #${employeeId}` }] : []), ...employees.map((e) => ({ value: e.id, label: employeeLabel(e) }))];
-  const pick = (e) => setParams(e.target.value ? { tab: 'other-deductions', employee: e.target.value } : { tab: 'other-deductions' }, { replace: true });
+  const chosen = current ?? people.data?.items?.find(e => String(e.id) === employeeId);
+  const pick = employee => {
+    setSelected(employee);
+    setParams(employee ? { tab: 'other-deductions', employee: String(employee.id) } : { tab: 'other-deductions' }, { replace: true });
+  };
 
   const failed = (err) => { toast.error(err?.status === 409 ? 'A payroll has already used this item, so it can no longer be changed.' : saveErrorView(err).message || err.message); };
   async function toggle(d) {
@@ -79,8 +75,8 @@ export default function DeductionsTab({ readOnly: permissionReadOnly = false }) 
       </div>
 
       <div className="deduction-picker">
-        <Field label="Find employee" type="search" autoComplete="off" placeholder="Name or ID" value={find} onChange={(e) => setFind(e.target.value)} />
-        <Field as="select" hideLabel label="Employee" value={employeeId} placeholder="Choose an employee…" options={options} onChange={pick} disabled={people.loading && !employees.length} error={people.error || undefined} />
+        {employeeId ? <div className="card row between wrap"><strong>{chosen ? employeeLabel(chosen) : `Employee #${employeeId}`}</strong><Button size="sm" autoFocus={!!current} onClick={() => pick(null)}>Change</Button></div>
+          : <EmployeeSearchOverlay path="/employees" query={{scope:'deductions.read'}} maxLength={100} emptyMessage="No employees match your search." onChoose={pick}/>}
       </div>
 
       {employeeId && (

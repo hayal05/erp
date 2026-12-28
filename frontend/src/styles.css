@@ -130,6 +130,24 @@ a { color: var(--accent); }
 .row-actions-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
 .row-actions-menu :is(.employee-action-danger,.row-action-danger) { color: var(--danger); }
 .row-actions-menu [role="menuitem"]:disabled { color: var(--muted); opacity: .65; cursor: default; }
+
+/* Floating employee lookup: separate from the form flow and shared by all pickers. */
+.employee-search-anchor { min-width: 0; }
+.employee-search-overlay { position: fixed; top: 0; left: 0; z-index: 45; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
+.modal > .employee-search-overlay { z-index: 55; }
+.employee-search-list { list-style: none; padding: 0; margin: 0; min-width: 0; }
+.employee-search-list li + li { border-top: 1px solid var(--border); }
+.employee-match-row { width: 100%; display: grid; grid-template-columns: minmax(0, 28%) minmax(0, 1fr); align-items: center; gap: var(--space-sm); min-height: var(--control-sm); padding: 6px 10px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.employee-match-row:hover:not(:disabled), .employee-match-row:focus-visible { background: var(--surface-2); }
+.employee-match-row:focus-visible { outline-offset: -2px; }
+.employee-match-row:disabled { opacity: .55; cursor: not-allowed; }
+.employee-match-code { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.employee-match-person { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.employee-match-person strong { font-size: .9rem; }
+.employee-match-person small { font-size: .78rem; }
+.employee-search-status { margin: 0; padding: var(--space-sm); }
+.employee-search-pagination { padding: var(--space-sm); border-top: 1px solid var(--border); background: var(--surface); }
+
 .employee-actions-divider { border-top: 1px solid var(--border); margin: 3px 6px; }
 .access-management-page > .table-wrap .table { min-width: 960px; }
 .access-role-page > .table-wrap .table { min-width: 480px; }
@@ -748,7 +766,7 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .tax-preview [role="status"]:empty { display: none; }
 .attendance-policy-settings { padding-bottom: var(--space-md); border-bottom: 1px solid var(--border); }
 .settings-check { min-height: var(--tap); }
-.deduction-picker { display: grid; grid-template-columns: minmax(0,240px) minmax(0,360px); gap: var(--space-sm); align-items: end; }
+.deduction-picker { display: grid; grid-template-columns: minmax(0,360px); gap: var(--space-sm); align-items: end; }
 .deduction-name { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 @media (max-width: 700px) {
   .pension-settings-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }

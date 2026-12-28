@@ -1,4 +1,4 @@
-import { EmptyState } from '../components/FeedbackState.jsx';
+import EmployeeSearchOverlay from '../components/EmployeeSearchOverlay.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
@@ -73,27 +73,6 @@ export default function Letters(){
   {dialog?.type==='template'&&<TemplateForm template={dialog.template} onClose={()=>setDialog(null)} onSaved={()=>{templates.reload();setDialog(null);}}/>}
  </section>;
 }
-// No directory request is made until a nonblank employee ID or name is entered.
-function EmployeeSearch({disabled,onChoose}){
- const [search,setSearch]=useState(''),[page,setPage]=useState(1);
- const term=search.trim();
- return <div className="stack">
-  <Field type="search" label="Search by Employee ID or name" placeholder="Search by Employee ID or name" value={search} maxLength={120} disabled={disabled} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
-  {term&&<EmployeeMatches key={JSON.stringify([term,page])} search={term} page={page} onPage={setPage} onChoose={onChoose} disabled={disabled}/>}
- </div>;
-}
-// Key the results by query and page so a previous search cannot offer stale matches.
-function EmployeeMatches({search,page,onPage,onChoose,disabled}){
- const result=useResource('/letters/employees',{search,page,pageSize:PAGE});
- const items=result.data?.items??[],total=result.data?.total??0;
- if(result.loading)return <p className="muted" role="status">Searching employees…</p>;
- if(result.error)return <ResourceState {...result} onRetry={result.reload}/>;
- return <>{items.length?<Field as="select" label="Matching employees" placeholder="Select employee" value="" disabled={disabled}
-  options={items.map(r=>({value:r.id,label:[r.employeeCode,r.employeeName,r.position].filter(Boolean).join(' · ')}))}
-  onChange={e=>{const match=items.find(r=>String(r.id)===e.target.value);if(match)onChoose(match);}}/>:<EmptyState>No employees match your search.</EmptyState>}
-  {(total>PAGE||page>1)&&<Pager page={page} pageSize={PAGE} total={total} onPage={onPage} disabled={disabled}/>}
- </>;
-}
 function NewLetter({templates,onClose,onSaved}){
  const [templateId,setTemplateId]=useState(''),[employee,setEmployee]=useState(null),[source,setSource]=useState(''),[preview,setPreview]=useState(null),[content,setContent]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const available=(templates.data?.items??[]).filter(t=>t.active);
@@ -121,7 +100,7 @@ function NewLetter({templates,onClose,onSaved}){
  {preview?<><ContentFields value={content} onChange={setContent} disabled={busy}/><Preview letter={{...preview,...content}}/></>:<>
   <ResourceState {...templates} onRetry={templates.reload}/>
   <Field as="select" label="Letter template" disabled={busy||templates.loading||!!templates.error||!available.length} value={selected?.id??''} placeholder="Choose an active template" groups={groups} onChange={e=>{setTemplateId(e.target.value);setSource('');setError('');}}/>
-  {employee?<div className="row between wrap"><strong>{employee.employeeName} · {employee.employeeCode}</strong><Button size="sm" disabled={busy} onClick={()=>{setEmployee(null);setSource('');setError('');}}>Change employee</Button></div>:<EmployeeSearch disabled={busy} onChoose={r=>{setEmployee(r);setSource('');setError('');}}/>}
+  {employee?<div className="row between wrap"><strong>{employee.employeeName} · {employee.employeeCode}</strong><Button size="sm" autoFocus disabled={busy} onClick={()=>{setEmployee(null);setSource('');setError('');}}>Change employee</Button></div>:<EmployeeSearchOverlay path="/letters/employees" pageSize={PAGE} emptyMessage="No employees match your search." disabled={busy} onChoose={r=>{setEmployee(r);setSource('');setError('');}}/>}
   {employee&&requiresLetterSource(kind)&&<><ResourceState {...sources} onRetry={sources.reload}/><Field as="select" label="Recorded employee action" disabled={busy||sources.loading||!sourceOptions.length} placeholder="Choose an approved or applicable record" options={sourceOptions} value={source} onChange={e=>setSource(e.target.value)}/>{!sources.loading&&!sources.error&&!sourceOptions.length&&<p className="muted">No eligible recorded action. Complete the related employee action before generating this letter.</p>}</>}
  </>}
  <ErrorText error={error}/>

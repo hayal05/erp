@@ -27,7 +27,8 @@ const extraExports={
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
- 'Letters.jsx':['NewLetter','EmployeeMatches'],
+ 'Letters.jsx':['NewLetter'],
+ 'StaffLoans.jsx':['EmployeePicker'],
  'DepartmentRequests.jsx':['MyRequests','NewRequest','RequestDetail','DepartmentTypes','TypeEditor','TypePicker','DepartmentPicker','RequestHistory','RequestActionForm'],
  'PerDiem.jsx':['DraftEditor','RateEditor','Rates','Requests','RequestDetail','WorkflowDialog','SettlementDialog'],
 };
@@ -288,7 +289,9 @@ try{
  assert.match(unknownBadge, /class="badge neutral">Unknown<\/span>/);
 
  const letterTemplates={data:{items:[{id:1,kind:'promotion',name:'Promotion notice',active:true},{id:2,kind:'promotion',name:'Management promotion',active:true},{id:3,kind:'custom',name:'General correspondence',active:true},{id:4,kind:'termination',name:'Retired template',active:false}]},loading:false,error:'',reload(){}};
- fixtures['/letters/employees']={items:[{id:person.id,employeeName:person.fullName,employeeCode:person.employeeCode,position:person.position}],total:1};
+ fixtures['/letters/employees']={items:[{id:person.id,employeeName:person.fullName,employeeCode:person.employeeCode,department:person.department,position:person.position}],total:1};
+ fixtures['/staff-loans/employees']={items:[{id:person.id,employeeName:person.fullName,employeeCode:person.employeeCode,departmentName:person.department}],total:1};
+ fixtures['/per-diem/employees']={items:[{id:person.id,employeeName:person.fullName,employeeCode:person.employeeCode,departmentName:person.department,positionName:person.position,canOverride:true}],total:1};
  globalThis.__compactReview.calls=[];
  const newLetter=await render('pages/Letters.jsx','NewLetter',{templates:letterTemplates,onClose(){},onSaved(){}});
  assert.match(newLetter,/<optgroup label="Promotion">[\s\S]*?<option value="1">Promotion notice<\/option>[\s\S]*?<option value="2">Management promotion<\/option>/);
@@ -296,13 +299,48 @@ try{
  assert.ok(!newLetter.includes('Retired template')&&!newLetter.includes('aria-label="Letter type"'));
  assert.ok(newLetter.includes('Search by Employee ID or name')&&!newLetter.includes(person.fullName)&&!newLetter.includes('Matching employees')&&!newLetter.includes('Choose employee'));
  assert.ok(!globalThis.__compactReview.calls.some(c=>c.path==='/letters/employees'),'Opening New letter must not request the employee directory');
- const matches=await render('pages/Letters.jsx','EmployeeMatches',{search:'E-1',page:1,onPage(){},onChoose(){}});
- assert.match(matches,/<option value="1">E-1 · Example Employee · Officer<\/option>/);
- assert.ok(matches.includes('Matching employees')&&!matches.includes('class="table"'));
- assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/letters/employees'&&c.query.search==='E-1'&&c.query.page===1),'Search must pass the entered Employee ID or name to the API');
+
+ assert.match(newLetter,/role="combobox" aria-haspopup="dialog" aria-expanded="false"/);
+ const loanPicker=await render('pages/StaffLoans.jsx','EmployeePicker',{employee:null,onChoose(){}});
+ assert.ok(loanPicker.includes('Search by Employee ID or name')&&loanPicker.includes('role="combobox"')&&!loanPicker.includes('<select'));
+ const selectedLoan=await render('pages/StaffLoans.jsx','EmployeePicker',{employee:fixtures['/staff-loans/employees'].items[0],onChoose(){}});
+ assert.ok(selectedLoan.includes(person.fullName)&&selectedLoan.includes('Change')&&!selectedLoan.includes('role="combobox"'));
+ const newDiem=await render('pages/PerDiem.jsx','DraftEditor',{request:null,onClose(){},onSaved(){}});
+ assert.ok(newDiem.includes('Search employee ID or name')&&newDiem.includes('role="combobox"')&&newDiem.includes('Search destination rates'));
+ const deductionsPicker=await render('pages/DeductionsTab.jsx','default',{},'/hr/payroll-settings?tab=other-deductions');
+ assert.ok(deductionsPicker.includes('role="combobox"')&&!deductionsPicker.includes('<select'));
+ const bookmarkedDeductions=await render('pages/DeductionsTab.jsx','default',{},'/hr/payroll-settings?tab=other-deductions&employee=1');
+ assert.ok(bookmarkedDeductions.includes(person.fullName)&&bookmarkedDeductions.includes('Change')&&!bookmarkedDeductions.includes('role="combobox"'));
+ assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/employees'&&c.query.scope==='deductions.read'),'Bookmarked deductions retain scoped employee lookup');
+ const directoryMatches=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{search:'Example',page:1,pageSize:20,path:'/employees',query:{scope:'deductions.read'},onChoose(){},onPage(){}});
+ assert.ok(directoryMatches.includes('employee-match-row')&&directoryMatches.includes(person.fullName)&&!directoryMatches.includes('<select'));
+ assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/employees'&&c.query.search==='Example'&&c.query.scope==='deductions.read'),'Deductions overlay retains scoped employee lookup');
+ const paths=['/letters/employees','/staff-loans/employees','/per-diem/employees'];
+ assert.ok(!globalThis.__compactReview.calls.some(c=>paths.includes(c.path)),'Do not request the employee directory until the user searches');
+ const resultProps={search:'E-1',page:1,pageSize:20,onPage(){},onChoose(){}};
+ for(const path of paths){
+  const matches=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{...resultProps,path});
+  assert.match(matches,/aria-label="Matching employees"/);
+  for(const value of ['employee-match-row','type="button"','E-1','Example Employee','Operations'])assert.ok(matches.includes(value),path+' missing '+value);
+  if(path!=='/staff-loans/employees')assert.ok(matches.includes('Officer'));
+  assert.ok(!matches.includes('<select')&&!matches.includes('class="table"'));
+  assert.ok(globalThis.__compactReview.calls.some(c=>c.path===path&&c.query.search==='E-1'&&c.query.page===1),'Lookup must retain feature-specific API: '+path);
+ }
+ fixtures['/letters/employees']={items:[fixtures['/letters/employees'].items[0]],total:42};
+ const paginated=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{...resultProps,path:'/letters/employees',page:2});
+ assert.ok(paginated.includes('employee-search-pagination')&&paginated.includes('42 employees'));
+ assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/letters/employees'&&c.query.page===2&&c.query.pageSize===20));
  fixtures['/letters/employees']={items:[],total:0};
- const noMatch=await render('pages/Letters.jsx','EmployeeMatches',{search:'missing',page:1,onPage(){},onChoose(){}});
- assert.ok(noMatch.includes('No employees match your search.')&&!noMatch.includes('Matching employees'));
+ const noMatch=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{...resultProps,path:'/letters/employees',search:'missing',emptyMessage:'No employees match your search.'});
+ assert.ok(noMatch.includes('No employees match your search.')&&!noMatch.includes('employee-match-row'));
+ globalThis.__compactReview.resourceStates={'/letters/employees':{loading:true}};
+ const loadingMatches=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{...resultProps,path:'/letters/employees'});
+ assert.ok(loadingMatches.includes('Searching employees')&&!loadingMatches.includes('employee-match-row'));
+ globalThis.__compactReview.resourceStates={'/letters/employees':{error:'Could not load employees'}};
+ const errorMatches=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{...resultProps,path:'/letters/employees'});
+ assert.ok(errorMatches.includes('Could not load employees')&&errorMatches.includes('Try again'));
+ delete globalThis.__compactReview.resourceStates;
+ for(const path of paths)delete fixtures[path];
  delete globalThis.__compactReview.calls;
  const move={id:1,employeeId:1,employeeCode:'E-1',fullName:'Example Employee',kind:'promotion',fromAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade I'},toAssignment:{departmentName:'Operations',positionName:'Officer',jobGradeName:'Grade II'},salaryApplied:true,recordedOn:'2026-12-18',reason:'Annual review',recordedBy:'HR',approvedBy:'Administrator'};
  fixtures['/employees/progress']={items:[move],total:1};

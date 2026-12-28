@@ -1,4 +1,4 @@
-import { EmptyState } from '../components/FeedbackState.jsx';
+import EmployeeSearchOverlay from '../components/EmployeeSearchOverlay.jsx';
 import { PageHeading, PageToolbar, SectionTabs } from '../components/PageLayout.jsx';
 import {useState} from 'react';
 import {useLocation} from 'react-router-dom';
@@ -88,23 +88,9 @@ export default function StaffLoans(){
     {dialog?.kind==='type'&&<LoanTypeEditor key={dialog.type?.id??'new'} type={dialog.type} onClose={()=>setDialog(null)} onSaved={()=>{types.reload();list.reload();setDialog(null);}}/>}
   </section>;
 }
-function EmployeeMatches({search,page,onPage,onChoose,disabled}){
-  const result=useResource(PATH+'/employees',{search,page,pageSize:PAGE});
-  if(result.loading||result.error)return <ResourceState {...result} onRetry={result.reload}/>;
-  const items=result.data?.items??[];
-  return <>{items.length?<Field as="select" label="Matching employees" value="" placeholder="Select employee" disabled={disabled}
-    options={items.map(e=>({value:e.id,label:[e.employeeCode,e.employeeName,e.departmentName].filter(Boolean).join(' · ')}))}
-    onChange={e=>{const selected=items.find(i=>String(i.id)===e.target.value);if(selected)onChoose(selected);}}/>:<EmptyState>No active employees match this search.</EmptyState>}
-    {(result.data?.total>PAGE||page>1)&&<Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={onPage} disabled={disabled}/>}</>;
-}
 function EmployeePicker({employee,onChoose,disabled,error}){
-  const [search,setSearch]=useState(''),[page,setPage]=useState(1);
-  return <div className="stack">
-    {employee?<div className="card row between wrap"><div><strong>{employee.employeeName}</strong><small className="muted block">{employee.employeeCode}{employee.departmentName?' · '+employee.departmentName:''}</small></div><Button size="sm" disabled={disabled} onClick={()=>{onChoose(null);setSearch('');setPage(1);}}>Change</Button></div>:<>
-      <Field label="Search by Employee ID or name" type="search" placeholder="Search by Employee ID or name" value={search} disabled={disabled} maxLength={120} error={error} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
-      {search.trim()&&<EmployeeMatches key={JSON.stringify([search.trim(),page])} search={search.trim()} page={page} onPage={setPage} onChoose={onChoose} disabled={disabled}/>}
-    </>}
-  </div>;
+  return employee?<div className="card row between wrap"><div><strong>{employee.employeeName}</strong><small className="muted block">{employee.employeeCode}{employee.departmentName?' · '+employee.departmentName:''}</small></div><Button size="sm" autoFocus disabled={disabled} onClick={()=>onChoose(null)}>Change</Button></div>
+    :<EmployeeSearchOverlay path={PATH+'/employees'} pageSize={PAGE} onChoose={onChoose} disabled={disabled} error={error}/>;
 }
 function QuotePreview({quote,currency="ETB",description="Principal-only schedule. Saving a draft does not disburse funds or deduct payroll."}){
   if(!quote)return null;
