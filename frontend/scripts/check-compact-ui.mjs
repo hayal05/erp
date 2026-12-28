@@ -25,7 +25,7 @@ const extraExports={
  'Dashboard.jsx':['DashboardContent'],'Payroll.jsx':['SalaryEditDialog'],'Reports.jsx':['Preview','ReportResults','ReportTable'],'ReportAnalytics.jsx':['AnalyticsWorkspace'],
  'IncomeTaxTab.jsx':['TaxBase','BracketEditor','Preview'],'PensionTab.jsx':['PensionForm'],
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
- 'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile'],
+ 'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile','CandidateProfile'],
  'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter'],
  'StaffLoans.jsx':['EmployeePicker'],
@@ -1016,6 +1016,28 @@ try{
   const row=actual.match(/<tr class="attachment-draft">[\s\S]*?<\/tr>/)?.[0];
   assert.ok(row&&row.includes('Enter type')&&row.includes('type="file"')&&row.includes('Upload'),title+' must add both fields in a table row');
  }
+ // The vacancy review opens the same authorized employee profile but never permits edits/uploads.
+ const candidateResource='/employees/1/profile',candidateAttachments='/employees/1/attachments';
+ const previousCandidateProfile=fixtures[candidateResource],previousCandidateAttachments=fixtures[candidateAttachments];
+ fixtures[candidateResource]={...adminProfile,...privateFacts,canManage:true};
+ fixtures[candidateAttachments]={items:[{id:7,documentType:'Candidate document',fileName:'Candidate letter.pdf',byteSize:2048,uploadedBy:'hr.example'}],total:1};
+ const candidateApplication={id:1,employeeProfileId:1,profile:{...person,positionHistory:[]}};
+ globalThis.__compactReview.calls=[];
+ const candidate=await render('pages/Vacancies.jsx','CandidateProfile',{application:candidateApplication});
+ for(const text of ['Current employee profile','Profile at application','Family information','Government identification','Incoming attachments','Outgoing attachments','Candidate document','Candidate letter.pdf','Download Candidate letter.pdf','Position history'])assert.ok(candidate.includes(text),'Candidate profile missing '+text);
+ assert.ok(!candidate.includes('attachment-draft')&&!candidate.includes('type="file"'),'Candidate review permits uploading documents');
+ assert.ok(globalThis.__compactReview.calls.some(c=>c.path===candidateAttachments&&c.query.direction==='incoming'));
+ assert.ok(globalThis.__compactReview.calls.some(c=>c.path===candidateAttachments&&c.query.direction==='outgoing'));
+ globalThis.__compactReview.calls=[];
+ const limitedCandidate=await render('pages/Vacancies.jsx','CandidateProfile',{application:{...candidateApplication,employeeProfileId:null}});
+ assert.ok(limitedCandidate.includes('Profile at application')&&!limitedCandidate.includes('Family information')&&!limitedCandidate.includes('Download Candidate letter.pdf'));
+ assert.ok(!globalThis.__compactReview.calls.some(c=>c.path?.startsWith('/employees/')),'Restricted reviewer requested live employee information');
+ fixtures[candidateResource]={...adminProfile,canManage:false};
+ const readCandidate=await render('pages/Vacancies.jsx','CandidateProfile',{application:candidateApplication});
+ assert.ok(readCandidate.includes('Some personal details are restricted')&&readCandidate.includes('Incoming attachments')&&!readCandidate.includes('Family information'));
+ globalThis.__compactReview.calls=undefined;
+ if(previousCandidateProfile===undefined)delete fixtures[candidateResource];else fixtures[candidateResource]=previousCandidateProfile;
+ if(previousCandidateAttachments===undefined)delete fixtures[candidateAttachments];else fixtures[candidateAttachments]=previousCandidateAttachments;
  const restrictedProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,canManage:false}});
  assert.ok(!restrictedProfile.includes('attachment-draft')&&!restrictedProfile.includes('type="file"'),'Out-of-management-scope viewer must not see an upload row');
  
