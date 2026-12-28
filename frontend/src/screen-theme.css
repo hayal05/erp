@@ -1,6 +1,6 @@
 /* Shared screen design, based on the approved day-mode UI.
-   Only palette tokens vary with the theme. Print keeps the original base stylesheet.
-   Explicit theme roots (and the dark default) share identical component rules and breakpoints. */
+   Palette tokens and the explicit light-dashboard readability exception vary with the theme.
+   All other component geometry and breakpoints are shared. Print keeps the base stylesheet. */
 @media screen {
   :root[data-theme="light"] {
     color-scheme: light;
@@ -151,6 +151,17 @@
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-warn { background: var(--ui-warn-bg); color: var(--warn); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-danger { background: var(--ui-danger-bg); color: var(--danger); }
   :root:is([data-theme="light"], [data-theme="dark"], :not([data-theme])) .day-metric-neutral { background: var(--ui-neutral-bg); color: var(--muted); }
+
+  /* Approved day-mode dashboard readability refinement. Do not change the
+     global light palette, dark dashboard, charts, layout or print rules. */
+  :root[data-theme="light"] .hr-shell > .content:has(> .dashboard) { background: #e9eef5; }
+  :root[data-theme="light"] .dashboard .card { background: #ffffff; border-color: #cbd5e1; border-radius: var(--radius-sm); box-shadow: 0 2px 6px rgba(23, 43, 77, .08); }
+  :root[data-theme="light"] .dashboard .dashboard-workforce :is(a.dashboard-stat, a.dashboard-mini):hover { border-color: var(--accent); }
+  :root[data-theme="light"] .dashboard .dashboard-stat > .dashboard-number { font-size: clamp(2rem, 2.4vw, 2.25rem); line-height: 1.15; }
+  :root[data-theme="light"] .dashboard :is(.dashboard-mini, .dashboard-retirement-counts) .dashboard-number { font-size: clamp(1.5rem, 2vw, 1.75rem); line-height: 1.15; }
+  :root[data-theme="light"] .dashboard .dashboard-mini:has(.day-metric-warn) .dashboard-number { color: var(--warn); }
+  :root[data-theme="light"] .dashboard .dashboard-mini:has(.day-metric-danger) .dashboard-number { color: var(--danger); }
+  :root[data-theme="light"] .dashboard .dashboard-mini:has(.day-metric-info) .dashboard-number { color: var(--ui-accent-hover); }
 }
 
 /* Match the employee portal's existing desktop sidebar breakpoint exactly. */
