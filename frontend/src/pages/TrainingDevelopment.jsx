@@ -19,8 +19,8 @@ const PAGE=20;
 const dates=r=>r.startOn===r.endOn?r.startOn:`${r.startOn} – ${r.endOn}`;
 const TrainingStatus=({value})=><Badge tone={statusTone(value)}>{trainingStatus(value)}</Badge>;
 const localDate=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
-function CourseName({row}){return <div><strong>{row.title}</strong><small className="muted block">{row.provider}</small></div>;}
-function DateDuration({row}){return <div><span className="nowrap">{dates(row)}</span><small className="muted block">{durationText(row.durationDays)}</small></div>;}
+const trainingColumns=[{key:'title',header:'Training',render:r=><strong>{r.title}</strong>},{key:'provider',header:'Provider',render:r=>r.provider||'—'},
+ {key:'startOn',header:'Start date',className:'nowrap'},{key:'endOn',header:'End date',className:'nowrap'},{key:'durationDays',header:'Duration (days)',align:'num',render:r=>r.durationDays??'—'}];
 
 export default function TrainingDevelopment({employee=false}){
  return employee?<EmployeeTraining/>:<ManagementTraining/>;
@@ -36,13 +36,12 @@ function ManagementTraining(){
  const records=useResource(tab==='records'?'/training/records':null,{page:recordPage,pageSize:PAGE,search:recordSearch.trim(),status:recordStatus||undefined,callId:callFilter?.id});
  const today=(tab==='calls'?calls.data?.today:records.data?.today)??localDate();
  const callColumns=[
-  {key:'title',header:'Training / provider',render:r=><CourseName row={r}/>},
-  {key:'dates',header:'Training dates',render:r=><DateDuration row={r}/>},
+  ...trainingColumns,
   {key:'trainingType',header:'Training type',render:r=>trainingTypeLabel(r.trainingType)},
   {key:'nominationDeadline',header:'Nomination deadline'},
   {key:'selectedEmployees',header:'Selected employees',align:'num',render:r=>r.selectedEmployees?.length??0},
   {key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>},
-  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><RowActions label={`Actions for training call ${r.title}`}
+  {key:'actions', align: 'action',header:'Actions',render:r=><RowActions label={`Actions for training call ${r.title}`}
     primary={{label:'Details',onClick:()=>setDetail({call:r})}}
     actions={[
       {label:'Participants',onClick:()=>{setCallFilter(r);setRecordPage(1);setTab('records');}},
@@ -50,12 +49,11 @@ function ManagementTraining(){
     ]}/>},
  ];
  const recordColumns=[
-  {key:'employee',header:'Employee',render:r=><div><strong>{r.fullName}</strong><small className="muted block">{r.employeeCode}</small></div>},
-  {key:'title',header:'Training / provider',render:r=><CourseName row={r}/>},
-  {key:'dates',header:'Training dates',render:r=><DateDuration row={r}/>},
+  {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee',render:r=><strong>{r.fullName}</strong>},
+  ...trainingColumns,
   {key:'trainingType',header:'Training type',render:r=>r.callId?trainingTypeLabel(r.trainingType):'—'},
   {key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>},
-  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><RowActions label={`Actions for training record ${r.fullName} · ${r.title}`}
+  {key:'actions', align: 'action',header:'Actions',render:r=><RowActions label={`Actions for training record ${r.fullName} · ${r.title}`}
     primary={{label:'Details',onClick:()=>setDetail({record:r})}}
     actions={[canRecords&&r.canManage&&{label:'Edit record',disabled:records.loading,onClick:()=>setRecordEdit({record:r})}]}/>},
  ];
@@ -89,7 +87,7 @@ function ManagementTraining(){
 function ChooseParticipant({call,onChoose,onClose}){
  const [search,setSearch]=useState(''),[page,setPage]=useState(1);
  const result=useResource('/employees',{scope:'training.records.manage',status:call?'active':undefined,search:search.trim(),page,pageSize:PAGE});
- const columns=[{key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Name'},{key:'department',header:'Department'},{key:'select',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>}];
+ const columns=[{key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Name'},{key:'department',header:'Department'},{key:'select',header:'Choose',render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>}];
  return <Modal open wide title={call?'Choose employee to nominate':'Choose employee'} onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
   <div className="stack">{call&&<strong>{call.title}</strong>}<Field type="search" label="Search employees" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
    <Table caption="Eligible employees" rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty="No employees found."/>
@@ -116,7 +114,7 @@ export function TrainingEmployeeSelector({selected,onChange,disabled=false,error
  const result=useResource(disabled?null:'/training/employee-options',{search:search.trim(),page,pageSize:10});
  const checked=id=>selected.some(e=>e.id===id);
  const columns=[
-  {key:'select',header:<span className="sr-only">Select employee</span>,render:r=><label className="training-checkbox"><input type="checkbox" aria-label={`Select ${r.fullName} (${r.employeeCode})`} checked={checked(r.id)}
+  {key:'select',header:'Select employee',render:r=><label className="training-checkbox"><input type="checkbox" aria-label={`Select ${r.fullName} (${r.employeeCode})`} checked={checked(r.id)}
    disabled={disabled||result.loading||(!checked(r.id)&&selected.length>=MAX_SELECTED_EMPLOYEES)} onChange={()=>onChange(toggleSelectedEmployees(selected,r))}/></label>},
   {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee'},{key:'department',header:'Department',render:r=>r.department??'—'}
  ];
@@ -179,9 +177,9 @@ export function TrainingDetail({call,record,onClose}){
 function EmployeeTraining(){
  const [tab,setTab]=useState('calls'),[page,setPage]=useState(1),[detail,setDetail]=useState(null);
  const result=useResource(tab==='calls'?'/training/my-calls':'/training/my-records',{page,pageSize:PAGE});
- const columns=[{key:'title',header:'Training / provider',render:r=><CourseName row={r}/>},{key:'dates',header:'Dates',render:r=><DateDuration row={r}/>},{key:'trainingType',header:'Training type',render:r=>tab==='calls'||r.callId?trainingTypeLabel(r.trainingType):'—'},
+ const columns=[...trainingColumns,{key:'trainingType',header:'Training type',render:r=>tab==='calls'||r.callId?trainingTypeLabel(r.trainingType):'—'},
   ...(tab==='calls'?[{key:'nominationDeadline',header:'Nomination deadline'}]:[{key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>}]),
-  {key:'actions', align: 'action',header:<span className="sr-only">Details</span>,render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
+  {key:'actions', align: 'action',header:'Details',render:r=><Button size="sm" onClick={()=>setDetail(tab==='calls'?{call:r}:{record:r})}>Details</Button>}];
  return <section className="stack"><PageHeading title="Training and HCD" actions={<SectionTabs label="Training sections" items={[[ 'calls','Training calls' ],[ 'records','My training records' ]]} value={tab} onChange={next=>{setTab(next);setPage(1);}}/>}/>{tab==='calls'&&<p className="muted">These are the training calls for which HR has selected you.</p>}
  <Table caption={tab==='calls'?'Open training calls':'My training records'} rows={result.data?.items??[]} columns={columns} loading={result.loading} error={result.error} onRetry={result.reload} empty={tab==='calls'?'No open training calls.':'No training records yet.'}/>
  <Pager page={page} pageSize={PAGE} total={result.data?.total??0} onPage={setPage} loading={result.loading} error={result.error}/>

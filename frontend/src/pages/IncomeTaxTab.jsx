@@ -97,7 +97,7 @@ function BracketEditor({ saved, onSaved, serverProblems }) {
       <div className="table-wrap" role="region" aria-label="Income tax brackets" tabIndex={0}>
         <table className="table bracket-table">
           <thead>
-            <tr><th>#</th><th>From</th><th>To</th><th>Rate %</th><th>Fixed deduction</th><th><span className="sr-only">Remove</span></th></tr>
+            <tr><th>#</th><th>From</th><th>To</th><th>Rate %</th><th>Fixed deduction</th><th scope="col">Actions</th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (

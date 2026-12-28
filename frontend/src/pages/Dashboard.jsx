@@ -35,14 +35,14 @@ function DashboardLoading({issuesOpen}){
    </div>)}</div>
    <div className="dashboard-small-stats">{Array.from({length:4},(_,i)=><div key={i} className="card dashboard-mini"><SkeletonBlock width="60%"/><SkeletonBlock width="20%"/></div>)}</div>
    <div className="dashboard-charts">{['Gender share','Employees by department'].map(title=><div className="card dashboard-chart" key={title}><h2>{title}</h2><SkeletonBlock className="dashboard-loading-chart"/></div>)}</div>
-   <DashboardLoadingTable title="Recent attendance" columns={5}/>
+   <DashboardLoadingTable title="Recent attendance" columns={6}/>
   </div>
   <div className="stack dashboard-pane dashboard-issues" hidden={!issuesOpen} aria-hidden="true">
    <h2>Essential issues</h2>
    <div className="card dashboard-issue-summary">{issueGroups.map(([group,title])=><DashboardIssueGroup key={group} group={group} title={title}>
     <dl><div className="dashboard-issue-row"><dt><SkeletonBlock width="70%"/></dt><dd><SkeletonBlock width="32px"/></dd></div></dl>
    </DashboardIssueGroup>)}</div>
-   <DashboardLoadingTable title="Pending leave requests" columns={4} className="card dashboard-issue-leave-card"/>
+   <DashboardLoadingTable title="Pending leave requests" columns={5} className="card dashboard-issue-leave-card"/>
   </div>
   </div>
  </>;
@@ -52,10 +52,10 @@ function DashboardLoadingTable({title,columns,className=''}){
 }
 function DashboardContent({data:d,issuesOpen=true,issues}){
  const s=d.stats;
- const attendance=[{key:'employeeName',header:'Employee',render:r=><span className="dashboard-employee"><strong>{r.employeeName}</strong><small className="muted">{r.employeeCode}</small></span>},
+ const attendance=[{key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
   {key:'date',header:'Date',className:'nowrap'},{key:'status',header:'Status',render:r=><Badge tone={STATUS_TONE[r.status]??'neutral'}>{labels[r.status]??r.status}</Badge>},
   {key:'checkIn',header:'In',render:r=>r.checkIn??'—'},{key:'checkOut',header:'Out',render:r=>r.checkOut??'—'}];
- const leaves=[{key:'employeeName',header:'Employee'},{key:'leaveType',header:'Leave'},{key:'dates',header:'Dates',render:r=><span className="nowrap">{r.start} – {r.end}</span>},{key:'days',header:'Days',align:'num'}];
+ const leaves=[{key:'employeeName',header:'Employee'},{key:'leaveType',header:'Leave'},{key:'start',header:'Start date',className:'nowrap'},{key:'end',header:'End date',className:'nowrap'},{key:'days',header:'Days',align:'num'}];
  return <div className={`dashboard-panes${issuesOpen?'':' dashboard-panes-collapsed'}`}>
   <section className="stack dashboard-pane dashboard-workforce" aria-labelledby="dashboard-workforce-title" tabIndex={0}>
   <h2 id="dashboard-workforce-title">Workforce overview</h2>

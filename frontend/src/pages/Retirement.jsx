@@ -19,7 +19,7 @@ function remainingTime(days){
 }
 export function RetirementTable({items=[],loading=false,error='',onRetry}){
  return <Table caption="Employee retirement" columns={[
-  {key:'employeeCode',header:'ID'},{key:'fullName',header:'Employee'},{key:'department',header:'Department',render:r=>r.department||'—'},
+  {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee'},{key:'department',header:'Department',render:r=>r.department||'—'},
   {key:'position',header:'Position',render:r=>r.position||'—'},{key:'employmentStatus',header:'Employment',render:r=>r.employmentStatus==='active'?'Active':'Inactive'},
   {key:'dateOfBirth',header:'Birth date',render:r=>r.dateOfBirth||'—'},{key:'age',header:'Age',align:'num',render:r=>r.age??'—'},
   {key:'retirementDate',header:'Retirement date',render:r=>r.retirementDate||'—'},

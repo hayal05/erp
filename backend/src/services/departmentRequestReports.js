@@ -106,7 +106,7 @@ export function buildRequestAnalytics(rows,filters,today){
     departmentId:filters.departmentId??null,priority:filters.priority??null,status:filters.status??null,current:totals(current),comparison:compare?totals(previous):null,
     trend:months.map(month=>({month,totals:totals(current.filter(r=>r.month===month))})),
     departments:groupRows(relevant,r=>String(r.department_id),r=>({id:String(r.department_id),departmentId:Number(r.department_id),departmentName:r.current_department}),filters,compare),
-    types:groupRows(relevant,r=>JSON.stringify([r.department_id,r.request_type_name]),r=>({id:JSON.stringify([r.department_id,r.request_type_name]),label:r.current_department+' · '+r.request_type_name}),filters,compare),
+    types:groupRows(relevant,r=>JSON.stringify([r.department_id,r.request_type_name]),r=>({id:JSON.stringify([r.department_id,r.request_type_name]),label:r.current_department+' · '+r.request_type_name,departmentName:r.current_department,requestTypeName:r.request_type_name}),filters,compare),
     priorities:groupRows(relevant,r=>r.priority,r=>({id:r.priority,label:label(r.priority)}),filters,compare)
   };
 }

@@ -65,7 +65,8 @@ export function historyRow(item) {
     date: formatWorkDate(item.workDate),
     checkIn: item.checkInTime ?? '—',
     checkOut: item.checkOutTime ?? '—',
-    status: statusText(item.status, item.lateMinutes),
+    status: STATUS_LABEL[item.status] ?? '—',
+    lateMinutes: item.status === 'late' && item.lateMinutes > 0 ? item.lateMinutes : null,
     tone: statusTone(item.status),
     corrected: Boolean(item.corrected),
   };

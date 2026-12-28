@@ -1,3 +1,4 @@
+import { formatWorkDate } from './attendanceForm.js';
 import { dayWord, formatRange, statusInfo } from './portal/leaveView.js';
 
 // Pure helpers for the HR leave page (task 3.6): queue rows, decision and entitlement form rules, error mapping.
@@ -14,7 +15,7 @@ export const NO_FILTERS = { status: 'pending', employeeId: '', departmentId: '',
 // One queue row from GET /leave-admin/requests. Only a pending request can be decided.
 export function queueRow(r) {
   const { label, tone } = statusInfo(r.status);
-  return { id: r.id, employee: r.employeeName, code: r.employeeCode, type: r.leaveTypeName, dates: formatRange(r.startDate, r.endDate),
+  return { id: r.id, employee: r.employeeName, code: r.employeeCode, type: r.leaveTypeName, dates: formatRange(r.startDate, r.endDate), startDate: formatWorkDate(r.startDate), endDate: formatWorkDate(r.endDate),
     days: r.days, reason: r.reason ?? '', status: label, tone, remarks: r.decisionRemarks ?? '', canDecide: r.status === 'pending' && r.canManage!==false };
 }
 

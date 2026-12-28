@@ -51,7 +51,8 @@ export default function Announcements() {
     <PageHeading title="Announcements"/>
     <PageToolbar label="Announcement filters and actions"><Field as="select" hideLabel label="Status" placeholder="All statuses" options={OPTIONS} value={status} onChange={e=>{setStatus(e.target.value);data.setPage(1);}} />{canManage&&<Button size="sm" variant="primary" onClick={()=>setEditing({title:'',body:'',status:'draft',expiresOn:''})}>New announcement</Button>}</PageToolbar>
     <Table caption="Company announcements" columns={[
-      {key:'title',header:'Title',render:r=><details className="announcement-text"><summary style={{overflowWrap:'anywhere'}}>{r.title}</summary><p style={{whiteSpace:'pre-wrap'}}>{r.body}</p></details>},
+      {key:'title',header:'Title',render:r=><strong>{r.title}</strong>},
+      {key:'body',header:'Message',render:r=><details className="announcement-text"><summary>View message</summary><p style={{whiteSpace:'pre-wrap'}}>{r.body}</p></details>},
       {key:'status',header:'Status',render:r=><Badge tone={r.status==='published'&&!r.expired?'ok':'neutral'}>{r.status==='published'&&r.expired?'Expired':r.status}</Badge>},
       {key:'publishedAt',header:'Published',render:r=>r.publishedAt || 'Not published'},
       {key:'expiresOn',header:'Visible through',render:r=>r.expiresOn || 'No expiry'},

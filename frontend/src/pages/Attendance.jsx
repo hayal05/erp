@@ -97,30 +97,24 @@ export default function Attendance() {
 
   const columns = [
     { key: 'workDate', header: 'Date', className: 'nowrap', render: (r) => formatWorkDate(r.workDate) },
-    { key: 'fullName', header: 'Employee', render: (r) => <span className="attendance-person"><strong>{r.fullName}</strong><small className="muted">{r.employeeCode}</small></span> },
+    { key: 'employeeCode', header: 'Employee ID', className: 'nowrap' },
+    { key: 'fullName', header: 'Employee', render: (r) => <strong>{r.fullName}</strong> },
     { key: 'departmentName', header: 'Department', render: (r) => r.departmentName ?? '—' },
     { key: 'checkInTime', header: 'In', className: 'nowrap', render: (r) => r.checkInTime ?? '—' },
     { key: 'checkOutTime', header: 'Out', className: 'nowrap', render: (r) => r.checkOutTime ?? '—' },
-    { key: 'status', header: 'Status', render: (r) => (
-      <>
-        <span className="attendance-status"><Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
-        {r.status === 'late' && r.lateMinutes > 0 && <small className="muted">{r.lateMinutes} min late</small>}
-        {r.correctedAt && <small className="muted" title={`Corrected by ${r.correctedByName ?? 'HR'}: ${r.correctionReason ?? ''}`}>Corrected</small>}
-        </span>
-      </>
-    ) },
-    { key: 'photos', header: 'Selfies', className: 'nowrap', render: (r) => (
-      <span className="row">
-        {['check_in', 'check_out'].map((kind) => {
-          const has = kind === 'check_in' ? r.hasCheckInPhoto : r.hasCheckOutPhoto;
-          return has
-            ? <Button key={kind} size="sm" onClick={() => setPhoto({ record: r, kind })} aria-label={`View ${KIND_LABEL[kind].toLowerCase()} selfie of ${r.fullName}`}><Camera size={14} aria-hidden="true" /> {kind === 'check_in' ? 'In' : 'Out'}</Button>
-            : null;
-        })}
-        {!r.hasCheckInPhoto && !r.hasCheckOutPhoto && <span className="muted">None</span>}
-      </span>
-    ) },
-    { key: 'actions', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => (
+    { key: 'status', header: 'Status', render: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge> },
+    { key: 'lateMinutes', header: 'Late (minutes)', align: 'num', render: r => r.status === 'late' && r.lateMinutes > 0 ? r.lateMinutes : '—' },
+    { key: 'correctedAt', header: 'Correction', render: r => r.correctedAt ? 'Corrected' : '—' },
+    { key: 'correctedByName', header: 'Corrected by', render: r => r.correctedAt ? r.correctedByName ?? 'HR' : '—' },
+    { key: 'correctionReason', header: 'Correction reason', render: r => r.correctedAt && r.correctionReason ? <details className="leave-text"><summary>View reason</summary><p>{r.correctionReason}</p></details> : '—' },
+    ...['check_in','check_out'].map(kind => ({
+      key: kind === 'check_in' ? 'hasCheckInPhoto' : 'hasCheckOutPhoto',
+      header: kind === 'check_in' ? 'Check-in selfie' : 'Check-out selfie', className: 'nowrap',
+      render: r => (kind === 'check_in' ? r.hasCheckInPhoto : r.hasCheckOutPhoto)
+        ? <Button size="sm" onClick={() => setPhoto({ record: r, kind })} aria-label={`View ${KIND_LABEL[kind].toLowerCase()} selfie of ${r.fullName}`}><Camera size={14} aria-hidden="true" /> {kind === 'check_in' ? 'In' : 'Out'}</Button>
+        : <span className="muted">None</span>
+    })),
+    { key: 'actions', align: 'action', header:'Actions', className: 'nowrap', render: (r) => (
       r.canCorrect!==false&&<Button size="sm" onClick={() => setCorrecting(r)} aria-label={`Correct attendance of ${r.fullName} on ${formatWorkDate(r.workDate)}`}>Correct</Button>
     ) },
   ];

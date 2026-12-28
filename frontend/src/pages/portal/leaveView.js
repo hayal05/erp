@@ -25,7 +25,7 @@ export function balanceView(b) {
 
 export function requestRow(r) {
   const { label, tone } = statusInfo(r.status);
-  return { id: r.id, type: r.leaveTypeName, dates: formatRange(r.startDate, r.endDate), days: r.days, status: label, tone,
+  return { id: r.id, type: r.leaveTypeName, dates: formatRange(r.startDate, r.endDate), startDate: formatWorkDate(r.startDate), endDate: formatWorkDate(r.endDate), days: r.days, status: label, tone,
     remarks: r.decisionRemarks ?? '', canCancel: r.status === 'pending' };
 }
 

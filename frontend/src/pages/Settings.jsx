@@ -63,7 +63,7 @@ function Holidays() {
   const columns = [
     { key: 'date', header: 'Date', className: 'nowrap', render: (h) => formatWorkDate(h.date) },
     { key: 'name', header: 'Holiday' },
-    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (h) => (
+    { key: 'act', align: 'action', header:'Actions', className: 'nowrap', render: (h) => (
       <RowActions label={`Actions for holiday ${h.name}`} actions={[
         {label:'Edit',ariaLabel:`Edit ${h.name}`,onClick:()=>setDialog({holiday:h})},
         {label:'Delete',ariaLabel:`Delete ${h.name}`,danger:true,onClick:()=>setRemoving({holiday:h,busy:false})}
@@ -115,10 +115,11 @@ function Schedules() {
   const columns = [
     { key: 'name', header: 'Schedule', render: (s) => <strong>{s.name}</strong> },
     { key: 'days', header: 'Work days' },
-    { key: 'hours', header: 'Hours', className: 'nowrap' },
+    { key: 'startTime', header: 'Start time', className: 'nowrap' },
+    { key: 'endTime', header: 'End time', className: 'nowrap' },
     { key: 'grace', header: 'Grace', className: 'nowrap' },
     { key: 'count', header: 'Employees', align: 'num' },
-    { key: 'act', align: 'action', header: <span className="sr-only">Actions</span>, render: (s) => (
+    { key: 'act', align: 'action', header:'Actions', render: (s) => (
       <Button size="sm" onClick={() => setDialog({ shift: list.items.find((x) => x.id === s.id) })} aria-label={`Edit schedule ${s.name}`}>Edit</Button>
     ) },
   ];

@@ -66,8 +66,11 @@ export function CustomAssignments({employee,onChanged}){
   {revoking&&<form className="stack" onSubmit={revoke}><Field label={`Reason to revoke ${revoking.name}`} required minLength={3} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/><div className="row"><Button size="sm" disabled={busy} onClick={()=>setRevoking(null)}>Cancel</Button><Button size="sm" type="submit" variant="danger" busy={busy}>Revoke</Button></div></form>}
   <h3 className="access-assigned-title">Assigned roles</h3>
   <Table caption="Custom access assignments" rows={grants.data?.items??[]} loading={grants.loading} columns={[
-   {key:'name',header:'Role'},{key:'scopeType',header:'Scope',render:g=>g.scopeType==='all'?'All employees':g.scopeType==='departments'?(g.departmentNames?.join(', ')||'Selected departments'):(g.employeeNames?.join(', ')||'Selected employees')},
-   {key:'status',header:'Status',render:g=>g.revokedAt?<Badge>Revoked</Badge>:<Button size="sm" disabled={busy} onClick={()=>{setRevoking(g);setReason('');}}>Revoke</Button>}
+   {key:'name',header:'Role'},{key:'scopeType',header:'Scope',render:g=>g.scopeType==='all'?'All employees':g.scopeType==='departments'?'Selected departments':'Selected employees'},
+   {key:'departmentNames',header:'Departments',render:g=>g.scopeType==='departments'?(g.departmentNames?.join(', ')||'—'):'—'},
+   {key:'employeeNames',header:'Employees',render:g=>g.scopeType==='employees'?(g.employeeNames?.join(', ')||'—'):'—'},
+   {key:'status',header:'Status',render:g=>g.revokedAt?<Badge>Revoked</Badge>:<Badge tone="ok">Active</Badge>},
+   {key:'actions',header:'Actions',align:'action',render:g=>g.revokedAt?null:<Button size="sm" disabled={busy} onClick={()=>{setRevoking(g);setReason('');}}>Revoke</Button>}
   ]}/>
   {(grants.data?.total>10||grantPage>1)&&<Pager page={grantPage} pageSize={10} total={grants.data?.total??0} onPage={setGrantPage} loading={grants.loading} error={grants.error} disabled={busy}/>}
  </section>;

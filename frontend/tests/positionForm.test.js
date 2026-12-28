@@ -47,7 +47,7 @@ test('server field names map back onto the form inputs', () => {
 });
 
 test('table rows show exact money and a plain-language allowance note', () => {
-  assert.deepEqual(positionRow(POS), { id: 7, name: 'Accountant', basic: '15,000.00', allowance: '2,500.50', allowanceNote: 'Taxable, not pensionable', pension: 'Yes', employees: 0 });
+  assert.deepEqual(positionRow(POS), { id: 7, name: 'Accountant', salaryBasis:'Position', basic: '15,000.00', allowance: '2,500.50', allowanceNote: 'Taxable, not pensionable', allowanceTaxability:'Taxable', allowancePensionable:'No', pension: 'Yes', employees: 0 });
   const none = positionRow({ ...POS, allowanceMinor: 0, pensionApplies: false, employeeCount: 4 });
   assert.equal(none.allowanceNote, '');
   assert.equal(none.pension, 'No');

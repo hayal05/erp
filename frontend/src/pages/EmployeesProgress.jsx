@@ -24,12 +24,16 @@ export default function EmployeesProgress(){
   const history=useResource('/employees/progress',{page,pageSize:PAGE_SIZE,search:search.trim(),kind:kind||undefined});
   const columns=[
     {key:'recordedOn',header:'Date',className:'nowrap'},
-    {key:'fullName',header:'Employee',render:r=><div><strong>{r.fullName}</strong><small className="muted block">{r.employeeCode}</small></div>},
+    {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee',render:r=><strong>{r.fullName}</strong>},
     {key:'kind',header:'Progress',render:r=><Badge tone={progressTone(r.kind)}>{progressLabel(r.kind)}</Badge>},
-    {key:'fromAssignment',header:'Previous assignment',render:r=>assignmentText(r.fromAssignment)},
-    {key:'toAssignment',header:'New assignment',render:r=>assignmentText(r.toAssignment)},
+    {key:'previousDepartment',header:'Previous department',render:r=>r.fromAssignment?.departmentName??'—'},
+    {key:'previousPosition',header:'Previous position',render:r=>r.fromAssignment?.positionName??r.fromAssignment?.jobTitle??'—'},
+    {key:'previousGrade',header:'Previous job grade',render:r=>r.fromAssignment?.jobGradeName??'—'},
+    {key:'newDepartment',header:'New department',render:r=>r.toAssignment?.departmentName??'—'},
+    {key:'newPosition',header:'New position',render:r=>r.toAssignment?.positionName??r.toAssignment?.jobTitle??'—'},
+    {key:'newGrade',header:'New job grade',render:r=>r.toAssignment?.jobGradeName??'—'},
     {key:'salaryApplied',header:'Salary',render:r=>r.salaryApplied?'New package':'Kept'},
-    {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDetail(r)} aria-label={`Details for ${r.fullName}`}>Details</Button>},
+    {key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDetail(r)} aria-label={`Details for ${r.fullName}`}>Details</Button>},
   ];
   function saved(){setEmployee(null);setPage(1);history.reload();}
   return <section className="stack employees-progress-page">
@@ -51,10 +55,12 @@ function ChooseProgressEmployee({onClose,onChoose}){
   const [search,setSearch]=useState(''),[page,setPage]=useState(1);
   const result=useResource('/employees',{scope:'employees.progress.manage',status:'active',search:search.trim(),page,pageSize:PAGE_SIZE});
   const columns=[
-    {key:'employeeCode',header:'ID'},
+    {key:'employeeCode',header:'Employee ID'},
     {key:'fullName',header:'Employee'},
-    {key:'positionName',header:'Current assignment',render:assignmentText},
-    {key:'actions', align: 'action',header:<span className="sr-only">Choose</span>,render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>},
+    {key:'departmentName',header:'Department',render:r=>r.departmentName??'—'},
+    {key:'positionName',header:'Position',render:r=>r.positionName??r.jobTitle??'—'},
+    {key:'jobGradeName',header:'Job grade',render:r=>r.jobGradeName??'—'},
+    {key:'actions', align: 'action',header:'Choose',render:r=><Button size="sm" disabled={result.loading} onClick={()=>onChoose(r)} aria-label={`Choose ${r.fullName}`}>Choose</Button>},
   ];
   return <Modal open wide title="Choose employee" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
     <div className="stack">

@@ -32,7 +32,7 @@ test('dates: a range or a single day, no time-zone shifting', () => {
 
 test('request row: only pending can be cancelled; HR remarks are carried', () => {
   const base = { id: 7, leaveTypeName: 'Sick leave', startDate: '2026-11-02', endDate: '2026-11-03', days: 2, status: 'pending', decisionRemarks: null };
-  assert.deepEqual(requestRow(base), { id: 7, type: 'Sick leave', dates: 'Mon 2 Nov 2026 – Tue 3 Nov 2026', days: 2, status: 'Pending', tone: 'warn', remarks: '', canCancel: true });
+  assert.deepEqual(requestRow(base), { id: 7, type: 'Sick leave', dates: 'Mon 2 Nov 2026 – Tue 3 Nov 2026', startDate:'Mon 2 Nov 2026', endDate:'Tue 3 Nov 2026', days: 2, status: 'Pending', tone: 'warn', remarks: '', canCancel: true });
   const rejected = requestRow({ ...base, status: 'rejected', decisionRemarks: 'Busy season' });
   assert.deepEqual([rejected.canCancel, rejected.remarks, rejected.status], [false, 'Busy season', 'Rejected']);
   assert.equal(requestRow({ ...base, status: 'approved' }).canCancel, false);

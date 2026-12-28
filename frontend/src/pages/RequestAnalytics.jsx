@@ -14,7 +14,7 @@ const columns=[...mainMetrics,...serviceMetrics].map(([key,header])=>({key,heade
 const rangeLabel=range=>monthLabel(range.fromMonth)+' – '+monthLabel(range.toMonth);
 function Section({title,rows,first,action,comparison}){
   return <section className="card analytics-analysis-table"><header className="row between wrap"><h2>{title}</h2>{action}</header>
-    <PagedCountTable rows={rows} caption={title} columns={[first,...columns,...(comparison?[{key:'change',header:'Request volume change',align:'num',render:r=>percentChange(r.total,r.comparison?.total)??'—'}]:[])]}/>
+    <PagedCountTable rows={rows} caption={title} columns={[...(Array.isArray(first)?first:[first]),...columns,...(comparison?[{key:'change',header:'Request volume change',align:'num',render:r=>percentChange(r.total,r.comparison?.total)??'—'}]:[])]}/>
   </section>;
 }
 export function RequestAnalyticsResults({data,dirty,onReport}){
@@ -50,7 +50,7 @@ export function RequestAnalyticsResults({data,dirty,onReport}){
         action={<Button size="sm" disabled={dirty} onClick={()=>onReport(reportFilters,'requests-register')}>View request register</Button>}/>
     </div>
     <Section title="Request priority breakdown" rows={priorities} comparison={comparisonRange} first={{key:'label',header:'Priority'}}/>
-    <Section title="Request type breakdown" rows={types} comparison={comparisonRange} first={{key:'label',header:'Receiving department · Type'}}/>
+    <Section title="Request type breakdown" rows={types} comparison={comparisonRange} first={[{key:'departmentName',header:'Receiving department'},{key:'requestTypeName',header:'Request type'}]}/>
     <small className="muted analytics-basis">Counts cover requests submitted in the selected period and their current outcomes, including decisions made later. Open = pending, accepted or in progress. Overdue = open with required-by date before today; no due date is not overdue. Completion share = completed ÷ all submissions in the cohort. First decision is acceptance or rejection; completion measures only completed requests. Averages are elapsed calendar hours from recorded status events; missing events are excluded. Department grouping uses receiving department ID and current name, with saved request type names. Comparisons are current outcomes of prior submission cohorts, not historical snapshots. Current month may be incomplete.</small>
   </>;
 }

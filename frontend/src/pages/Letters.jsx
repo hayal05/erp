@@ -46,14 +46,15 @@ export default function Letters(){
  const templates=useResource((manage||configure)&&(tab==='templates'||dialog?.type==='new')?'/letters/templates':null);
  const settings=useResource(configure&&tab==='settings'?'/letters/settings':null);
  const columns=[
-  {key:'employee',header:'Employee',render:r=><><strong>{r.employeeName}</strong><small className="muted block">{r.employeeCode}</small></>},
-  {key:'kind',header:'Letter type / subject',render:r=><><strong>{LETTER_LABELS[r.kind]}</strong><small className="muted block">{r.subject}</small></>},
+  {key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
+  {key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},
+  {key:'subject',header:'Subject'},
   {key:'reference',header:'Reference',render:r=>r.reference||'—'},
   {key:'issuedOn',header:'Issued on',render:r=>r.issuedOn||'—'},
   {key:'status',header:'Status',render:r=><Status value={r.status}/>},
-  {key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'detail',id:r.id})}>{r.canApprove?'Review':r.canEdit?'Edit / view':'View'}</Button>}
+  {key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDialog({type:'detail',id:r.id})}>{r.canApprove?'Review':r.canEdit?'Edit / view':'View'}</Button>}
  ];
- const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions', align: 'action',header:<span className="sr-only">Actions</span>,render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
+ const templateColumns=[{key:'name',header:'Template'},{key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},{key:'version',header:'Version'},{key:'active',header:'Status',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},{key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" onClick={()=>setDialog({type:'template',template:r})}>Edit</Button>}];
  return <section className="stack">
   <PageHeading title="Letters" actions={<SectionTabs label="Letter sections"
    items={[read&&['letters','Letters'],configure&&['templates','Templates'],configure&&['settings','Letterhead']]} value={tab} onChange={setTab}/>}/>

@@ -122,6 +122,7 @@ test('BI cohort totals, weighted durations, comparison and filter drill reconcil
   {month,department_id:2,current_department:'B',request_type_name:'X',priority:'high',status:'rejected',total:1,open:0,overdue:0,decisions:1,decision_seconds:36000,completions:0,completion_seconds:0}
  ],{fromMonth:month,toMonth:month,comparison:'none'},date);
  assert.equal(synthetic.current.averageResponseHours,4);assert.equal(synthetic.current.averageCompletionHours,4);
+ assert.deepEqual(synthetic.types.map(({departmentName,requestTypeName})=>[departmentName,requestTypeName]),[['A','X'],['B','X']]);
 });
 
 test('exports preserve full filtered results, accurate units and omit private content; saved views recheck scope',async()=>{

@@ -44,15 +44,19 @@ export function positionServerFields(fields = {}) {
 }
 
 // "Taxable, pensionable" / "Not taxable, not pensionable" / "None" when there is no allowance.
-export function allowanceNote(p) {
+export function allowanceTaxability(p) {
   if (!p.allowanceMinor) return '';
   const tax = p.allowances ? (allowanceTotals(p.allowances).taxableAllowanceMinor===p.allowanceMinor?'Taxable':allowanceTotals(p.allowances).taxableAllowanceMinor===0?'Not taxable':'Mixed taxability') : p.allowanceTaxable?'Taxable':'Not taxable';
-  return `${tax}, ${p.allowancePensionable ? 'pensionable' : 'not pensionable'}`;
+  return tax;
+}
+export function allowanceNote(p) {
+  const tax=allowanceTaxability(p);
+  return tax ? `${tax}, ${p.allowancePensionable ? 'pensionable' : 'not pensionable'}` : '';
 }
 
 export const positionRow = (p) => ({
-  id: p.id, name: p.name, basic: p.requiresJobGrade ? 'By grade' : formatMoney(p.basicMinor), allowance: p.requiresJobGrade ? (p.allowances?.length ? `${formatMoney(p.allowanceMinor)} + grade` : 'By grade') : formatMoney(p.allowanceMinor), allowanceNote: allowanceNote(p), ...(p.allowances==null?{}:{allowances:p.allowances}),
-  ...(p.benefits==null?{}:{benefit:p.requiresJobGrade ? (p.benefits.length ? `${formatMoney(allowanceTotals(p.benefits).allowanceMinor)} + grade` : 'By grade') : formatMoney(allowanceTotals(p.benefits).allowanceMinor)}),
+  id: p.id, name: p.name, salaryBasis: p.requiresJobGrade ? 'Job grade' : 'Position', basic: p.requiresJobGrade ? '—' : formatMoney(p.basicMinor), allowance: p.requiresJobGrade&&!p.allowances?.length ? '—' : formatMoney(p.allowanceMinor), allowanceNote: allowanceNote(p), allowanceTaxability: allowanceTaxability(p)||'—', allowancePensionable: p.allowanceMinor ? (p.allowancePensionable?'Yes':'No') : '—', ...(p.allowances==null?{}:{allowances:p.allowances}),
+  ...(p.benefits==null?{}:{benefit:p.requiresJobGrade&&!p.benefits.length ? '—' : formatMoney(allowanceTotals(p.benefits).allowanceMinor)}),
   pension: p.pensionApplies ? 'Yes' : 'No', employees: p.employeeCount ?? 0,
 });
 

@@ -68,7 +68,7 @@ export default function Departments() {
     { key: 'name', header: 'Department', render: (r) => <strong><WorkspaceLink to={`/hr/departments/${r.id}`}>{r.name}</WorkspaceLink></strong> },
     { key: 'positions', header: 'Positions', align: 'num' },
     { key: 'employees', header: 'Employees', align: 'num' },
-    { key: 'actions', align: 'action', header: <span className="sr-only">Actions</span>, className: 'nowrap', render: (r) => {
+    { key: 'actions', align: 'action', header:'Actions', className: 'nowrap', render: (r) => {
       const dept = data.items.find((d) => d.id === r.id);
       return (
         <RowActions label={`Actions for ${r.name}`} actions={[

@@ -60,7 +60,7 @@ test('error messages never contain the raw server text, a token or a photo id', 
 
 test('history rows use company-time strings as they are', () => {
   assert.deepEqual(historyRow({ id: 3, workDate: '2026-10-27', checkInTime: '09:10', checkOutTime: null, status: 'late', lateMinutes: 10, corrected: true }),
-    { id: 3, date: 'Tue 27 Oct 2026', checkIn: '09:10', checkOut: '—', status: 'Late (10 min)', tone: 'warn', corrected: true });
+    { id: 3, date: 'Tue 27 Oct 2026', checkIn: '09:10', checkOut: '—', status: 'Late', lateMinutes: 10, tone: 'warn', corrected: true });
   assert.equal(historyRow({ id: 1, workDate: '2026-10-26', status: 'absent', lateMinutes: 0 }).checkIn, '—');
 });
 

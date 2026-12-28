@@ -40,9 +40,9 @@ export default function History() {
     { key: 'date', header: 'Date', className: 'nowrap' },
     { key: 'checkIn', header: 'In', className: 'nowrap' },
     { key: 'checkOut', header: 'Out', className: 'nowrap' },
-    { key: 'status', header: 'Status', render: (r) => (
-      <span className="portal-attendance-status"><Badge tone={r.tone}>{r.status}</Badge>{r.corrected && <small className="muted">Adjusted by HR</small>}</span>
-    ) },
+    { key: 'status', header: 'Status', render: r => <Badge tone={r.tone}>{r.status}</Badge> },
+    { key: 'lateMinutes', header: 'Late (minutes)', align: 'num', render: r => r.lateMinutes ?? '—' },
+    { key: 'corrected', header: 'Correction', render: r => r.corrected ? 'Adjusted by HR' : '—' },
   ];
 
   return (

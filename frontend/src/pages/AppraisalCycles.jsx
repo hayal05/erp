@@ -16,7 +16,7 @@ const PAGE_SIZE = 20;
 const kinds = [{ value: 'quarterly', label: 'Quarterly' }, { value: 'annual', label: 'Annual' }, { value: 'custom', label: 'Custom' }];
 const base = '/appraisals/cycles';
 const emptyCycle = { name: '', kind: 'quarterly', startsOn: '', endsOn: '', dueOn: '' };
-const template = row => row.templateName ? `${row.templateName} · v${row.templateVersion}` : '—';
+const templateColumns = [{key:'templateName',header:'Published template',render:row=>row.templateName||'—'},{key:'templateVersion',header:'Template version',render:row=>row.templateVersion? `v${row.templateVersion}`:'—'}];
 
 export default function AppraisalCycles() {
   const [page, setPage] = useState(1);
@@ -105,7 +105,7 @@ function AssignmentEditor({ data, path, onClose, onSaved, loading }) {
   function assign() {
     if (!employee || !reviewer) return;
     setItems(current => [...current.filter(row => row.employeeId !== employee.id), {
-      employeeId: employee.id, employee: employee.name, reviewerId: reviewer.id, reviewer: reviewer.name,
+      employeeId: employee.id, employeeCode: employee.employeeCode, employee: employee.name, reviewerId: reviewer.id, reviewer: reviewer.name,
     }]);
     setChanged(true);
     setEmployee(null);
@@ -139,8 +139,8 @@ function AssignmentEditor({ data, path, onClose, onSaved, loading }) {
       </div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <Table caption="Cycle assignments" rowKey="employeeId" rows={items} empty="No employees assigned" columns={[
-        { key: 'employee', header: 'Employee' }, { key: 'reviewer', header: 'Reviewer' },
-        ...(cycle.openedAt ? [{ key: 'templateName', header: 'Published template', render: template }] : [
+        { key: 'employeeCode', header: 'Employee ID', render: row => row.employeeCode??'—' }, { key: 'employee', header: 'Employee' }, { key: 'reviewer', header: 'Reviewer' },
+        ...(cycle.openedAt ? templateColumns : [
           { key: 'remove', align: 'action', header: 'Actions', render: row => <Button size="sm" disabled={disabled}
             onClick={() => { setItems(current => current.filter(item => item.employeeId !== row.employeeId)); setChanged(true); }}>Remove</Button> },
         ]),
@@ -153,13 +153,13 @@ function AssignmentChoice({ path, label, value, onChange, disabled }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const result = useResource(path, { page, search, pageSize: PAGE_SIZE });
-  const items = (result.data?.items ?? []).map(item => ({ id: Number(item.id), name: item.name ?? `${item.fullName} · ${item.employeeCode}` }));
+  const items = (result.data?.items ?? []).map(item => ({ id: Number(item.id), name: item.name ?? item.fullName, employeeCode: item.employeeCode, label: item.name ?? [item.fullName,item.employeeCode].filter(Boolean).join(' · ') }));
   const options = value && !items.some(item => item.id === value.id) ? [value, ...items] : items;
   return <div className="stack">
     {(search || result.data?.total > PAGE_SIZE) && <Field type="search" label={`Search ${label.toLowerCase()}`} placeholder={`Search ${label.toLowerCase()}`}
       maxLength={120} value={search} disabled={disabled} onChange={event => { setSearch(event.target.value); setPage(1); }} />}
     <Field as="select" label={label} placeholder={`Choose ${label.toLowerCase()}`}
-      value={value?.id ?? ''} options={options.map(item => ({ value: item.id, label: item.name }))}
+      value={value?.id ?? ''} options={options.map(item => ({ value: item.id, label: item.label }))}
       disabled={disabled || result.loading || !!result.error}
       onChange={event => onChange(options.find(item => String(item.id) === event.target.value) ?? null)} />
     {result.error && <ResourceState error={result.error} onRetry={result.reload} />}
@@ -177,7 +177,7 @@ export function MyAppraisalAssignments() {
       error={assignments.error} onRetry={assignments.reload} empty="No appraisal assignments" columns={[
         { key: 'employeeCode', header: 'Employee ID' }, { key: 'employee', header: 'Employee' },
         { key: 'cycle', header: 'Cycle' }, { key: 'dueOn', header: 'Deadline' },
-        { key: 'templateName', header: 'Template', render: template },
+        ...templateColumns,
         { key: 'status', header: 'Status' },
         { key: 'action', align: 'action', header: 'Action', render: row => <Button size="sm" onClick={() => setSelected(row)}>
           {['Submitted','Approved'].includes(row.status) ? 'View' : 'Review'}

@@ -39,7 +39,8 @@ function AccessList(){
   <Table caption="Employee access" columns={[
    {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Name'},{key:'username',header:'Username'},{key:'department',header:'Department'},{key:'position',header:'Position'},
    {key:'active',header:'Account',render:r=><Badge tone={r.active?'ok':'neutral'}>{r.active?'Active':'Inactive'}</Badge>},
-   {key:'accessRoles',header:'Additional access',render:r=><span className="access-role-list">{(r.accessRoles.length||r.customRoles?.length)?[...r.accessRoles,...(r.customRoles??[])].map(role=><Badge key={role} tone="info">{roleName(role)}</Badge>):<span className="muted">Employee only</span>}</span>},
+   {key:'accessRoles',header:'Standard roles',render:r=><span className="access-role-list">{r.accessRoles?.length?r.accessRoles.map(role=><Badge key={role} tone="info">{roleName(role)}</Badge>):<span className="muted">{r.customRoles?.length?'—':'Employee only'}</span>}</span>},
+   {key:'customRoles',header:'Custom roles',render:r=><span className="access-role-list">{r.customRoles?.length?r.customRoles.map(role=><Badge key={role} tone="info">{roleName(role)}</Badge>):'—'}</span>},
    {key:'actions', align: 'action',header:'Actions',render:r=><Button size="sm" aria-label={`${canManage?'Manage':'View'} access for ${r.fullName}`} onClick={()=>setSelected(r)}>{canManage?'Manage':'View'}</Button>},
   ]} rows={data.items} loading={data.loading} error={data.error} onRetry={refresh} empty="No registered employees found" />
   <Pager page={page} pageSize={SIZE} total={data.total} onPage={setPage} loading={data.loading} error={data.error}/>
@@ -83,7 +84,9 @@ function AccessDialog({employee,onClose,onChanged}){
   <Table caption="Grant and revocation history" columns={[
    {key:'role',header:'Access',render:r=><Badge tone="info">{roleName(r.role)}</Badge>},{key:'grantedBy',header:'Granted by'},{key:'grantedAt',header:'Granted on',render:r=>stamp(r.grantedAt)},
    {key:'revokedBy',header:'Revoked by',render:r=>r.revokedBy||'—'},{key:'revokedAt',header:'Revoked on',render:r=>stamp(r.revokedAt)},{key:'revokeReason',header:'Reason',render:r=>r.revokeReason?<details className="access-reason"><summary>View reason</summary><p>{r.revokeReason}</p></details>:'—'},
-   {key:'actions',header:'Status',render:r=>r.revokedAt?<Badge>Revoked</Badge>:r.role==='admin'?<Badge tone="ok">Active (protected)</Badge>:!canManage?<Badge tone="ok">Active</Badge>:<Button size="sm" disabled={busy} onClick={()=>{setRevoke(r);setReason('');setError('');}}>Revoke {roleName(r.role)}</Button>},
+   {key:'status',header:'Status',render:r=>r.revokedAt?<Badge>Revoked</Badge>:<Badge tone="ok">Active</Badge>},
+   {key:'protected',header:'Protected',render:r=>r.role==='admin'?'Yes':'—'},
+   ...(canManage?[{key:'actions',header:'Actions',align:'action',render:r=>!r.revokedAt&&r.role!=='admin'?<Button size="sm" disabled={busy} onClick={()=>{setRevoke(r);setReason('');setError('');}}>Revoke {roleName(r.role)}</Button>:null}]:[]),
   ]} rows={history.items} loading={history.loading} error={history.error} onRetry={refresh} empty="No access grants recorded"/>
   {(history.total>HISTORY_SIZE||page>1)&&<Pager page={page} pageSize={HISTORY_SIZE} total={history.total} onPage={setPage} loading={history.loading} error={history.error} disabled={busy}/>}
   </details></>}
