@@ -1,6 +1,7 @@
 import { PageHeading, PageToolbar } from '../components/PageLayout.jsx';
 import {useLocation} from 'react-router-dom';
 import {positiveId} from './dashboardIssueLinks.js';
+import {ProposedProfilePhoto} from './EmployeeProfilePhoto.jsx';
 import AttachmentDownload from '../components/AttachmentDownload.jsx';
 import {usePageRefresh} from '../api/pageRefresh.jsx';
 import {useEffect,useState} from 'react';
@@ -74,7 +75,7 @@ export default function Approvals(){
     {selected.reviewed_at&&<><div><dt>Reviewed by</dt><dd>{selected.reviewer_name}</dd></div><div><dt>Reviewed on</dt><dd>{when(selected.reviewed_at)}</dd></div></>}
    </dl>
    {selected.review_reason&&<p className="approval-value"><span className="muted">Review note: </span>{selected.review_reason}</p>}
-   {selected.status==='pending'&&selected.payload_preview?.fileBase64&&(selected.canReview||selected.canCancel)&&<div><AttachmentDownload path={`/change-requests/${selected.id}/attachment`} fileName={selected.payload_preview.fileName} disabled={busy}>Download proposed file</AttachmentDownload></div>}
+   {selected.status==='pending'&&selected.payload_preview?.fileBase64&&(selected.canReview||selected.canCancel)&&(/^\/api\/employees\/\d+\/photo$/.test(selected.path)?<ProposedProfilePhoto path={`/change-requests/${selected.id}/photo`}/>:<div><AttachmentDownload path={`/change-requests/${selected.id}/attachment`} fileName={selected.payload_preview.fileName} disabled={busy}>Download proposed file</AttachmentDownload></div>)}
    <section className="stack approval-proposal"><h3>Proposed changes</h3><ProposedValues value={selected.payload_preview}/></section>
    {error&&<p className="form-error" role="alert">{error}</p>}
    {(selected.canReview||selected.canCancel)&&<Field as="textarea" rows={2} label="Review note" hint={selected.canReview?'Required to reject.':undefined} value={reason} maxLength={1000} onChange={e=>setReason(e.target.value)} disabled={busy}/>}

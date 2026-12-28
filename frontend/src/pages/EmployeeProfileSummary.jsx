@@ -1,5 +1,5 @@
 import {Badge} from '../components/Table.jsx';
-import {initials} from '../components/hrNav.js';
+import {ProfilePortrait} from './EmployeeProfilePhoto.jsx';
 import {employeeStatusLabel,employeeStatusTone} from './employeeStatus.js';
 
 // Table-style definition list: each cell contains a label and its full value.
@@ -15,9 +15,9 @@ export function ProfileFacts({items,emptyLabel='Not provided'}){
  </dl>;
 }
 
-export function ProfileIdentity({profile,position,department}){
+export function ProfileIdentity({profile,position,department,photoPath,allowPhotoEdit=false,onPhotoSaved}){
  return <header className="card employee-profile-hero">
-  <div className="employee-profile-avatar" aria-hidden="true">{initials(profile.fullName)}</div>
+  <ProfilePortrait key={photoPath||profile.employeeCode} profile={profile} path={photoPath} allowEdit={allowPhotoEdit} onSaved={onPhotoSaved}/>
   <div className="employee-profile-identity">
    <div className="row employee-profile-name">
     <h2>{profile.fullName}</h2><Badge tone={employeeStatusTone(profile)}>{employeeStatusLabel(profile)}</Badge>

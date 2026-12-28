@@ -26,7 +26,7 @@ const extraExports={
  'IncomeTaxTab.jsx':['TaxBase','BracketEditor','Preview'],'PensionTab.jsx':['PensionForm'],
  'OtherTaxesTab.jsx':['OtherTaxDialog'],'DeductionsTab.jsx':['DeductionDialog'],
  'Settlements.jsx':['PaymentForm','SettlementDetails'],'Vacancies.jsx':['VacancyEditor','Applications','ApplicantProfile','CandidateProfile'],
- 'Announcements.jsx':['AnnouncementEditor'],'AccessManagement.jsx':['AccessDialog'],
+ 'Announcements.jsx':['AnnouncementEditor'],'EmployeeProfilePhoto.jsx':['PhotoEditor'],'AccessManagement.jsx':['AccessDialog'],
  'Letters.jsx':['NewLetter'],
  'StaffLoans.jsx':['EmployeePicker'],
  'DepartmentRequests.jsx':['MyRequests','NewRequest','RequestDetail','DepartmentTypes','TypeEditor','TypePicker','DepartmentPicker','RequestHistory','RequestActionForm'],
@@ -1052,6 +1052,19 @@ try{
  globalThis.__compactReview.calls=undefined;
  if(previousCandidateProfile===undefined)delete fixtures[candidateResource];else fixtures[candidateResource]=previousCandidateProfile;
  if(previousCandidateAttachments===undefined)delete fixtures[candidateAttachments];else fixtures[candidateAttachments]=previousCandidateAttachments;
+ const photoProps={profile:{...adminProfile,canManage:true,photoVersion:0},onPhotoSaved(){}};
+ const emptyPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',photoProps);
+ assert.ok(emptyPhoto.includes('Upload photo')&&emptyPhoto.includes('employee-profile-avatar'),'A missing photo retains initials and permits upload for managers');
+ const existingPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,profile:{...photoProps.profile,photoVersion:1}});
+ assert.ok(existingPhoto.includes('Change photo'),'An existing portrait can be replaced');
+ const readOnlyPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,readOnly:true,profile:{...photoProps.profile,photoVersion:1}});
+ assert.ok(!readOnlyPhoto.includes('Change photo')&&!readOnlyPhoto.includes('Upload photo'),'Vacancy review cannot edit a portrait');
+ const restrictedPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,profile:{...photoProps.profile,canManage:false,photoVersion:1}});
+ assert.ok(!restrictedPhoto.includes('Change photo'),'Read-only managers cannot edit photos');
+ const portalPhoto=await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,profile:{...ownProfile,photoVersion:1}},'/portal/profile');
+ assert.ok(!portalPhoto.includes('Change photo')&&!portalPhoto.includes('Upload photo'),'Self-service portrait is view-only');
+ const photoEditor=await render('pages/EmployeeProfilePhoto.jsx','PhotoEditor',{profile:photoProps.profile,path:'/employees/1/photo',onClose(){},onSaved(){}});
+ assert.ok(photoEditor.includes('Upload profile photo')&&photoEditor.includes('type="file"')&&photoEditor.includes('accept=".jpg,.jpeg,.png,.webp"')&&photoEditor.includes('Save photo'),'Photo editor lacks file selection or saving controls');
  const restrictedProfile=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,canManage:false}});
  assert.ok(!restrictedProfile.includes('attachment-draft')&&!restrictedProfile.includes('type="file"'),'Out-of-management-scope viewer must not see an upload row');
  

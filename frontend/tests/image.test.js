@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitWithin, compressToTarget, describeCameraError, PREFERRED_BYTES } from '../src/api/image.js';
+import { fitWithin, compressToTarget, describeCameraError, PREFERRED_BYTES, prepareProfilePhoto, PROFILE_PHOTO_SOURCE_LIMIT } from '../src/api/image.js';
 
 // Fake encoder: size grows with pixels and quality, like a JPEG.
 const fake = (k) => async (w, h, q) => ({ size: Math.round(w * h * q * k), w, h, q });
@@ -42,4 +42,33 @@ test('describeCameraError gives friendly text and hides raw errors', () => {
   assert.match(describeCameraError({ name: 'NotReadableError' }), /busy/);
   assert.match(describeCameraError(new Error('unsupported')), /secure/);
   assert.doesNotMatch(describeCameraError({ name: 'Weird', message: 'secret detail' }), /secret/);
+});
+
+test('profile photo chooser rejects unsupported or oversized source files before decoding',async()=>{
+ await assert.rejects(prepareProfilePhoto({size:0,name:'portrait.jpg',type:'image/jpeg'}),/10 MB/);
+ await assert.rejects(prepareProfilePhoto({size:PROFILE_PHOTO_SOURCE_LIMIT+1,name:'portrait.jpg',type:'image/jpeg'}),/10 MB/);
+ await assert.rejects(prepareProfilePhoto({size:200,name:'document.pdf',type:'application/pdf'}),/JPG, PNG or WebP/);
+ await assert.rejects(prepareProfilePhoto({size:200,name:'fake.jpg',type:'text/html'}),/JPG, PNG or WebP/);
+});
+
+test('profile photo preparation decodes, scales and re-encodes a selected image as JPEG',async t=>{
+ const originalImage=globalThis.Image,originalDocument=globalThis.document;
+ const source=Object.assign(new Blob(['synthetic png input'],{type:'image/png'}),{name:'portrait.png'});
+ let drawn,encoded;
+ const origRevoke=URL.revokeObjectURL.bind(URL);
+ const revoke=t.mock.method(URL,'revokeObjectURL',url=>origRevoke(url));
+ globalThis.Image=class {naturalWidth=2000;naturalHeight=1500;async decode(){}};
+ globalThis.document={createElement:tag=>{
+  assert.equal(tag,'canvas');
+  const canvas={width:0,height:0,getContext:()=>({fillRect(){},drawImage(_image,x,y,w,h){drawn={x,y,w,h};}}),toBlob(callback,type,quality){
+   encoded={type,quality,width:canvas.width,height:canvas.height};callback(new Blob([new Uint8Array(8192)],{type}));
+  }};
+  return canvas;
+ }};
+ try{
+  const photo=await prepareProfilePhoto(source);
+  assert.equal(photo.type,'image/jpeg');assert.equal(photo.size,8192);
+  assert.deepEqual(drawn,{x:0,y:0,w:960,h:720});assert.equal(encoded.width,960);assert.equal(encoded.height,720);
+  assert.equal(encoded.type,'image/jpeg');assert.equal(revoke.mock.callCount(),1);
+ }finally{if(originalImage===undefined)delete globalThis.Image;else globalThis.Image=originalImage;if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;}
 });

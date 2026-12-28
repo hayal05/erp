@@ -1,4 +1,4 @@
-import {employeeParamScope} from '../services/accessScope.js';
+import {employeeParamScope,assertEmployeeScope} from '../services/accessScope.js';
 import {approvalTransaction,APPROVED_EXECUTION} from '../services/approvalExecution.js';
 import express,{Router} from 'express';
 import {query,withTransaction} from '../db/pool.js';
@@ -12,9 +12,41 @@ import {pageOffset,pageResult} from '../services/sql.js';
 import {audit} from '../services/audit.js';
 import {attachmentStore} from '../services/attachmentStore.js';
 import {attachmentListQuery,attachmentParams,parseAttachment,sendAttachment,MAX_ATTACHMENT_BASE64} from '../services/employeeAttachments.js';
+import {parseEmployeePhoto,sendEmployeePhoto,MAX_EMPLOYEE_PHOTO_BASE64} from '../services/employeePhotos.js';
 export const attachmentDeps={store:attachmentStore};
 const router=Router();router.use(noStore,requirePermission('employees.read'));router.param('id',employeeParamScope({query}));
 const exists=async(db,id)=>{if(!(await db.query('SELECT id FROM employees WHERE id=$1',[id])).rows.length)throw new HttpError(404,'Employee not found','not_found');};
+// Portraits are scoped like employee documents, but are not attachment rows.
+router.get('/:id/photo',validate(idParams,'params'),wrap(async(req,res)=>{
+ const photo=await withTransaction(async db=>{
+  await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  await assertEmployeeScope(db,req.user,'employees.read',req.params.id);
+  return (await db.query('SELECT content FROM employee_profile_photos WHERE employee_id=$1',[req.params.id])).rows[0];
+ });
+ if(!photo)throw new HttpError(404,'Profile photo not found','not_found');
+ sendEmployeePhoto(res,photo.content);
+}));
+router.put('/:id/photo',requirePermission('employees.manage'),validate(idParams,'params'),express.json({limit:MAX_EMPLOYEE_PHOTO_BASE64+4096}),wrap(async(req,res,next)=>{
+ const {version,bytes}=parseEmployeePhoto(req.body);
+ await assertEmployeeScope({query},req.user,'employees.manage',req.params.id);
+ const {rows:[current]}=await query('SELECT version FROM employee_profile_photos WHERE employee_id=$1',[req.params.id]);
+ if((current?.version??0)!==version)throw new HttpError(409,'The profile photo has changed. Reload and try again.','conflict');
+ req.body={version,fileBase64:bytes.toString('base64'),byteSize:bytes.length};next();
+}),approvalWrap(async(req,res)=>{
+ const {version,bytes}=parseEmployeePhoto(req.body);
+ const saved=await withTransaction(async db=>{
+  // Lock the employee even on the first upload, when no portrait row exists yet.
+  await db.query('SELECT id FROM employees WHERE id=$1 FOR UPDATE',[req.params.id]);
+  await assertEmployeeScope(db,req.user,'employees.manage',req.params.id);
+  const {rows:[current]}=await db.query('SELECT version FROM employee_profile_photos WHERE employee_id=$1',[req.params.id]);
+  if((current?.version??0)!==version)throw new HttpError(409,'The profile photo has changed. Reload and try again.','conflict');
+  const {rows:[photo]}=await db.query(`INSERT INTO employee_profile_photos(employee_id,content,updated_by)
+   VALUES($1,$2,$3) ON CONFLICT(employee_id) DO UPDATE SET content=EXCLUDED.content,updated_by=EXCLUDED.updated_by,
+   updated_at=now(),version=employee_profile_photos.version+1 RETURNING version`,[req.params.id,bytes,req.user.id]);
+  await audit(db,{actorId:req.user.id,action:'employee.photo.update',entityType:'employee',entityId:req.params.id,details:{byteSize:bytes.length}});
+  return {photoVersion:photo.version};
+ });res.json(saved);
+}));
 router.get('/:id/attachments',validate(idParams,'params'),validate(attachmentListQuery,'query'),wrap(async(req,res)=>{
  res.json(await withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');await exists(db,req.params.id);

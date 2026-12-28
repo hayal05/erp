@@ -42,7 +42,7 @@ export async function assertEmployeeChangeScope(db,user,path,body={},permission=
  if(!hasPermission(user,permission))throw new HttpError(403,'This activity is not allowed','forbidden');
  if(permissionScope(user,permission)===null)return;
  if(path==='/api/employees'){assertDepartmentScope(user,permission,body.departmentId);return;}
- const match=path.match(/^\/api\/employees\/(\d+)(?:\/(?:activate|deactivate|suspend|terminate|resign|attachments|progress))?$/);
+ const match=path.match(/^\/api\/employees\/(\d+)(?:\/(?:activate|deactivate|suspend|terminate|resign|attachments|photo|progress))?$/);
  if(!match)throw new HttpError(403,'This company-wide change requires All employees scope','forbidden');
  const id=Number(match[1]);await assertEmployeeScope(db,user,permission,id);
  if(Object.hasOwn(body,'departmentId')){

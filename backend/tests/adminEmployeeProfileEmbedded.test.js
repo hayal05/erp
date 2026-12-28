@@ -40,6 +40,7 @@ before(async()=>{
  legacyProposalId=Number((await q(`INSERT INTO change_requests(requester_id,department,permission,method,path,payload_cipher,payload_preview,fingerprint,dedupe_key)
   VALUES($1,$2,$3,'POST',$4,$5,$6,$7,$8) RETURNING id`,[hrUserId,policy.department,policy.permission,path,encrypt(body),preview(body),await fingerprint({query:q},policy,body),dedupe('POST',path,body)])).rows[0].id);
  await db.exec(await fs.readFile(new URL('050_attachment_document_types.sql',dir),'utf8'));
+ await db.exec(await fs.readFile(new URL('057_employee_profile_photos.sql',dir),'utf8'));
  
 });
 after(()=>db.close());
@@ -144,6 +145,60 @@ test('independent incoming and outgoing proposals can both be approved without m
  const outgoing=await hr.post(`/api/employees/${target}/attachments`).send(fileBody({direction:'outgoing',fileName:'Concurrent outgoing.pdf'}));
  assert.equal(incoming.status,202);assert.equal(outgoing.status,202);
  for(const id of [incoming.body.requestId,outgoing.body.requestId]){const approved=await admin.post(`/api/change-requests/${id}/approve`).send({});assert.equal(approved.status,200,JSON.stringify(approved.body));}
+});
+test('private employee portraits support preview, approved replacement, versioning and isolated access',async()=>{
+ const path=`/api/employees/${legacy}/photo`,profilePath=`/api/employees/${legacy}/profile`;
+ const first=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAYABgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzeiiivsT5EKKKKACiiigAooooA//Z','base64'),second=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAYABgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDAooorzzxQooooAKKKKACiiigD/9k=','base64');
+ const payload=(bytes,version)=>({fileBase64:bytes.toString('base64'),version});
+ const read=async(client,url,bytes)=>{
+  const r=await client.get(url);assert.equal(r.status,200,JSON.stringify(r.body));
+  assert.equal(r.headers['cache-control'],'no-store');assert.match(r.headers['content-type'],/^image\/jpeg/);
+  assert.deepEqual(r.body,bytes);
+ };
+ assert.equal((await hr.get(profilePath)).body.photoVersion,0);
+ assert.equal((await hr.get(path)).status,404);
+ assert.equal((await plain.get(path)).status,403);assert.equal((await request(app).get(path)).status,401);
+ assert.equal((await finance.put(path).send(payload(first,0))).status,403);
+ assert.equal((await admin.put(path).send(payload(Buffer.from('<html>bad</html>'),0))).status,400);
+ assert.equal((await admin.put(path).send(payload(first.subarray(0,-2),0))).status,400);
+ const oversizedFrame=Buffer.from(first),sof=oversizedFrame.indexOf(Buffer.from([0xff,0xc0]));oversizedFrame.writeUInt16BE(1200,sof+7);
+ assert.equal((await admin.put(path).send(payload(oversizedFrame,0))).status,400);
+ assert.equal((await admin.put(path).send(payload(Buffer.alloc(200*1024+1),0))).status,413);
+ const uploaded=await admin.put(path).send(payload(first,0));assert.equal(uploaded.status,200,JSON.stringify(uploaded.body));assert.equal(uploaded.body.photoVersion,1);
+ assert.equal((await admin.get(profilePath)).body.photoVersion,1);
+ assert.doesNotMatch(JSON.stringify((await hr.get(profilePath)).body),/fileBase64|content.*base64/);
+ await read(hr,path,first);await read(finance,path,first);
+ // A read-only grant for a different employee must not reveal this portrait.
+ const {rows:[subject]}=await q("SELECT id AS user_id FROM users WHERE username='plain.profile'");
+ const {rows:[role]}=await q("INSERT INTO custom_access_roles(name,activities,permissions,created_by,updated_by) VALUES('Scoped portrait viewer',ARRAY['employees.read'],ARRAY['employees.read'],$1,$1) RETURNING id",[root]);
+ const {rows:[grant]}=await q("INSERT INTO custom_access_grants(user_id,role_id,scope_type,employee_ids,granted_by) VALUES($1,$2,'employees',$3,$4) RETURNING id",[subject.user_id,role.id,[target],root]);
+ try{
+  const scoped=await signIn(app,{username:'plain.profile',password});
+  assert.equal((await scoped.get(path)).status,404);
+  assert.equal((await scoped.get(profilePath)).status,404);
+  assert.equal((await scoped.put(path).send(payload(second,1))).status,404);
+ }finally{await q("UPDATE custom_access_grants SET revoked_at=now(),revoked_by=$2,revoke_reason='Portrait test complete' WHERE id=$1",[grant.id,root]);}
+ const owner=await signIn(app,{username:'legacy.profile',password});
+ assert.equal((await owner.get('/api/profile')).body.photoVersion,1);await read(owner,'/api/profile/photo',first);
+ assert.equal((await plain.get('/api/profile/photo?employeeId='+legacy)).status,404);
+ assert.equal((await owner.get(`/api/employees/${legacy}/photo`)).status,403);
+ assert.equal((await admin.put(path).send(payload(second,0))).status,409);
+ const pending=await hr.put(path).send(payload(second,1));assert.equal(pending.status,202,JSON.stringify(pending.body));
+ const id=pending.body.requestId,proposal=await admin.get(`/api/change-requests/${id}`);
+ assert.equal(proposal.body.payload_preview.fileBase64,'[protected]');assert.ok(!JSON.stringify(proposal.body).includes(second.toString('base64').slice(0,80)));
+ await read(admin,`/api/change-requests/${id}/photo`,second);
+ assert.equal((await finance.get(`/api/change-requests/${id}/photo`)).status,404);
+ await read(hr,path,first);
+ const approve=await admin.post(`/api/change-requests/${id}/approve`).send({});assert.equal(approve.status,200,JSON.stringify(approve.body));
+ assert.equal((await admin.get(profilePath)).body.photoVersion,2);await read(owner,'/api/profile/photo',second);
+ assert.equal((await admin.get(`/api/change-requests/${id}/photo`)).status,404);
+ const log=(await q("SELECT details FROM audit_logs WHERE entity_type='employee' AND entity_id=$1 AND action='employee.photo.update' ORDER BY id DESC",[String(legacy)])).rows[0];
+ assert.deepEqual(log.details,{byteSize:second.length});
+ assert.equal((await q('SELECT count(*)::int n FROM employee_profile_photos WHERE employee_id=$1',[legacy])).rows[0].n,1);
+ // Competing proposals against the same portrait version cannot silently replace a newer photo.
+ const stale=await hr.put(path).send(payload(first,2));assert.equal(stale.status,202);
+ assert.equal((await admin.put(path).send(payload(first,2))).status,200);
+ assert.equal((await admin.post(`/api/change-requests/${stale.body.requestId}/approve`).send({})).status,409);
 });
 test('anonymous, ordinary employees, invalid IDs/pages and locked sessions cannot access admin profiles',async()=>{
  const path=`/api/employees/${target}/profile`;
