@@ -1054,9 +1054,11 @@ try{
  if(previousCandidateAttachments===undefined)delete fixtures[candidateAttachments];else fixtures[candidateAttachments]=previousCandidateAttachments;
  const photoProps={profile:{...adminProfile,canManage:true,photoVersion:0},onPhotoSaved(){}};
  const emptyPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',photoProps);
- assert.ok(emptyPhoto.includes('Upload photo')&&emptyPhoto.includes('employee-profile-avatar'),'A missing photo retains initials and permits upload for managers');
+ assert.match(emptyPhoto,/<div class="employee-photo-frame employee-photo-frame-editable"><div class="employee-profile-avatar" aria-hidden="true">[^<]+<\/div><button type="button" class="employee-photo-edit" aria-label="Upload photo" title="Upload photo"><svg[^>]*>[\s\S]*?<\/svg><\/button><\/div>/,'Upload must be an accessible, icon-only camera control attached to the avatar');
+ assert.ok(!emptyPhoto.includes('>Upload photo<'),'No photo text button below the avatar');
  const existingPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,profile:{...photoProps.profile,photoVersion:1}});
- assert.ok(existingPhoto.includes('Change photo'),'An existing portrait can be replaced');
+ assert.match(existingPhoto,/<button type="button" class="employee-photo-edit" aria-label="Change photo" title="Change photo"><svg/,'An existing portrait uses the same camera control');
+ assert.ok(!existingPhoto.includes('>Change photo<'));
  const readOnlyPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,readOnly:true,profile:{...photoProps.profile,photoVersion:1}});
  assert.ok(!readOnlyPhoto.includes('Change photo')&&!readOnlyPhoto.includes('Upload photo'),'Vacancy review cannot edit a portrait');
  const restrictedPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,profile:{...photoProps.profile,canManage:false,photoVersion:1}});
