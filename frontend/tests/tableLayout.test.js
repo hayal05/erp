@@ -75,3 +75,53 @@ test('desktop pagination uses half-height controls without shrinking touch or st
   assert.equal(rule('.pager .pager-controls',media).gap,'8px');
   assert.equal(rule('.pager .pager-controls > .btn.pager-page',media)['padding-inline'],'2px');
 });
+
+test('screen tables scroll within their wrapper and size columns to unwrapped content', () => {
+  const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+  const rule=(selector,media='screen')=>{
+    let result;css.walkRules(r=>{if(r.selector===selector&&(media?r.parent.name==='media'&&r.parent.params===media:r.parent.type==='root'))result=r;});
+    assert.ok(result,selector);
+    return Object.fromEntries(result.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  };
+  const wrapper=rule('.table-wrap');
+  assert.equal(wrapper.width,'100%');
+  assert.equal(wrapper['min-width'],'0');
+  assert.equal(wrapper['max-width'],'100%');
+  assert.equal(wrapper['overflow-x'],'auto');
+  assert.equal(wrapper['overscroll-behavior-inline'],'contain');
+  assert.equal(rule('.table',null).width,'100%');
+  assert.equal(rule('.table-wrap > .table:not(.allowance-edit-table)')['table-layout'],'auto');
+  const cells=rule('.table-wrap > .table :is(th, td):not(.state)');
+  assert.equal(cells['white-space'],'nowrap');
+  assert.equal(cells['overflow-wrap'],'normal');
+  assert.equal(cells['word-break'],'normal');
+  assert.equal(rule('.table-wrap > .table :is(th, td) :is(.row, .request-id-cell)')['flex-wrap'],'nowrap');
+  assert.equal(rule('.table-wrap > .table .state')['white-space'],'normal');
+  // Old page rules with higher specificity must no longer override screen cells.
+  for (const selector of [
+    '.employees-page > .table-wrap .table td:not(.nowrap):not(.employee-row-actions)',
+    '.dashboard-issues .table :is(th,td)',
+    '.dashboard-issues .table .nowrap',
+    '.per-diem-register > .table-wrap td:not(.nowrap):not(.num):not(.table-action-cell)',
+  ]) {
+    rule(selector,'print');
+    css.walkRules(r=>{if(r.selector===selector)assert.equal(r.parent.params,'print',selector);});
+  }
+});
+
+test('embedded attachment and compensation tables keep controls usable without wrapping data', () => {
+  const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+  function rule(selector){
+    let result;css.walkRules(r=>{if(r.selector===selector&&r.parent.name==='media'&&r.parent.params==='screen')result=r;});
+    assert.ok(result,selector);
+    return Object.fromEntries(result.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  }
+  assert.equal(rule('.table-wrap > .table :is(.department-request-text, .attachment-name, .attachment-selected)')['white-space'],'nowrap');
+  assert.equal(rule('.table .attachment-name').flex,'0 0 auto');
+  assert.equal(rule('.table .attachment-upload > .field')['min-width'],'10rem');
+  const editor=rule('.table-wrap > .allowance-edit-table');
+  assert.equal(editor['table-layout'],'fixed');
+  assert.equal(editor['min-width'],'420px');
+  // Allowance reports still have automatic layout, and print stays unchanged.
+  css.walkRules(r=>{if(r.selector==='.table-wrap > .table:not(.allowance-edit-table)')assert.equal(r.parent.params,'screen');});
+});

@@ -121,7 +121,9 @@ a { color: var(--accent); }
 :is(.employees-page, .access-management-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 :is(.employees-page, .access-management-page) > .table-wrap { min-width: 0; max-width: 100%; }
 .employees-page > .table-wrap .table { min-width: 780px; }
-.employees-page > .table-wrap .table td:not(.nowrap):not(.employee-row-actions) { white-space: normal; overflow-wrap: anywhere; }
+@media print {
+  .employees-page > .table-wrap .table td:not(.nowrap):not(.employee-row-actions) { white-space: normal; overflow-wrap: anywhere; }
+}
 .employees-page .employee-row-actions { width: 1%; text-align: right; }
 .row-actions-trigger { border-radius: var(--radius-sm); }
 .row-actions-menu { position: fixed; top: 0; left: 0; z-index: 45; width: 190px; max-width: calc(100vw - 12px); max-height: calc(100dvh - 12px); overflow-y: auto; padding: 4px; display: grid; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
@@ -528,8 +530,10 @@ ul.form-error { margin: 0; padding-left: 28px; }
 
 
 .dashboard-issues .dashboard-tables .table { min-width: 0; }
-.dashboard-issues .table :is(th,td) { overflow-wrap: anywhere; }
-.dashboard-issues .table .nowrap { white-space: normal; }
+@media print {
+  .dashboard-issues .table :is(th,td) { overflow-wrap: anywhere; }
+  .dashboard-issues .table .nowrap { white-space: normal; }
+}
 @media screen and (min-width: 1200px) {
   .hr-shell:has(> .content > .dashboard) { --sidebar-width: 18%; }
   .hr-shell > .content:has(> .dashboard > .dashboard-panes) { display: flex; flex-direction: column; overflow: hidden; }
@@ -1325,6 +1329,25 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   }
 }
 
+/* Screen tables retain each cell's natural single-line width. The scroll
+   container absorbs horizontal overflow even inside a narrow desktop pane
+   or modal; print and intentional secondary lines/validation stay unchanged. */
+@media screen {
+  .table-wrap { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .table-wrap > .table:not(.allowance-edit-table) { table-layout: auto; }
+  .table-wrap > .table :is(th, td):not(.state) { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  .table-wrap > .table .state { white-space: normal; overflow-wrap: anywhere; }
+  .table-wrap > .table :is(th, td) :is(.row, .request-id-cell) { flex-wrap: nowrap; }
+  .table-wrap > .table :is(.department-request-text, .attachment-name, .attachment-selected) { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  /* Keep the attachment fields compact, with room for the upload control.
+     Auto layout lets long document types and filenames expand their column. */
+  .table .attachment-name { flex: 0 0 auto; }
+  .table .attachment-upload > .field { min-width: 10rem; }
+  /* The editable allowance/benefit grid uses fixed columns for aligned
+     controls. Give those controls and their headers room, then scroll. */
+  .table-wrap > .allowance-edit-table { table-layout: fixed; min-width: 420px; }
+}
+
 /* Phase 3 — shared data-table density, alignment, row actions and pagination.
    Dense financial sheets keep their scrollable widths; embedded attachment
    and allowance editors keep their deliberately compact columns. */
@@ -1478,7 +1501,9 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
 .per-diem-settlements > .table-wrap .table { min-width:1250px; }
 .per-diem-reconciliation-preview { display:grid; gap:var(--space-sm); }
 .per-diem-reconciliation-preview .per-diem-result { padding-top:var(--space-sm); border-top:1px solid var(--border); }
-.per-diem-register > .table-wrap td:not(.nowrap):not(.num):not(.table-action-cell) { overflow-wrap:anywhere; }
+@media print {
+  .per-diem-register > .table-wrap td:not(.nowrap):not(.num):not(.table-action-cell) { overflow-wrap:anywhere; }
+}
 .per-diem-summary { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:var(--space-md); }
 .per-diem-metric { display:grid; gap:4px; min-width:0; }
 .per-diem-metric strong, .per-diem-result strong { font-size:1.25rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

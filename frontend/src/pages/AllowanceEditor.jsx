@@ -9,7 +9,7 @@ import { allowanceFormTotal } from './allowanceForm.js';
 export function AllowanceList({items,kind='allowance',empty=`No ${kind}s configured.`}) {
   const noun=kind[0].toUpperCase()+kind.slice(1);
   if (!items?.length) return <p className="muted">{empty}</p>;
-  return <div className="table-wrap allowance-table-wrap">
+  return <div className="table-wrap allowance-table-wrap" role="region" aria-label={`${noun} breakdown`} tabIndex={0}>
     <table className="table allowance-table allowance-read-table" aria-label={`${noun} breakdown`}>
       <thead><tr><th scope="col">{noun} type</th><th scope="col" className="num">Monthly amount</th><th scope="col" className="allowance-toggle-cell">Taxable</th></tr></thead>
       <tbody>
@@ -52,7 +52,7 @@ export default function AllowanceEditor({rows,onChange,disabled=false,error,kind
   },[rows.length]);
 
   return <div className="allowance-editor full" role="group" aria-label={title}>
-    <div className="table-wrap allowance-table-wrap">
+    <div className="table-wrap allowance-table-wrap" role="region" aria-label={title} tabIndex={0}>
       <table ref={table} className="table allowance-table allowance-edit-table" aria-label={title}>
         <colgroup><col className="allowance-select-col"/><col/><col className="allowance-amount-col"/><col className="allowance-tax-col"/></colgroup>
         <thead>
