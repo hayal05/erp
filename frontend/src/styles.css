@@ -492,9 +492,9 @@ ul.form-error { margin: 0; padding-left: 28px; }
 /* One compact issues surface in both themes, using the shared priority colors. */
 .dashboard-issue-summary { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-sm); padding: var(--space-xs); }
 .dashboard-issue-group { display: grid; min-width: 0; }
-.dashboard-issue-urgent { --issue-ink: var(--danger); --issue-fill: var(--ui-danger-bg, var(--surface-2)); }
-.dashboard-issue-pending { --issue-ink: var(--warn); --issue-fill: var(--ui-warn-bg, var(--surface-2)); }
-.dashboard-issue-upcoming { --issue-ink: var(--ui-accent-hover, var(--accent)); --issue-fill: var(--ui-info-bg, var(--surface-2)); }
+.dashboard-issue-urgent { --issue-ink: var(--danger); --issue-fill: var(--ui-danger-bg, var(--surface-2)); --issue-count-fill: #991b1b; --issue-count-ink: #ffffff; }
+.dashboard-issue-pending { --issue-ink: var(--warn); --issue-fill: var(--ui-warn-bg, var(--surface-2)); --issue-count-fill: #eab308; --issue-count-ink: #1f2937; }
+.dashboard-issue-upcoming { --issue-ink: var(--ui-accent-hover, var(--accent)); --issue-fill: var(--ui-info-bg, var(--surface-2)); --issue-count-fill: #1d4ed8; --issue-count-ink: #ffffff; }
 .dashboard-issue-group h3, .dashboard-issue-group dl, .dashboard-issue-group dd { margin: 0; }
 .dashboard-issue-group h3 { font-size: .9rem; padding: 6px 8px; border-inline-start: 3px solid var(--issue-ink); border-radius: var(--radius-sm); color: var(--issue-ink); background: var(--issue-fill); }
 .dashboard-issue-group dl { display: grid; min-width: 0; }
@@ -503,7 +503,8 @@ ul.form-error { margin: 0; padding-left: 28px; }
 .dashboard-issue-group dt, .dashboard-issue-empty { min-width: 0; font-size: .85rem; overflow-wrap: anywhere; }
 .dashboard-issue-empty { padding: var(--space-sm); }
 .dashboard-issue-group dd { display: grid; grid-template-columns: auto 14px; align-items: center; gap: var(--space-xs); }
-.dashboard-issue-count { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5em; padding: 2px 6px; border-radius: 6px; font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--issue-fill); color: var(--issue-ink); }
+.dashboard-issue-count { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5em; padding: 2px 6px; border-radius: 6px; font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dashboard-issue-count-positive { background: var(--issue-count-fill); color: var(--issue-count-ink); }
 .dashboard-issue-count-neutral { background: var(--ui-neutral-bg, var(--surface-2)); color: var(--muted); }
 .dashboard-issue-chevron { color: var(--muted); }
 .dashboard-issue-link { color: var(--text); text-decoration: none; }

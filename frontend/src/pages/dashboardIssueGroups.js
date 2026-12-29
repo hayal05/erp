@@ -11,6 +11,11 @@ const clusters=[
 const clusterFor=new Map(clusters.flatMap(cluster=>cluster.members.map(key=>[key,cluster])));
 const validCount=count=>Number.isSafeInteger(count)&&count>=0?count:null;
 
+// A solid priority plate is reserved for known, strictly positive alert counts.
+export function dashboardIssueCountTone(count){
+ return Number.isSafeInteger(count)&&count>0?'positive':'neutral';
+}
+
 export function groupDashboardIssues(rows,priority){
  const visible=new Map(rows.map(row=>[row.key,validCount(row.count)]));
  const entries=new Map();

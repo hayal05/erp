@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dashboardIssueDefinitions} from '../../shared/dashboardIssues.mjs';
-import {groupDashboardIssues} from '../src/pages/dashboardIssueGroups.js';
+import {dashboardIssueCountTone,groupDashboardIssues} from '../src/pages/dashboardIssueGroups.js';
 
 const priorities=['urgent','pending','upcoming'];
 const all=dashboardIssueDefinitions.map((def,i)=>({...def,count:i}));
@@ -47,4 +47,12 @@ test('unavailable counts are never fabricated as zero or presented as a complete
  assert.equal(pending[0].count,null);
  assert.equal(pending[1].count,null);
  assert.deepEqual(pending[1].members.map(member=>member.count),[null,3]);
+});
+
+test('solid counter plates are only used for known counts greater than zero',()=>{
+ for(const count of [1,2,42,Number.MAX_SAFE_INTEGER])assert.equal(dashboardIssueCountTone(count),'positive');
+ for(const count of [0,null,undefined,-1,NaN,Infinity,1.5,'2'])assert.equal(dashboardIssueCountTone(count),'neutral');
+ const grouped=groupDashboardIssues([{key:'loan_approval',count:0},{key:'loan_disbursement',count:2},{key:'pending_leave',count:0}],'pending');
+ assert.equal(dashboardIssueCountTone(grouped.find(entry=>entry.key==='staff_loans').count),'positive');
+ assert.equal(dashboardIssueCountTone(grouped.find(entry=>entry.key==='pending_leave').count),'neutral');
 });

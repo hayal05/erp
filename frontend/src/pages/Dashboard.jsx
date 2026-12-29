@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {onMutation} from '../api/client.js';
-import {groupDashboardIssues} from './dashboardIssueGroups.js';
+import {dashboardIssueCountTone,groupDashboardIssues} from './dashboardIssueGroups.js';
 import {issueHref} from './dashboardIssueLinks.js';
 import {Users,CalendarCheck,Hourglass,Clock3,UserX,CalendarDays,ClipboardList,ChevronRight} from 'lucide-react';
 import {workspacePath} from '../api/workspaces.js';
@@ -99,7 +99,7 @@ function DashboardIssueGroup({group,title,children}){
 }
 
 function DashboardIssueCount({count}){
- return <span className={`dashboard-issue-count${count==null||count===0?' dashboard-issue-count-neutral':''}`}>{count==null?'Not set':count}</span>;
+ return <span className={`dashboard-issue-count dashboard-issue-count-${dashboardIssueCountTone(count)}`}>{count==null?'Not set':count}</span>;
 }
 
 function DashboardIssueRow({label,count,to}){
