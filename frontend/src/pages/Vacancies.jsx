@@ -21,11 +21,11 @@ const stamp=value=>value?new Date(value).toLocaleString():'—';
 const payload=f=>({title:f.title.trim(),description:f.description||'',departmentId:Number(f.departmentId),positionId:Number(f.positionId),closingOn:f.closingOn,status:f.status,...(f.id?{version:f.version}:{})});
 export default function Vacancies({employee=false}){
  const {openVacancy,refreshUnread}=useVacancyUnread();
- const canManage=usePermission('vacancies.manage'),canReview=usePermission('vacancies.review'),toast=useToast();
+ const canManage=usePermission('vacancies.manage'),canReadApplications=usePermission('vacancies.applications.read'),toast=useToast();
  const [page,setPage]=useState(1),[view,setView]=useState('open'),[status,setStatus]=useState(''),[editing,setEditing]=useState(null),[details,setDetails]=useState(null),[applicants,setApplicants]=useState(null),[applying,setApplying]=useState(null);
  const [params,setParams]=useSearchParams();
  const linkedVacancy=positiveId(params.get('vacancyId')),linkedApplication=positiveId(params.get('applicationId'));
- const direct=!employee&&canReview&&linkedVacancy&&linkedApplication?{id:linkedVacancy,applicationId:linkedApplication}:null;
+ const direct=!employee&&canReadApplications&&linkedVacancy&&linkedApplication?{id:linkedVacancy,applicationId:linkedApplication}:null;
  const reviewing=direct??applicants;
  function closeApplications(){
   setApplicants(null);
@@ -48,10 +48,10 @@ export default function Vacancies({employee=false}){
   {key:'status',header:'Status',render:item=><Badge tone={item.acceptingApplications?'ok':'neutral'}>{item.status==='open'&&!item.acceptingApplications?'Expired':label(item.status)}</Badge>},
   ...(!employee?[{key:'applicationCount',header:'Applications',align:'num'}]:[]),
   {key:'actions', align: 'action',header:employee?'Application':'Actions',render:item=>employee?applyButton(item):<RowActions label={`Actions for vacancy ${item.title}`}
-   primary={canReview?{label:'Applications',onClick:()=>setApplicants(item)}:null}
+   primary={canReadApplications?{label:'Applications',onClick:()=>setApplicants(item)}:null}
    actions={[
      canManage&&{label:'Edit',onClick:()=>setEditing(item)},
-     !canManage&&!canReview&&{label:'View',onClick:()=>setDetails(item)}
+     !canManage&&!canReadApplications&&{label:'View',onClick:()=>setDetails(item)}
    ]}/>}];
  return <section className="stack vacancies-page">
   <PageHeading title="Internal vacancies" actions={employee&&<SectionTabs label="Vacancies" items={[[ 'open','Open vacancies' ],[ 'mine','My applications' ]]} value={view} onChange={next=>{setView(next);setPage(1);}}/>}/>
@@ -62,7 +62,7 @@ export default function Vacancies({employee=false}){
   {details&&<Modal open title={details.title} onClose={()=>setDetails(null)} footer={<>{employee&&applyButton(details)}<Button onClick={()=>setDetails(null)}>Close</Button></>}><div className="stack vacancy-details">
    <div className="row"><strong>{details.department}</strong><span>{details.position}</span></div><small className="muted">Closing date: {details.closingOn}</small>{details.description&&<p className="profile-summary">{details.description}</p>}
   </div></Modal>}
-  {reviewing&&canReview&&<Applications key={`${reviewing.id}:${direct?.applicationId??''}`} vacancy={reviewing} initialApplicationId={direct?.applicationId} onClose={closeApplications} onChanged={r.reload}/>}
+  {reviewing&&canReadApplications&&<Applications key={`${reviewing.id}:${direct?.applicationId??''}`} vacancy={reviewing} initialApplicationId={direct?.applicationId} onClose={closeApplications} onChanged={r.reload}/>}
  </section>;
 }
 function VacancyEditor({item,today,onClose,onSaved}){
@@ -99,7 +99,7 @@ function Applications({vacancy,initialApplicationId=null,onClose,onChanged}){
  const detail=useResource(selected?`/vacancies/${vacancy.id}/applications/${selected}`:null);
  const reviewStatus=chosenStatus||(detail.data?.status==='applied'?'shortlisted':detail.data?.status)||'shortlisted';
  async function review(){
-  if(busy||!detail.data||detail.data.id!==selected)return;setBusy(true);setError('');
+  if(busy||!detail.data?.canReview||detail.data.id!==selected)return;setBusy(true);setError('');
   try{await patch(`/vacancies/${vacancy.id}/applications/${selected}`,{status:reviewStatus,version:detail.data.version});toast.success('Application updated');setSelected(null);list.reload();onChanged();}
   catch(e){if(e.status===202){toast.success('Review submitted for approval');setSelected(null);list.reload();onChanged();}else{setError(e.message);if(e.status===409){detail.reload();list.reload();}}}finally{setBusy(false);}
  }
@@ -114,8 +114,8 @@ function Applications({vacancy,initialApplicationId=null,onClose,onChanged}){
   {selected&&((!detail.data||detail.data.id!==selected)?<ResourceState loading={detail.loading||!detail.error} error={detail.error} onRetry={detail.reload}/>:<section className="stack applicant-review">
    <small className="muted">Applied on {stamp(detail.data.appliedAt)}</small>
    <CandidateProfile key={detail.data.id} application={detail.data}/>
-   <div className="applicant-review-actions"><Field as="select" label="Application status" value={reviewStatus} options={['shortlisted','selected','rejected'].map(value=>({value,label:label(value)}))} onChange={e=>setReviewStatus(e.target.value)} disabled={busy}/>
-   <Button variant="primary" onClick={review} busy={busy} size="sm" disabled={detail.loading||reviewStatus===detail.data.status}>Save review</Button></div>
+   {detail.data.canReview?<div className="applicant-review-actions"><Field as="select" label="Application status" value={reviewStatus} options={['shortlisted','selected','rejected'].map(value=>({value,label:label(value)}))} onChange={e=>setReviewStatus(e.target.value)} disabled={busy}/>
+   <Button variant="primary" onClick={review} busy={busy} size="sm" disabled={detail.loading||reviewStatus===detail.data.status}>Save review</Button></div>:<div className="row"><span>Application status:</span><Badge tone={vacancyApplicationTone(detail.data.status)}>{label(detail.data.status)}</Badge></div>}
   </section>)}
  </div></Modal>;
 }

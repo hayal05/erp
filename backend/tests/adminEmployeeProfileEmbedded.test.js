@@ -178,6 +178,22 @@ test('private employee portraits support preview, approved replacement, versioni
   assert.equal((await scoped.get(profilePath)).status,404);
   assert.equal((await scoped.put(path).send(payload(second,1))).status,404);
  }finally{await q("UPDATE custom_access_grants SET revoked_at=now(),revoked_by=$2,revoke_reason='Portrait test complete' WHERE id=$1",[grant.id,root]);}
+ // Photo management can be granted without access to edit personal data.
+ const photoRole=await admin.post('/api/custom-access/roles').send({name:'Portrait manager',activities:['employees.photos.manage']});
+ assert.equal(photoRole.status,201,JSON.stringify(photoRole.body));
+ const {rows:[person]}=await q("SELECT e.id FROM employees e JOIN users u ON u.id=e.user_id WHERE u.username='plain.profile'");
+ const photoGrant=await admin.post(`/api/custom-access/employees/${person.id}/custom-grants`).send({roleId:photoRole.body.id,scopeType:'employees',employeeIds:[legacy]});
+ assert.equal(photoGrant.status,201,JSON.stringify(photoGrant.body));
+ try{
+  const scoped=await signIn(app,{username:'plain.profile',password});
+  const profile=await scoped.get(profilePath);
+  assert.equal(profile.status,200);assert.equal(profile.body.canManagePhoto,true);assert.equal(profile.body.canManage,false);
+  assert.equal((await scoped.put(`/api/employees/${target}/photo`).send(payload(first,0))).status,404);
+  const proposal=await scoped.put(path).send(payload(second,1));
+  assert.equal(proposal.status,202,JSON.stringify(proposal.body));
+  await read(scoped,`/api/change-requests/${proposal.body.requestId}/photo`,second);
+  assert.equal((await scoped.post(`/api/change-requests/${proposal.body.requestId}/cancel`).send({reason:'Test complete'})).status,200);
+ }finally{await q("UPDATE custom_access_grants SET revoked_at=now(),revoked_by=$2,revoke_reason='Portrait grant test complete' WHERE id=$1",[photoGrant.body.id,root]);}
  const owner=await signIn(app,{username:'legacy.profile',password});
  assert.equal((await owner.get('/api/profile')).body.photoVersion,1);await read(owner,'/api/profile/photo',first);
  assert.equal((await plain.get('/api/profile/photo?employeeId='+legacy)).status,404);

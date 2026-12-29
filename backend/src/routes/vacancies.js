@@ -66,32 +66,32 @@ router.post('/:id/apply',requireEmployee,validate(idParams,'params'),validate({}
  const saved=await withTransaction(async db=>{await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');return applyForVacancy(db,req.user,req.params.id);});
  res.status(201).json(saved);
 }));
-router.get('/:id/applications',requirePermission('vacancies.review'),validate(idParams,'params'),validate(pageSchema,'query'),wrap(async(req,res)=>{
+router.get('/:id/applications',requirePermission('vacancies.applications.read'),validate(idParams,'params'),validate(pageSchema,'query'),wrap(async(req,res)=>{
  const result=await withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const {rows:[vacancy]}=await db.query(`SELECT ${vacancyColumns} ${vacancyFrom} WHERE v.id=$2`,[config.company.timezone,req.params.id]);
   if(!vacancy)throw new HttpError(404,'Vacancy not found','not_found');
-  const args=[req.params.id],scope=scopeSql(req.user,'vacancies.review','se',args);
+  const args=[req.params.id],scope=scopeSql(req.user,'vacancies.applications.read','se',args);
   const {rows}=await db.query(`SELECT a.id,a.employee_id AS "employeeId",a.profile_snapshot->>'fullName' AS "fullName",
    a.profile_snapshot->>'employeeCode' AS "employeeCode",a.status,a.version,a.applied_at AS "appliedAt",a.reviewed_at AS "reviewedAt",u.username AS "reviewedBy"
    FROM vacancy_applications a JOIN employees se ON se.id=a.employee_id LEFT JOIN users u ON u.id=a.reviewed_by_user_id WHERE a.vacancy_id=$1 AND ${scope} ORDER BY a.applied_at DESC,a.id DESC LIMIT $${args.length+1} OFFSET $${args.length+2}`,[...args,req.query.pageSize,pageOffset(req.query)]);
   const {rows:[count]}=await db.query(`SELECT count(*)::int total FROM vacancy_applications a JOIN employees se ON se.id=a.employee_id WHERE vacancy_id=$1 AND ${scope}`,args);
-  const departmentArgs=[vacancy.departmentId],departmentScope=departmentScopeSql(req.user,'vacancies.review','d.id',departmentArgs);
+  const departmentArgs=[vacancy.departmentId],departmentScope=departmentScopeSql(req.user,'vacancies.applications.read','d.id',departmentArgs);
   if(!count.total&&!(await db.query(`SELECT 1 FROM departments d WHERE d.id=$1 AND ${departmentScope}`,departmentArgs)).rows.length)throw new HttpError(404,'Vacancy not found','not_found');
   return {...pageResult(rows.map(r=>({...r,id:Number(r.id),employeeId:Number(r.employeeId)})),req.query,count.total),vacancy:vacancyOutput(vacancy)};
  });res.json(result);
 }));
-router.get('/:id/applications/:applicationId',requirePermission('vacancies.review'),validate({...idParams,applicationId:v.int({required:true,min:1})},'params'),wrap(async(req,res)=>{
+router.get('/:id/applications/:applicationId',requirePermission('vacancies.applications.read'),validate({...idParams,applicationId:v.int({required:true,min:1})},'params'),wrap(async(req,res)=>{
  const row=await withTransaction(async db=>{
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  await assertRecordEmployeeScope(db,req.user,'vacancies.review','vacancy_applications',req.params.applicationId,{column:'vacancy_id',id:req.params.id});
+  await assertRecordEmployeeScope(db,req.user,'vacancies.applications.read','vacancy_applications',req.params.applicationId,{column:'vacancy_id',id:req.params.id});
   const {rows:[r]}=await db.query(`SELECT a.id,a.profile_snapshot AS profile,a.status,a.version,a.applied_at AS "appliedAt",a.employee_id,e.department_id
    FROM vacancy_applications a JOIN employees e ON e.id=a.employee_id WHERE a.id=$1 AND a.vacancy_id=$2`,[req.params.applicationId,req.params.id]);
   if(!r)throw new HttpError(404,'Application not found','not_found');
   // Reviewing a vacancy does not grant access to otherwise restricted employee records.
   // The employee profile and attachment APIs independently enforce their existing scopes.
   const {employee_id,department_id,...detail}=r;
-  return {...detail,id:Number(r.id),employeeProfileId:coversEmployee(req.user,'employees.read',employee_id,department_id)?Number(employee_id):null};
+  return {...detail,id:Number(r.id),canReview:coversEmployee(req.user,'vacancies.review',employee_id,department_id),employeeProfileId:coversEmployee(req.user,'employees.read',employee_id,department_id)?Number(employee_id):null};
  });res.json(row);
 }));
 router.patch('/:id/applications/:applicationId',requirePermission('vacancies.review'),validate({...idParams,applicationId:v.int({required:true,min:1})},'params'),validate({status:v.enum({required:true,values:['shortlisted','selected','rejected']}),version:v.int({required:true,min:1})}),approvalWrap(async(req,res)=>{

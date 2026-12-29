@@ -73,7 +73,7 @@ test('HR and Finance share administrative read access while ordinary employees d
 
 
 test('internal vacancies share posting visibility while keeping recruitment review with HR and Admin',()=>{
- for(const p of ['vacancies.manage','vacancies.review']){assert.equal(hasPermission(person('hr'),p),true);assert.equal(hasPermission(person('admin'),p),true);assert.equal(hasPermission(person('finance'),p),false);assert.equal(hasPermission(person(),p),false);}
+ for(const p of ['vacancies.manage','vacancies.applications.read','vacancies.review']){assert.equal(hasPermission(person('hr'),p),true);assert.equal(hasPermission(person('admin'),p),true);assert.equal(hasPermission(person('finance'),p),false);assert.equal(hasPermission(person(),p),false);}
  assert.equal(hasPermission(person(),'vacancies.read'),true);assert.equal(hasPermission(person(),'vacancies.admin_read'),false);assert.equal(hasPermission(person('finance'),'vacancies.admin_read'),true);
 });
 

@@ -115,10 +115,15 @@ test('candidate full profile and both document lists respect employee scope inde
    const granted=await admin.post(`/api/custom-access/employees/${people.other.id}/custom-grants`).send({roleId:role.body.id,scopeType:'employees',employeeIds:[employeeId]});
    assert.equal(granted.status,201,JSON.stringify(granted.body));grants.push(granted.body.id);
   }
+  await grant('Candidate application reader',['vacancies.applications.read'],people.employee.id);
+  const readOnly=await signIn(app,{username:'other.user',password});
+  const readDetail=await readOnly.get(path);assert.equal(readDetail.status,200);assert.equal(readDetail.body.canReview,false);assert.equal(readDetail.body.employeeProfileId,null);
+  assert.equal((await readOnly.get(`${URL}/${vacancyId}/applications`)).status,200);
+  assert.equal((await readOnly.patch(path).send({status:'selected',version:readDetail.body.version})).status,403);
   await grant('Candidate reviewer',['vacancies.review'],people.employee.id);
   await grant('Different employee profile',['employees.read'],people.hr.id);
   const reviewer=await signIn(app,{username:'other.user',password});
-  const restricted=await reviewer.get(path);assert.equal(restricted.status,200);assert.equal(restricted.body.employeeProfileId,null);
+  const restricted=await reviewer.get(path);assert.equal(restricted.status,200);assert.equal(restricted.body.employeeProfileId,null);assert.equal(restricted.body.canReview,true);
   assert.equal((await reviewer.get(employeePath+'/profile')).status,404);
   assert.equal((await reviewer.get(employeePath+'/attachments?direction=incoming')).status,404);
   await grant('Candidate profile reader',['employees.read'],people.employee.id);

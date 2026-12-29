@@ -37,7 +37,7 @@ export default function changeRequestRoutes(operations){
   const match=row?.path.match(/^\/api\/employees\/(\d+)\/photo$/);
   if(!row||row.status!=='pending'||row.method!=='PUT'||!match||!(Number(row.requester_id)===req.user.id||canReview(req.user,row)))throw new HttpError(404,'Proposed photo not found','not_found');
   await assertEmployeeScope({query},req.user,'employees.read',Number(match[1]));
-  await assertEmployeeScope({query},req.user,'employees.manage',Number(match[1]));
+  await assertEmployeeScope({query},req.user,'employees.photos.manage',Number(match[1]));
   if(Number(row.requester_id)!==req.user.id)await assertReviewScope({query},req.user,row);
   sendEmployeePhoto(res,parseEmployeePhoto(decrypt(row.payload_cipher)).bytes);
  }));

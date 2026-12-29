@@ -26,9 +26,9 @@ router.get('/:id/photo',validate(idParams,'params'),wrap(async(req,res)=>{
  if(!photo)throw new HttpError(404,'Profile photo not found','not_found');
  sendEmployeePhoto(res,photo.content);
 }));
-router.put('/:id/photo',requirePermission('employees.manage'),validate(idParams,'params'),express.json({limit:MAX_EMPLOYEE_PHOTO_BASE64+4096}),wrap(async(req,res,next)=>{
+router.put('/:id/photo',requirePermission('employees.photos.manage'),validate(idParams,'params'),express.json({limit:MAX_EMPLOYEE_PHOTO_BASE64+4096}),wrap(async(req,res,next)=>{
  const {version,bytes}=parseEmployeePhoto(req.body);
- await assertEmployeeScope({query},req.user,'employees.manage',req.params.id);
+ await assertEmployeeScope({query},req.user,'employees.photos.manage',req.params.id);
  const {rows:[current]}=await query('SELECT version FROM employee_profile_photos WHERE employee_id=$1',[req.params.id]);
  if((current?.version??0)!==version)throw new HttpError(409,'The profile photo has changed. Reload and try again.','conflict');
  req.body={version,fileBase64:bytes.toString('base64'),byteSize:bytes.length};next();
@@ -37,7 +37,7 @@ router.put('/:id/photo',requirePermission('employees.manage'),validate(idParams,
  const saved=await withTransaction(async db=>{
   // Lock the employee even on the first upload, when no portrait row exists yet.
   await db.query('SELECT id FROM employees WHERE id=$1 FOR UPDATE',[req.params.id]);
-  await assertEmployeeScope(db,req.user,'employees.manage',req.params.id);
+  await assertEmployeeScope(db,req.user,'employees.photos.manage',req.params.id);
   const {rows:[current]}=await db.query('SELECT version FROM employee_profile_photos WHERE employee_id=$1',[req.params.id]);
   if((current?.version??0)!==version)throw new HttpError(409,'The profile photo has changed. Reload and try again.','conflict');
   const {rows:[photo]}=await db.query(`INSERT INTO employee_profile_photos(employee_id,content,updated_by)

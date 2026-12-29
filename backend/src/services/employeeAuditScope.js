@@ -19,7 +19,8 @@ export const employeeProgressEventSql=(alias='a')=>`(${alias}.action IN ('employ
 export function employeeEventScopeSql(user,args,alias='a'){
  const progress=employeeProgressEventSql(alias);
  const status=`(${alias}.action IN ('employee.activate','employee.deactivate','employee.suspend','employee.terminate','employee.resign') OR ${approvalFor(alias,['activate','deactivate','suspend','terminate','resign'])})`;
- const conditions=[['employees.manage',`NOT (${progress} OR ${status})`],['employees.status.manage',status],['employees.progress.read',progress]];
+ const photo=`(${alias}.action='employee.photo.update' OR ${approvalFor(alias,['photo'])})`;
+ const conditions=[['employees.manage',`NOT (${progress} OR ${status} OR ${photo})`],['employees.photos.manage',photo],['employees.status.manage',status],['employees.progress.read',progress]];
  const predicates=conditions.filter(([permission])=>hasPermission(user,permission)).map(([permission,action])=>{
   const scope=scopeSql(user,permission,'se',args),audit=scopeSql(user,'audit.hr','se',args);
   return `(${action} AND EXISTS(SELECT 1 FROM employees se WHERE se.id::text=${alias}.entity_id AND ${scope} AND ${audit}))`;
