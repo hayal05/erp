@@ -28,7 +28,7 @@ export const AUDIT_RECORDS={
  settlement_period:{table:'payroll_periods',entity:'payroll_settlement',domains:FIN,read:'settlements.manage',fields:['periodId','kind','amountMinor','paymentDate','reference']},
  payroll_settings:{table:'payroll_settings',entity:'payroll_settings',domains:BOTH,read:'payroll_settings.read',singleton:true,fields:['taxBase','pensionBase','employeePensionRate','companyPensionRate','absenceDeductionEnabled','unpaidLeaveDeductionEnabled','currencyCode']},
 };
-export const EMPLOYEE_AUDIT_PERMISSIONS=['employees.manage','employees.status.manage','employees.progress.read'];
+export const EMPLOYEE_AUDIT_PERMISSIONS=['employees.manage','employees.photos.manage','employees.status.manage','employees.progress.read'];
 export const canReadAudit=(user,type)=>{if(Object.hasOwn(REQUEST_AUDIT_FIELDS,type))return canReadDepartmentRequestAudit(user,type);const c=AUDIT_RECORDS[type];return !!c&&(type!=='leave_type'||permissionScope(user,'leave.types.manage')===null)&&(type!=='training_call'||permissionScope(user,'training.calls.manage')===null)&&(type==='employee'?EMPLOYEE_AUDIT_PERMISSIONS.some(p=>hasPermission(user,p)):hasPermission(user,c.read))&&c.domains.some(p=>hasPermission(user,p));};
 function value(v){
  if(v===null||['string','number','boolean'].includes(typeof v))return typeof v==='string'?v.slice(0,500):v;

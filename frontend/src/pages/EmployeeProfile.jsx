@@ -27,7 +27,7 @@ export default function EmployeeProfile(){
 export function EmployeeProfileDetails({profile:p,page=1,onPage,loading=false,readOnly=false,onPhotoSaved}){
  const history=p.positionHistory;
  return <>
-  <ProfileIdentity profile={p} position={p.positionName||p.jobTitle||'—'} department={p.departmentName||'—'} photoPath={`/employees/${p.id}/photo`} allowPhotoEdit={!readOnly&&p.canManage===true&&!!onPhotoSaved} onPhotoSaved={onPhotoSaved}/>
+  <ProfileIdentity profile={p} position={p.positionName||p.jobTitle||'—'} department={p.departmentName||'—'} photoPath={`/employees/${p.id}/photo`} allowPhotoEdit={!readOnly&&p.canManagePhoto===true&&!!onPhotoSaved} onPhotoSaved={onPhotoSaved}/>
   <div className="employee-profile-grid">
    <section className="card stack employee-profile-section"><h2><ContactRound size={16} aria-hidden="true"/>Personal details &amp; contact</h2><ProfileFacts emptyLabel="—" items={[
     ['Gender',p.gender==='male'?'Male':p.gender==='female'?'Female':null],['Date of birth',p.dateOfBirth?formatWorkDate(p.dateOfBirth):null],['Field of study',p.fieldOfStudy],['Username',p.username],['Email',p.email],['Phone',p.phone]]}/></section>

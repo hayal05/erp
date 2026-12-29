@@ -146,7 +146,7 @@ export function readEmployeeProfile(user, employeeId, pagination) {
    FROM employee_position_history WHERE employee_id=$1 ORDER BY recorded_at DESC,id DESC LIMIT $2 OFFSET $3`,[employeeId,pagination.pageSize,pageOffset(pagination),config.company.timezone]);
   const {rows:[count]}=await db.query('SELECT count(*)::int AS total FROM employee_position_history WHERE employee_id=$1',[employeeId]);
   const canManage=coversEmployee(user,'employees.manage',r.id,r.department_id);
-  return {...toEmployee(r),...(canManage?toPersonalData(r):{}),canManage,photoVersion:r.photo_version,experienceSummary:r.experience_summary,today:r.today,
+  return {...toEmployee(r),...(canManage?toPersonalData(r):{}),canManage,canManagePhoto:coversEmployee(user,'employees.photos.manage',r.id,r.department_id),photoVersion:r.photo_version,experienceSummary:r.experience_summary,today:r.today,
    positionHistory:pageResult(rows.map(row=>({...row,id:Number(row.id)})),pagination,count.total)};
  });
 }
