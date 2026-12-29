@@ -46,9 +46,9 @@ export function initials(name) {
   return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
 }
 
-// "Monday, 19 October, 14:25" in the device's locale and time zone (display only).
+// "Monday, 19 October 2026, 14:25" in the device's locale and time zone (display only).
 export function formatClock(date, locale) {
-  const day = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  const day = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
   return `${day}, ${time}`;
 }
