@@ -19,7 +19,7 @@ export default function Dashboard(){
  const issues=useResource('/dashboard/issues');
  useEffect(()=>onMutation(()=>{r.reload();issues.reload();}),[r.reload,issues.reload]);
  const [issuesOpen,setIssuesOpen]=useState(true);
- return <section className="stack dashboard"><div className="row between dashboard-heading"><h1>Dashboard</h1>{r.data && <div className="row"><time className="muted" dateTime={r.data.date}>{r.data.date}</time><Button size="sm" aria-controls="dashboard-essential-issues" aria-expanded={issuesOpen} onClick={()=>setIssuesOpen(open=>!open)}>{issuesOpen?'Hide essential issues':'Show essential issues'}</Button></div>}</div>
+ return <section className="stack dashboard"><div className="row between dashboard-heading"><h1>Dashboard</h1>{r.data && <Button size="sm" aria-controls="dashboard-essential-issues" aria-expanded={issuesOpen} onClick={()=>setIssuesOpen(open=>!open)}>{issuesOpen?'Hide essential issues':'Show essential issues'}</Button>}</div>
  {r.data?<DashboardContent data={r.data} issuesOpen={issuesOpen} issues={issues}/>:r.loading?<DashboardLoading issuesOpen={issuesOpen}/>:<ResourceState variant="dashboard" loading={r.loading} error={r.error} onRetry={r.reload}/>}
  </section>;
 }

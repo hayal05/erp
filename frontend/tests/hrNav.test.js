@@ -38,10 +38,10 @@ test('initials: first + last word, uppercased, safe on junk', () => {
   for (const bad of ['', '   ', null, undefined]) assert.equal(initials(bad), '?');
 });
 
-test('formatClock shows weekday, day, month and 24 h time', () => {
-  const s = formatClock(new Date(2026, 9, 19, 14, 5), 'en-GB');
-  assert.match(s, /Monday/); assert.match(s, /19/); assert.match(s, /October/); assert.match(s, /14:05$/);
-  assert.match(formatClock(new Date(2026, 9, 19, 0, 7), 'en-GB'), /00:07$/);
+test('formatClock shows weekday, day, month, year and 24 h time', () => {
+  assert.equal(formatClock(new Date(2026, 9, 19, 14, 5), 'en-GB'), 'Monday, 19 October 2026, 14:05');
+  assert.match(formatClock(new Date(2026, 9, 19, 0, 7), 'en-GB'), /2026, 00:07$/);
+  assert.match(formatClock(new Date(2027, 0, 1, 0, 7), 'en-GB'), /1 January 2027, 00:07$/);
 });
 
 test('role labels', () => {
