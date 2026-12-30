@@ -47,7 +47,7 @@ export default function CorrectionDialog({ record, onClose, onSaved }) {
       </>}>
       <form id="correction-form" className="form-grid attendance-correction" onSubmit={submit} noValidate>
         <p className="full muted">
-          <strong>{record.fullName}</strong> ({record.employeeCode}) · {formatWorkDate(record.workDate)} · Company time
+          <span className="employee-name">{record.fullName}</span> ({record.employeeCode}) · {formatWorkDate(record.workDate)} · Company time
         </p>
         {error && <div className="form-error full" role="alert">{error}</div>}
         <Field as="select" className={form.status === 'late' ? undefined : 'full'} label="Status" options={STATUS_OPTIONS} {...bind('status')} />

@@ -41,7 +41,7 @@ export function DecisionDialog({ request, decision, onClose, onDone }) {
         <Button variant={approving ? 'primary' : 'danger'} type="submit" form="leave-decision-form" busy={busy}>{approving ? 'Approve' : 'Reject'}</Button>
       </>}>
       <form id="leave-decision-form" className="stack" onSubmit={submit} noValidate>
-        <div className="leave-request-summary"><div className="leave-person"><strong>{request.employee}</strong><small className="muted">{request.code}</small></div><div className="leave-request-meta"><span>{request.type}</span><span>{request.dates}</span><strong>{request.days} {request.days === 1 ? 'day' : 'days'}</strong></div></div>
+        <div className="leave-request-summary"><div className="leave-person"><span className="employee-name">{request.employee}</span><small className="muted">{request.code}</small></div><div className="leave-request-meta"><span>{request.type}</span><span>{request.dates}</span><strong>{request.days} {request.days === 1 ? 'day' : 'days'}</strong></div></div>
         {request.reason && <p className="leave-request-reason"><span className="muted">Reason: </span>{request.reason}</p>}
         {error && <div className="form-error" role="alert">{error}</div>}
         <Field as="textarea" rows={3} maxLength={500} label={approving ? 'Note (optional)' : 'Rejection reason'} required={!approving}
@@ -86,7 +86,7 @@ export function EntitlementDialog({ employee, balance, year, onClose, onSaved })
         <Button variant="primary" type="submit" form="leave-balance-form" busy={busy}>Save change</Button>
       </>}>
       <form id="leave-balance-form" className="stack" onSubmit={submit} noValidate>
-        <div className="leave-request-summary"><div className="leave-person"><strong>{employee.fullName}</strong><small className="muted">{employee.employeeCode}</small></div><span className="muted">{balance.name} · {year}</span></div>
+        <div className="leave-request-summary"><div className="leave-person"><span className="employee-name">{employee.fullName}</span><small className="muted">{employee.employeeCode}</small></div><span className="muted">{balance.name} · {year}</span></div>
         <dl className="leave-balance-summary">{[['Entitlement',balance.entitled],['Adjustment',balance.adjusted],['Used',balance.used],['Pending',balance.pending]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="form-grid">

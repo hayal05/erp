@@ -61,7 +61,7 @@ export default function PortalLayout() {
         <span className="spacer" />
         <ThemeToggle />
         <details className="portal-account" ref={account}>
-          <summary title={user.fullName}><span>{user.fullName}</span><ChevronDown size={16} aria-hidden="true" /></summary>
+          <summary title={user.fullName}><span className="employee-name">{user.fullName}</span><ChevronDown size={16} aria-hidden="true" /></summary>
           <div className="portal-account-options">
             <WorkspaceSwitcher />
             <Link className="btn" to="/portal/change-password" onClick={() => { account.current.open = false; }}>Change password</Link>
@@ -92,7 +92,7 @@ export function PortalHome() {
   const { user } = useAuth();
   return (
     <section className="stack portal-home-page">
-      <div className="row between"><h1>Hello, {firstName(user.fullName)}</h1><Link className="btn sm" to="/portal/scan">Check in / out</Link></div>
+      <div className="row between"><h1>Hello, <span className="employee-name">{firstName(user.fullName)}</span></h1><Link className="btn sm" to="/portal/scan">Check in / out</Link></div>
       <AnnouncementFeed />
     </section>
   );

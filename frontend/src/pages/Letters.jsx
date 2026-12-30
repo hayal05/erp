@@ -34,7 +34,7 @@ function Preview({letter}){
   <hr/><div className="row between wrap"><span>{letter.reference||'Reference assigned on approval'}</span><span>{letter.issuedOn||'Draft – not issued'}</span></div>
   <p>To: {letter.employeeName} ({letter.employeeCode})</p><strong>{letter.subject}</strong>
   <div style={{whiteSpace:'pre-wrap'}}>{letter.body}</div>
-  <div>Sincerely,<p><strong>{letter.signatoryName||'Signatory name'}</strong><br/>{letter.signatoryTitle||'Designation'}</p></div>
+  <div>Sincerely,<p><span className="employee-name">{letter.signatoryName||'Signatory name'}</span><br/>{letter.signatoryTitle||'Designation'}</p></div>
  </article>;
 }
 export default function Letters(){
@@ -46,7 +46,7 @@ export default function Letters(){
  const templates=useResource((manage||configure)&&(tab==='templates'||dialog?.type==='new')?'/letters/templates':null);
  const settings=useResource(configure&&tab==='settings'?'/letters/settings':null);
  const columns=[
-  {key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
+  {key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee',render:r=><span className="employee-name">{r.employeeName}</span>},
   {key:'kind',header:'Letter type',render:r=>LETTER_LABELS[r.kind]},
   {key:'subject',header:'Subject'},
   {key:'reference',header:'Reference',render:r=>r.reference||'—'},
@@ -101,7 +101,7 @@ function NewLetter({templates,onClose,onSaved}){
  {preview?<><ContentFields value={content} onChange={setContent} disabled={busy}/><Preview letter={{...preview,...content}}/></>:<>
   <ResourceState {...templates} onRetry={templates.reload}/>
   <Field as="select" label="Letter template" disabled={busy||templates.loading||!!templates.error||!available.length} value={selected?.id??''} placeholder="Choose an active template" groups={groups} onChange={e=>{setTemplateId(e.target.value);setSource('');setError('');}}/>
-  {employee?<div className="row between wrap"><strong>{employee.employeeName} · {employee.employeeCode}</strong><Button size="sm" autoFocus disabled={busy} onClick={()=>{setEmployee(null);setSource('');setError('');}}>Change employee</Button></div>:<EmployeeSearchOverlay path="/letters/employees" pageSize={PAGE} emptyMessage="No employees match your search." disabled={busy} onChoose={r=>{setEmployee(r);setSource('');setError('');}}/>}
+  {employee?<div className="row between wrap"><span className="employee-name">{employee.employeeName} · {employee.employeeCode}</span><Button size="sm" autoFocus disabled={busy} onClick={()=>{setEmployee(null);setSource('');setError('');}}>Change employee</Button></div>:<EmployeeSearchOverlay path="/letters/employees" pageSize={PAGE} emptyMessage="No employees match your search." disabled={busy} onChoose={r=>{setEmployee(r);setSource('');setError('');}}/>}
   {employee&&requiresLetterSource(kind)&&<><ResourceState {...sources} onRetry={sources.reload}/><Field as="select" label="Recorded employee action" disabled={busy||sources.loading||!sourceOptions.length} placeholder="Choose an approved or applicable record" options={sourceOptions} value={source} onChange={e=>setSource(e.target.value)}/>{!sources.loading&&!sources.error&&!sourceOptions.length&&<p className="muted">No eligible recorded action. Complete the related employee action before generating this letter.</p>}</>}
  </>}
  <ErrorText error={error}/>

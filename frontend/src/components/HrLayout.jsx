@@ -127,7 +127,7 @@ export default function HrLayout() {
         <details className="management-account" ref={accountRef}>
           <summary className="user-chip" title={accountName} aria-label={`Account: ${accountName}`}>
             <span className="avatar" aria-hidden="true">{initials(accountName)}</span>
-            <span className="user-text"><strong>{accountName}</strong><small className="muted">{workspaceArea(pathname)==='finance'?'Finance':isAdmin(user)?'Admin':user?.customGrants?.length?user.customGrants.map(g=>g.name).join(', '):'HR'}</small></span>
+            <span className="user-text">{isAdmin(user)?<strong>{accountName}</strong>:<span className="employee-name">{accountName}</span>}<small className="muted">{workspaceArea(pathname)==='finance'?'Finance':isAdmin(user)?'Admin':user?.customGrants?.length?user.customGrants.map(g=>g.name).join(', '):'HR'}</small></span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="management-account-options">

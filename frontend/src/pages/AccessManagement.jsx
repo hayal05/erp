@@ -69,7 +69,7 @@ function AccessDialog({employee,onClose,onChanged}){
   try{await post(`/access-management/employees/${employee.id}/grants/${revoke.id}/revoke`,{reason});setActive(a=>a.filter(r=>r!==revoke.role));setRevoke(null);setReason('');refresh();onChanged();toast.success('Access revoked');}
   catch(e){setError(e.message);refresh();}finally{setBusy(false);}
  }
- return <Modal open wide title={`Access · ${employee.fullName}`} dismissible={!busy} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>}><div className="stack access-details">
+ return <Modal open wide title={<>Access · <span className="employee-name">{employee.fullName}</span></>} dismissible={!busy} onClose={()=>!busy&&onClose()} footer={<Button disabled={busy} onClick={onClose}>Close</Button>}><div className="stack access-details">
   <div className="row between access-identity"><span>{employee.employeeCode} · {employee.username}</span><Badge tone={employee.active?'ok':'neutral'}>{employee.active?'Active':'Inactive'}</Badge></div>
   {active.length>0&&<div className="access-role-list" role="group" aria-label="Standard access">{active.map(role=><Badge key={role} tone="info">{roleName(role)}</Badge>)}</div>}
   {canManage&&<div className="row access-type" role="group" aria-label="Access type"><Button size="sm" disabled={busy} variant={grantType==='custom'?'primary':'default'} aria-pressed={grantType==='custom'} onClick={()=>setGrantType('custom')}>Custom role</Button><Button size="sm" disabled={busy} variant={grantType==='standard'?'primary':'default'} aria-pressed={grantType==='standard'} onClick={()=>setGrantType('standard')}>HR / Finance</Button></div>}

@@ -31,7 +31,7 @@ function PayslipBody({id}){
  return <section className="stack">
   <div className="row between no-print"><Link className="btn sm" to="/portal/payslips">← Payslips</Link>{data&&<Button size="sm" onClick={()=>window.print()}>Print payslip</Button>}</div>
   {!data?<ResourceState loading={loading} error={error} onRetry={reload}/>:<article className="payslip-paper card stack" aria-label={`Payslip for ${data.period.month}`}>
-   <header><p className="muted">{data.companyName}</p><h1>Payslip · {data.period.month}</h1><h2>{data.entry.employeeName}</h2></header>
+   <header><p className="muted">{data.companyName}</p><h1>Payslip · {data.period.month}</h1><h2><span className="employee-name">{data.entry.employeeName}</span></h2></header>
    {data.paidOn&&<p>Payment date: {data.paidOn}</p>}
    <SalaryDetails data={data}/>
   </article>}

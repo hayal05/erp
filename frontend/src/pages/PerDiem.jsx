@@ -53,7 +53,7 @@ function Requests({settlementView=false,initialId=null}){
   const columns=[
     {key:'requestCode',header:'Request ID',render:r=><strong className="nowrap">{r.requestCode}</strong>},
     {key:'employeeCode',header:'Employee ID',className:'nowrap'},
-    {key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
+    {key:'employeeName',header:'Employee',render:r=><span className="employee-name">{r.employeeName}</span>},
     {key:'departmentName',header:'Department',render:r=>r.departmentName||'—'},
     {key:'positionName',header:'Position',render:r=>r.positionName||r.jobTitle||'—'},
     {key:'travelType',header:'Travel type',render:r=>travelLabel(r.travelType)},
@@ -117,7 +117,7 @@ function Picker({kind,item,onChoose,disabled,error,locked=false}){
   const [search,setSearch]=useState(''),[page,setPage]=useState(1);
   const isEmployee=kind==='employee';
   return <div className="stack">
-    {item?<div className="card row between wrap"><div><strong>{isEmployee?item.employeeName:item.destination}</strong>
+    {item?<div className="card row between wrap"><div>{isEmployee?<span className="employee-name">{item.employeeName}</span>:<strong>{item.destination}</strong>}
       <small className="muted block">{isEmployee?[item.employeeCode,item.departmentName,item.positionName||item.jobTitle].filter(Boolean).join(' · '):travelLabel(item.travelType)+' · '+money(item.dailyRateMinor)+'/day · Rate v'+item.version}</small></div>
       {!locked&&<Button size="sm" autoFocus={isEmployee} disabled={disabled} onClick={()=>{onChoose(null);setSearch('');setPage(1);}}>Change</Button>}</div>:isEmployee?
       <EmployeeSearchOverlay path={PATH+'/employees'} label="Search employee ID or name" pageSize={PAGE} onChoose={onChoose} disabled={disabled} error={error}/>:<>
@@ -190,7 +190,7 @@ function RequestDetail({id,onClose,onEdit,onAction}){
   </>}>
     <ResourceState {...resource} onRetry={resource.reload}/>
     {available&&<div className="stack">
-      <div className="row between wrap"><div><h3>{r.employeeName}</h3><small className="muted">{r.employeeCode} · {r.departmentName??'Unassigned'} · {r.positionName||r.jobTitle||'Unassigned'}</small></div><Status value={r.status}/></div>
+      <div className="row between wrap"><div><h3><span className="employee-name">{r.employeeName}</span></h3><small className="muted">{r.employeeCode} · {r.departmentName??'Unassigned'} · {r.positionName||r.jobTitle||'Unassigned'}</small></div><Status value={r.status}/></div>
       <div className="card per-diem-result"><span className="muted">Total per diem</span><strong>{money(r.totalMinor)}</strong></div>
       <dl className="per-diem-details">
         {[['Travel type',travelLabel(r.travelType)],['Destination',r.destination],['Departure',r.departureDate],['Return',r.returnDate],['Eligible days',r.eligibleDays],['Configured rate',money(r.configuredRateMinor)],['Applied daily rate',money(r.dailyRateMinor)],['Rate version',r.rateVersion]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

@@ -33,7 +33,7 @@ export default function SalaryProfileDialog({ employee, onClose }) {
     catch (e) { if(e.code==='approval_pending'){toast.success(e.message);onClose();return;} const f = e.fields ?? {}; setFields({ ...f, basic: f.basicMinor, allowance: f.allowanceMinor }); setError(e.message); }
     finally { setBusy(false); }
   }
-  return <Modal open wide title={`Salary — ${employee.fullName}`} onClose={() => !busy && onClose()} footer={<>
+  return <Modal open wide title={<>Salary — <span className="employee-name">{employee.fullName}</span></>} onClose={() => !busy && onClose()} footer={<>
     <Button onClick={onClose} disabled={busy}>{canManage?'Cancel':'Close'}</Button>{canManage && <Button variant="primary" type="submit" form="salary-profile" busy={busy} disabled={!form}>Save salary</Button>}
   </>}>
     {error && <p className="form-error" role="alert">{error}</p>}

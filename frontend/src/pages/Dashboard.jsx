@@ -52,7 +52,7 @@ function DashboardLoadingTable({title,columns,className=''}){
 }
 function DashboardContent({data:d,issuesOpen=true,issues}){
  const s=d.stats;
- const attendance=[{key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
+ const attendance=[{key:'employeeCode',header:'Employee ID'},{key:'employeeName',header:'Employee',render:r=><span className="employee-name">{r.employeeName}</span>},
   {key:'date',header:'Date',className:'nowrap'},{key:'status',header:'Status',render:r=><Badge tone={STATUS_TONE[r.status]??'neutral'}>{labels[r.status]??r.status}</Badge>},
   {key:'checkIn',header:'In',render:r=>r.checkIn??'—'},{key:'checkOut',header:'Out',render:r=>r.checkOut??'—'}];
  const leaves=[{key:'employeeName',header:'Employee'},{key:'leaveType',header:'Leave'},{key:'start',header:'Start date',className:'nowrap'},{key:'end',header:'End date',className:'nowrap'},{key:'days',header:'Days',align:'num'}];

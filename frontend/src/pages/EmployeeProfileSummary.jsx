@@ -20,7 +20,7 @@ export function ProfileIdentity({profile,position,department,photoPath,allowPhot
   <ProfilePortrait key={photoPath||profile.employeeCode} profile={profile} path={photoPath} allowEdit={allowPhotoEdit} onSaved={onPhotoSaved}/>
   <div className="employee-profile-identity">
    <div className="row employee-profile-name">
-    <h2>{profile.fullName}</h2><Badge tone={employeeStatusTone(profile)}>{employeeStatusLabel(profile)}</Badge>
+    <h2><span className="employee-name">{profile.fullName}</span></h2><Badge tone={employeeStatusTone(profile)}>{employeeStatusLabel(profile)}</Badge>
    </div>
    <div className="row employee-profile-meta">
     <span className="employee-profile-role">{position}</span>

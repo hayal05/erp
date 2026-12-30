@@ -116,11 +116,13 @@ try{
  assert.match(sectionTablist,/id="shared-tab-two" aria-controls="shared-panel-two" aria-selected="true" tabindex="0"/i);
  const loanRow={id:1,loanCode:'LN-000001',employeeName:'Loan employee',employeeCode:'SL-1',departmentName:'Operations',positionName:'Loan officer',jobTitle:'Old title',loanTypeName:'Emergency',principalMinor:100000,currencyCode:'ETB',repaymentMonths:12,repaymentStartMonth:'2026-12-01',outstandingMinor:0,status:'draft',disbursedOn:null};
  fixtures['/staff-loans']={items:[{...loanRow,disbursedOn:'2026-11-20',status:'active',outstandingMinor:100000},{...loanRow,id:2,loanCode:'LN-000002',positionName:null,jobTitle:'Legacy title'},{...loanRow,id:3,loanCode:'LN-000003',departmentName:null,positionName:null,jobTitle:null}],total:3};
+ const employeeList=await render('pages/Employees.jsx','EmployeeDirectoryTable',{rows:[person]});
+ assert.ok(employeeList.includes('<span class="employee-name">'+person.fullName+'</span>'),'Employee directory names are not emphasized');
  const loansLayout=await render('pages/StaffLoans.jsx');
  assertTableFields(loansLayout,'Staff loans',{'Employee ID':'SL-1','Employee':'Loan employee','Repayment period (months)':'12','Repayment start month':'2026-12','Reserved':'—','Overdue':'—','Currency':'ETB'});
  assert.match(loansLayout,/<div class="page-toolbar" role="group" aria-label="Staff loan filters and actions">[\s\S]*?type="search"[\s\S]*?All repayment states[\s\S]*?New loan<\/button><\/div>/);
  assert.match(loansLayout,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th><th[^>]*>Loan type<\/th><th[^>]*>Principal<\/th><th[^>]*>Disbursed date<\/th>/);
- assert.match(loansLayout,/<td[^>]*>SL-1<\/td><td[^>]*><strong>Loan employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Loan officer<\/td>/);
+ assert.match(loansLayout,/<td[^>]*>SL-1<\/td><td[^>]*><span class="employee-name">Loan employee<\/span><\/td><td[^>]*>Operations<\/td><td[^>]*>Loan officer<\/td>/);
  assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>2026-11-20<\/td>/);
  assert.match(loansLayout,/<td[^>]*>Emergency<\/td><td[^>]*>1,000\.00<\/td><td[^>]*>—<\/td>/);
  assert.match(loansLayout,/<td[^>]*>Operations<\/td><td[^>]*>Legacy title<\/td>/);
@@ -129,6 +131,7 @@ try{
  fixtures['/staff-loans/1/repayments']={items:[],total:0,reservedMinor:0};
  const linkedLoan=await render('pages/StaffLoans.jsx','default',{},'/finance/staff-loans?loanId=1');
  assert.ok(linkedLoan.includes('role="dialog"')&&linkedLoan.includes('QA linked loan'),'Dashboard loan record opens exact loan details');
+ assert.ok(linkedLoan.includes('<h2><span class="employee-name">Loan employee</span></h2>'),'Loan detail names remain regular weight');
  const invalidLoan=await render('pages/StaffLoans.jsx','default',{},'/hr/staff-loans?loanId=-1');
  assert.ok(!invalidLoan.includes('role="dialog"'),'Invalid loan link must not open a record');
  delete fixtures['/staff-loans/1'];delete fixtures['/staff-loans/1/repayments'];delete fixtures['/staff-loans'];
@@ -141,7 +144,7 @@ try{
  assertTableFields(diemMarkup,'Per diem travel requests',{'Daily rate (ETB)':'1,250.25','Rate override':'No'});
  assert.match(diemMarkup,/<div class="page-toolbar" role="group" aria-label="Per diem request filters and actions">[\s\S]*?type="search"[\s\S]*?All statuses[\s\S]*?New request<\/button><\/div>/);
  assert.match(diemMarkup,/<th[^>]*>Employee ID<\/th><th[^>]*>Employee<\/th><th[^>]*>Department<\/th><th[^>]*>Position<\/th>/);
- assert.match(diemMarkup,/<td[^>]*>E-1<\/td><td[^>]*><strong>Example Employee<\/strong><\/td><td[^>]*>Operations<\/td><td[^>]*>Officer<\/td>/);
+ assert.match(diemMarkup,/<td[^>]*>E-1<\/td><td[^>]*><span class="employee-name">Example Employee<\/span><\/td><td[^>]*>Operations<\/td><td[^>]*>Officer<\/td>/);
  assert.ok(diemMarkup.includes('5,001.00')&&diemMarkup.includes('Per diem rates'));
  const rateList=await render('pages/PerDiem.jsx','Rates');
  assert.ok(rateList.includes('Add rate')&&rateList.includes('1,250.25')&&rateList.includes('Adama'));
@@ -333,6 +336,7 @@ try{
  assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/employees'&&c.query.scope==='deductions.read'),'Bookmarked deductions retain scoped employee lookup');
  const directoryMatches=await render('components/EmployeeSearchOverlay.jsx','EmployeeSearchResults',{search:'Example',page:1,pageSize:20,path:'/employees',query:{scope:'deductions.read'},onChoose(){},onPage(){}});
  assert.ok(directoryMatches.includes('employee-match-row')&&directoryMatches.includes(person.fullName)&&!directoryMatches.includes('<select'));
+ assert.ok(directoryMatches.includes('<span class="employee-name">'+person.fullName+'</span>'),'Directory employee names should use regular weight');
  assert.ok(globalThis.__compactReview.calls.some(c=>c.path==='/employees'&&c.query.search==='Example'&&c.query.scope==='deductions.read'),'Deductions overlay retains scoped employee lookup');
  const paths=['/letters/employees','/staff-loans/employees','/per-diem/employees'];
  assert.ok(!globalThis.__compactReview.calls.some(c=>paths.includes(c.path)),'Do not request the employee directory until the user searches');
@@ -1019,6 +1023,7 @@ try{
  }
  const adminProfileHtml=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{profile:{...adminProfile,...privateFacts}});
  assertCompactFacts(adminProfileHtml);
+ assert.ok(adminProfileHtml.includes('<h2><span class="employee-name">'+person.fullName+'</span></h2>'),'Employee profile names remain regular weight within semantic headings');
  for(const text of ['Personal details &amp; contact','Employment','Experience','Position history','Female','Economics','Planning experience','Historic department','Former Officer','Starting record','Family information','First Child','Second Child','Example Contact','Addis Ababa','0000123','0012345678'])assert.ok(adminProfileHtml.includes(text),`Admin employee profile lost ${text}`);
  assert.ok(!adminProfileHtml.includes('<textarea'),'Admin profile unexpectedly edits employee facts');
  for(const title of ['Incoming attachments','Outgoing attachments'])assert.ok(adminProfileHtml.includes(title),`Profile missing ${title}`);

@@ -8,7 +8,7 @@ import { ResourceState, useResource } from './payrollResource.jsx';
 import { detailBreakdown, DEDUCTION_LABELS } from './salaryDetailView.js';
 export default function SalaryDetailDialog({ periodId, entry, onClose }) {
   const { data, loading, error, reload } = useResource(`/payroll/periods/${periodId}/entries/${entry.id}`);
-  return <Modal open wide title={`Salary details — ${entry.employeeName}`} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+  return <Modal open wide title={<>Salary details — <span className="employee-name">{entry.employeeName}</span></>} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
     {!data ? <ResourceState loading={loading} error={error} onRetry={reload} /> : <SalaryDetails data={data} />}
   </Modal>;
 }
