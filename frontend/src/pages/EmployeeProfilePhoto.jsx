@@ -42,7 +42,7 @@ export function ProfilePortrait({profile,path,allowEdit=false,onSaved}){
   </div>
   {(photo.error||photo.url&&!visible)&&<Button size="sm" onClick={()=>{setFailed(null);photo.retry();}}>Retry photo</Button>}
  </div>
- {viewing&&visible&&<Modal open title={`Profile photo · ${profile.fullName}`} onClose={()=>setViewing(false)} footer={<Button onClick={()=>setViewing(false)}>Close</Button>}><img className="profile-photo-large" src={photo.url} alt={`Profile photo of ${profile.fullName}`}/></Modal>}
+ {viewing&&visible&&<Modal open title={<>Profile photo · <span className="employee-name">{profile.fullName}</span></>} onClose={()=>setViewing(false)} footer={<Button onClick={()=>setViewing(false)}>Close</Button>}><img className="profile-photo-large" src={photo.url} alt={`Profile photo of ${profile.fullName}`}/></Modal>}
  {editing&&allowEdit&&<PhotoEditor profile={profile} path={path} onClose={()=>setEditing(false)} onSaved={()=>{setEditing(false);onSaved?.();}}/>}</>;
 }
 

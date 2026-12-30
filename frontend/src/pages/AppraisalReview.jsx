@@ -55,7 +55,7 @@ function ReviewEditor({ assignment, path, onClose, onChanged }) {
     }
   }
 
-  return <Modal open wide title={`Appraisal · ${employee}`} dismissible={!busy} onClose={() => !busy && onClose()}
+  return <Modal open wide title={<>Appraisal · <span className="employee-name">{employee}</span></>} dismissible={!busy} onClose={() => !busy && onClose()}
     footer={<>
       <Button disabled={!!busy} onClick={onClose}>Close</Button>
       {!submitted && <>

@@ -23,7 +23,7 @@ export function EmployeeSearchResults({path,search,page,pageSize,onPage,onChoose
     const details=[employee.departmentName||employee.department,employee.positionName||employee.position||employee.jobTitle].filter(Boolean).join(' · ');
     return <li key={employee.id}><button type="button" className="employee-match-row" disabled={disabled} onClick={()=>onChoose(employee)}>
      <span className="employee-match-code">{employee.employeeCode}</span>
-     <span className="employee-match-person"><strong>{employee.employeeName||employee.fullName}</strong>{details&&<small className="muted">{details}</small>}</span>
+     <span className="employee-match-person"><span className="employee-name">{employee.employeeName||employee.fullName}</span>{details&&<small className="muted">{details}</small>}</span>
     </button></li>;
    })}
   </ul>:<div className="employee-search-status"><EmptyState>{emptyMessage}</EmptyState></div>}

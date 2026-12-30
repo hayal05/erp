@@ -58,7 +58,7 @@ function MyRequests({inbox=false,initialId=null}){
     {key:'unread',header:'Read status',render:r=>r.unread?<Badge tone="warn">Unread</Badge>:r.unread===false?'Read':'—'},
     ...(inbox?[
       {key:'requesterEmployeeCode',header:'Employee ID',className:'nowrap',render:r=>r.requesterEmployeeCode??'—'},
-      {key:'requesterName',header:'Requester',render:r=><strong className="department-request-text">{r.requesterName}</strong>},
+      {key:'requesterName',header:'Requester',render:r=><span className="department-request-text employee-name">{r.requesterName}</span>},
       {key:'requesterDepartmentName',header:'Requester’s department',render:r=>r.requesterDepartmentName??'—'}
     ]:[]),
     {key:'subject',header:'Subject',render:r=><strong className="department-request-text">{r.subject}</strong>},
@@ -179,7 +179,7 @@ function RequestHistory({events=[]}){
           <Badge tone={requestStatusTone(e.toStatus)}>{e.fromStatus==null?'Submitted':requestStatusLabel(e.toStatus)}</Badge>
           <time className="muted" dateTime={e.occurredAt}>{e.occurredOn} · {e.occurredTime}</time>
         </div>
-        <strong className="department-request-text">{e.actorName}</strong>
+        <span className="department-request-text employee-name">{e.actorName}</span>
         {e.note&&<p className="department-request-note">{e.note}</p>}
       </li>)}
     </ol>}
@@ -283,7 +283,7 @@ function RequestCommunication({request,path,busy,setBusy,onChanged}){
   return <section className="stack department-request-communication">
     <h3>Comments ({comments.length})</h3>
     {!comments.length?<EmptyState>No comments yet.</EmptyState>:<ol className="department-request-timeline department-request-comments">
-      {comments.map(c=><li key={c.id}><div className="row between wrap"><strong className="department-request-text">{c.actorName}</strong><time className="muted" dateTime={c.occurredAt}>{c.occurredOn} · {c.occurredTime}</time></div><p className="department-request-note">{c.comment}</p></li>)}
+      {comments.map(c=><li key={c.id}><div className="row between wrap"><span className="department-request-text employee-name">{c.actorName}</span><time className="muted" dateTime={c.occurredAt}>{c.occurredOn} · {c.occurredTime}</time></div><p className="department-request-note">{c.comment}</p></li>)}
     </ol>}
     {canWrite&&comments.length<200&&<form className="stack" onSubmit={e=>save('comments',e)}>
       <Field as="textarea" label="Add comment" rows={2} maxLength={2000} required value={comment} disabled={busy} onChange={e=>setComment(e.target.value)}/>

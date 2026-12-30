@@ -110,7 +110,7 @@ export default function Scan() {
       <section className="stack portal-scan-page">
         <h1>{done.heading}</h1>
         <div className="card stack scan-done" role="status">
-          <p className="scan-done-title"><CheckCircle2 size={28} aria-hidden="true" /> <strong>{done.name}</strong></p>
+          <p className="scan-done-title"><CheckCircle2 size={28} aria-hidden="true" /> <span className="employee-name">{done.name}</span></p>
           <dl className="scan-summary">
             <div><dt>Date</dt><dd>{done.date}</dd></div>
             <div><dt>Time</dt><dd>{done.time}</dd></div>

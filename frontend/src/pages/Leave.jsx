@@ -72,7 +72,7 @@ function Requests({ lookups }) {
 
   const columns = [
     { key: 'code', header: 'Employee ID', className: 'nowrap' },
-    { key: 'employee', header: 'Employee', render: r => <strong>{r.employee}</strong> },
+    { key: 'employee', header: 'Employee', render: r => <span className="employee-name">{r.employee}</span> },
     { key: 'type', header: 'Type' },
     { key: 'startDate', header: 'Start date', className: 'nowrap' },
     { key: 'endDate', header: 'End date', className: 'nowrap' },

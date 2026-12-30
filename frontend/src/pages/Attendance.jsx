@@ -40,7 +40,7 @@ function PhotoViewer({ view, onClose }) {
     return () => ctrl.abort();
   }, [record.id, kind, attempt, pageRefresh]);
 
-  const title = `${record.fullName} · ${KIND_LABEL[kind]} selfie · ${formatWorkDate(record.workDate)}`;
+  const title = <><span className="employee-name">{record.fullName}</span> · {KIND_LABEL[kind]} selfie · {formatWorkDate(record.workDate)}</>;
   return (
     <Modal open wide title={title} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       <div className="photo-view" aria-busy={state.status === 'loading' || undefined}>
@@ -98,7 +98,7 @@ export default function Attendance() {
   const columns = [
     { key: 'workDate', header: 'Date', className: 'nowrap', render: (r) => formatWorkDate(r.workDate) },
     { key: 'employeeCode', header: 'Employee ID', className: 'nowrap' },
-    { key: 'fullName', header: 'Employee', render: (r) => <strong>{r.fullName}</strong> },
+    { key: 'fullName', header: 'Employee', render: (r) => <span className="employee-name">{r.fullName}</span> },
     { key: 'departmentName', header: 'Department', render: (r) => r.departmentName ?? '—' },
     { key: 'checkInTime', header: 'In', className: 'nowrap', render: (r) => r.checkInTime ?? '—' },
     { key: 'checkOutTime', header: 'Out', className: 'nowrap', render: (r) => r.checkOutTime ?? '—' },

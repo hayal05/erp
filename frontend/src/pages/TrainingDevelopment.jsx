@@ -49,7 +49,7 @@ function ManagementTraining(){
     ]}/>},
  ];
  const recordColumns=[
-  {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee',render:r=><strong>{r.fullName}</strong>},
+  {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee',render:r=><span className="employee-name">{r.fullName}</span>},
   ...trainingColumns,
   {key:'trainingType',header:'Training type',render:r=>r.callId?trainingTypeLabel(r.trainingType):'—'},
   {key:'status',header:'Status',render:r=><TrainingStatus value={r.status}/>},
@@ -122,7 +122,7 @@ export function TrainingEmployeeSelector({selected,onChange,disabled=false,error
   <legend>Selected employees ({selected.length})</legend>
   {error&&<p className="field-error" role="alert">{error}</p>}
   {selected.length>0?<ul className="training-selected-list">
-   {selected.map(e=><li key={e.id}><span><strong>{e.fullName}</strong> <small className="muted">{e.employeeCode}{e.status&&e.status!=='active'?' · Inactive':''}</small></span>
+   {selected.map(e=><li key={e.id}><span><span className="employee-name">{e.fullName}</span> <small className="muted">{e.employeeCode}{e.status&&e.status!=='active'?' · Inactive':''}</small></span>
     {!disabled&&<Button size="sm" aria-label={`Remove ${e.fullName} from selection`} onClick={()=>onChange(selected.filter(item=>item.id!==e.id))}>Remove</Button>}</li>)}
   </ul>:<p className="muted">No employees selected.</p>}
   {!disabled&&<><Field type="search" label="Search active employees" placeholder="Name, employee ID or department" maxLength={100} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
@@ -155,7 +155,7 @@ export function TrainingRecordDialog({record,employee,call,today,onClose,onSaved
  return <Modal open title={title} dismissible={!busy} onClose={onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" form="training-record-form" variant="primary" busy={busy}>{call?'Nominate':'Save record'}</Button></>}>
   <form id="training-record-form" className="stack" noValidate onSubmit={e=>submit(e,validateTraining(form,today),()=>record?patch('/training/records/'+record.id,recordPayload(form,employee,call,record)):post('/training/records',recordPayload(form,employee,call)),onSaved,call?'Employee nominated':'Training record saved')}>
    {error&&<p role="alert" className="form-error">{error}</p>}
-   <div><strong>{record?.fullName??employee?.fullName}</strong><small className="muted block">{record?.employeeCode??employee?.employeeCode}</small></div>
+   <div><span className="employee-name">{record?.fullName??employee?.fullName}</span><small className="muted block">{record?.employeeCode??employee?.employeeCode}</small></div>
    <CourseFields {...{form,fields,change,busy,fixed}}/>
    {(call||record?.callId)&&<Field label="Training type" readOnly value={trainingTypeLabel(call?.trainingType??record?.trainingType)}/>}
    <Field label="Training status" as="select" options={call?RECORD_OPTIONS.filter(o=>o.value==='nominated'):RECORD_OPTIONS} value={form.status} onChange={e=>change('status',e.target.value)} disabled={busy||!!call} error={fields.status}/>

@@ -24,7 +24,7 @@ export default function EmployeesProgress(){
   const history=useResource('/employees/progress',{page,pageSize:PAGE_SIZE,search:search.trim(),kind:kind||undefined});
   const columns=[
     {key:'recordedOn',header:'Date',className:'nowrap'},
-    {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee',render:r=><strong>{r.fullName}</strong>},
+    {key:'employeeCode',header:'Employee ID'},{key:'fullName',header:'Employee',render:r=><span className="employee-name">{r.fullName}</span>},
     {key:'kind',header:'Progress',render:r=><Badge tone={progressTone(r.kind)}>{progressLabel(r.kind)}</Badge>},
     {key:'previousDepartment',header:'Previous department',render:r=>r.fromAssignment?.departmentName??'—'},
     {key:'previousPosition',header:'Previous position',render:r=>r.fromAssignment?.positionName??r.fromAssignment?.jobTitle??'—'},
@@ -104,7 +104,7 @@ export function ProgressDialog({employee,onClose,onSaved}){
       setFields(err.fields??{});setError(err.message);setBusy(false);
     }
   }
-  return <Modal open wide title={`Record progress — ${employee.fullName}`} onClose={()=>!busy&&onClose()}
+  return <Modal open wide title={<>Record progress — <span className="employee-name">{employee.fullName}</span></>} onClose={()=>!busy&&onClose()}
     footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="employee-progress-form" busy={busy} disabled={lookups.loading||positions.loading||!!lookups.error||!!positions.error||!position}>Record progress</Button></>}>
     <form id="employee-progress-form" className="form-grid" onSubmit={submit} noValidate>
       <div className="full"><small className="muted">Current assignment · {employee.employeeCode}</small><p><strong>{assignmentText(employee)}</strong></p></div>

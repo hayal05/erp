@@ -60,7 +60,7 @@ function ApprovalDetail({ assignment, onClose, onSaved }) {
       setBusy('');
     }
   }
-  return <Modal open wide title={`Appraisal · ${assignment.employee}`} dismissible={!busy} onClose={onClose} footer={<>
+  return <Modal open wide title={<>Appraisal · <span className="employee-name">{assignment.employee}</span></>} dismissible={!busy} onClose={onClose} footer={<>
     <Button disabled={!!busy} onClick={onClose}>Close</Button>
     {canDecide && <>
       <Button disabled={!!busy || !reason.trim()} busy={busy === 'return'} onClick={() => decide('return')}>Return</Button>

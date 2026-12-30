@@ -23,7 +23,7 @@ function IssueRecords({issue}){
  const vacancy=issue.key==='pending_vacancy_applications';
  const columns=[
   {key:'employeeCode',header:'Employee ID',render:r=>r.employeeCode??'—'},
-  {key:'name',header:vacancy?'Candidate':'Record',render:r=><strong>{r.name}</strong>},
+  {key:'name',header:vacancy?'Candidate':'Record',render:r=>r.employeeId?<span className="employee-name">{r.name}</span>:<strong>{r.name}</strong>},
   {key:'detail',header:vacancy?'Vacancy':'Details'},
   ...(vacancy?[{key:'status',header:'Status',render:r=><Badge tone={vacancyApplicationTone(r.status)}>{r.status==='shortlisted'?'Shortlisted':'Applied'}</Badge>}]:[]),
   {key:'date',header:vacancy?'Applied on':'Date',render:r=>r.date??'—'},

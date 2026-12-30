@@ -77,7 +77,7 @@ export default function DeductionsTab({ readOnly: permissionReadOnly = false }) 
       </div>
 
       <div className="deduction-picker">
-        {employeeId ? <div className="card row between wrap"><strong>{chosen ? employeeLabel(chosen) : `Employee #${employeeId}`}</strong><Button size="sm" autoFocus={!!current} onClick={() => pick(null)}>Change</Button></div>
+        {employeeId ? <div className="card row between wrap"><span className="employee-name">{chosen ? employeeLabel(chosen) : `Employee #${employeeId}`}</span><Button size="sm" autoFocus={!!current} onClick={() => pick(null)}>Change</Button></div>
           : <EmployeeSearchOverlay path="/employees" query={{scope:'deductions.read'}} maxLength={100} emptyMessage="No employees match your search." onChoose={pick}/>}
       </div>
 

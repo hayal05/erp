@@ -53,7 +53,7 @@ export default function Payroll() {
   }, [selected, requestedMonth, page, reload, pageRefresh]);
   const editable = canEditSalary(state.period) && !state.loading && allowed(user,'payroll.prepare');
   const columns = SALARY_COLUMNS.map((col, index) => ({ ...col, align: index > 1 ? 'num' : undefined, className: index < 2 ? 'nowrap' : undefined,
-    render: index === 1 ? (entry) => <button type="button" className="salary-name" onClick={() => setDetails({ periodId: state.period.id, entry })} aria-label={`View salary details for ${entry.employeeName}`}>{entry.employeeName}</button> : index === 0 ? undefined : (entry) => col.editable && editable && entry.canEdit!==false && !(col.key==='allowanceMinor' && entry.allowances!=null) ?
+    render: index === 1 ? (entry) => <button type="button" className="salary-name employee-name" onClick={() => setDetails({ periodId: state.period.id, entry })} aria-label={`View salary details for ${entry.employeeName}`}>{entry.employeeName}</button> : index === 0 ? undefined : (entry) => col.editable && editable && entry.canEdit!==false && !(col.key==='allowanceMinor' && entry.allowances!=null) ?
       <button type="button" className="salary-cell" onClick={() => setEditing({ entry, field: col.key, period: state.period })} aria-label={`Edit ${col.header.toLowerCase()} for ${entry.employeeName}`}>
         {formatMoney(entry[col.key]??0)}<Pencil size={12} aria-hidden="true" />
       </button> : <span className={col.key === 'netMinor' && entry.netMinor < 0 ? 'salary-negative' : undefined}>{formatMoney(entry[col.key]??0)}</span>,
@@ -102,7 +102,7 @@ function SalaryEditDialog({ period, entry, field, onClose, onSaved, onConflict }
       else { setErrors(e.fields ?? {}); setError(e.message); }
     } finally { setBusy(false); }
   }
-  return <Modal open title={`Edit salary — ${entry.employeeName}`} onClose={() => !busy && onClose()} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" form="salary-entry-edit" type="submit" busy={busy}>Save and recalculate</Button></>}>
+  return <Modal open title={<>Edit salary — <span className="employee-name">{entry.employeeName}</span></>} onClose={() => !busy && onClose()} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" form="salary-entry-edit" type="submit" busy={busy}>Save and recalculate</Button></>}>
     <form id="salary-entry-edit" className="stack" onSubmit={submit} noValidate>
       <p className="muted">{entry.employeeCode} · {period.month}</p>
       {error && <p className="form-error" role="alert">{error}</p>}

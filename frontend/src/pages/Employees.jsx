@@ -124,7 +124,7 @@ export default function Employees() {
 export function EmployeeDirectoryTable({canManage,canReadSalary,canManageStatus,onEdit,onSalary,onSelect,...tableProps}){
   const columns=[
     {key:'employeeCode',header:'Employee ID',className:'nowrap'},
-    {key:'fullName',header:'Name',render:r=><strong>{r.fullName}</strong>},
+    {key:'fullName',header:'Name',render:r=><span className="employee-name">{r.fullName}</span>},
     {key:'departmentName',header:'Department',render:r=>r.departmentName??'—'},
     {key:'jobTitle',header:'Position',render:r=>r.jobTitle??'—'},
     {key:'employmentType',header:'Employment type',className:'nowrap',render:r=>TYPE_LABEL[r.employmentType]},

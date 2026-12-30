@@ -48,7 +48,7 @@ export default function StaffLoans(){
   const columns=[
     {key:'loanCode',header:'Loan ID',render:r=><strong className="nowrap">{r.loanCode}</strong>},
     {key:'employeeCode',header:'Employee ID',className:'nowrap'},
-    {key:'employeeName',header:'Employee',render:r=><strong>{r.employeeName}</strong>},
+    {key:'employeeName',header:'Employee',render:r=><span className="employee-name">{r.employeeName}</span>},
     {key:'departmentName',header:'Department',render:r=>r.departmentName||'—'},
     {key:'positionName',header:'Position',render:r=>r.positionName||r.jobTitle||'—'},
     {key:'loanTypeName',header:'Loan type'},
@@ -93,7 +93,7 @@ export default function StaffLoans(){
   </section>;
 }
 function EmployeePicker({employee,onChoose,disabled,error}){
-  return employee?<div className="card row between wrap"><div><strong>{employee.employeeName}</strong><small className="muted block">{employee.employeeCode}{employee.departmentName?' · '+employee.departmentName:''}</small></div><Button size="sm" autoFocus disabled={disabled} onClick={()=>onChoose(null)}>Change</Button></div>
+  return employee?<div className="card row between wrap"><div><span className="employee-name">{employee.employeeName}</span><small className="muted block">{employee.employeeCode}{employee.departmentName?' · '+employee.departmentName:''}</small></div><Button size="sm" autoFocus disabled={disabled} onClick={()=>onChoose(null)}>Change</Button></div>
     :<EmployeeSearchOverlay path={PATH+'/employees'} pageSize={PAGE} onChoose={onChoose} disabled={disabled} error={error}/>;
 }
 function QuotePreview({quote,currency="ETB",description="Principal-only schedule. Saving a draft does not disburse funds or deduct payroll."}){
@@ -131,7 +131,7 @@ function LoanEditor({loan,types,onClose,onSaved}){
   </>}>
     <form className="stack" id="staff-loan-form" noValidate onSubmit={submit}>
       {error&&<p className="form-error" role="alert">{error}</p>}
-      {loan?<div className="card"><strong>{employee.employeeName}</strong><small className="muted block">{employee.employeeCode} · {employee.departmentName??'Not assigned'}</small></div>
+      {loan?<div className="card"><span className="employee-name">{employee.employeeName}</span><small className="muted block">{employee.employeeCode} · {employee.departmentName??'Not assigned'}</small></div>
       :<EmployeePicker employee={employee} onChoose={setEmployee} disabled={busy} error={fields.employeeId}/>}
       <ResourceState {...types} onRetry={types.reload}/>
       {!types.loading&&!types.error&&!options.length&&<p className="muted">Configure an active loan type before registering a loan.</p>}
@@ -168,7 +168,7 @@ function LoanDetail({id,onClose,onEdit,onChanged}){
     <div className="stack">
       <ResourceState {...loan} onRetry={loan.reload}/>
       {r&&!loan.error&&!loan.loading&&<>
-        <div className="row between wrap"><div><h2>{r.employeeName}</h2><small className="muted">{r.employeeCode} · {r.departmentName??'Not assigned'}</small></div><Status value={r.status}/></div>
+        <div className="row between wrap"><div><h2><span className="employee-name">{r.employeeName}</span></h2><small className="muted">{r.employeeCode} · {r.departmentName??'Not assigned'}</small></div><Status value={r.status}/></div>
         <div className="loan-summary loan-preview-metrics">
           {[['Principal',r.principalMinor],['Disbursed',r.disbursedMinor],['Repaid',r.repaidMinor],['Outstanding',r.outstandingMinor]].map(([label,n])=><div className="card loan-metric" key={label}><small className="muted">{label}</small><strong>{money(n,r.currencyCode)}</strong></div>)}
         </div>
@@ -259,7 +259,7 @@ function LoanActionDialog({loan,action,onClose,onSaved,onReload}){
       <Button variant="primary" type="submit" form="staff-loan-action" busy={busy}>{loanActionLabels[action]}</Button>}
   </>}>
     <form id="staff-loan-action" className="stack" noValidate onSubmit={submit}>
-      <div className="card stack"><strong>{loan.loanCode} · {loan.employeeName}</strong>
+      <div className="card stack"><div><strong>{loan.loanCode}</strong> · <span className="employee-name">{loan.employeeName}</span></div>
         <div className="row between wrap"><span>Loan principal</span><strong>{money(loan.principalMinor,loan.currencyCode)}</strong></div>
         <small className="muted">{loan.repaymentMonths} months · From {loan.repaymentStartMonth.slice(0,7)}</small>{['repay','reschedule'].includes(action)&&<div className="row between wrap"><span>Available unpaid balance</span><strong>{money(loan.outstandingMinor-loan.reservedMinor,loan.currencyCode)}</strong></div>}</div>
       <p>{messages[action]}</p>
