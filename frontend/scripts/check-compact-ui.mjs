@@ -418,13 +418,13 @@ try{
    const [,detailsAttrs,body]=clusters[i],header=body.slice(0,body.indexOf('</summary>'));
    const total=keys.reduce((sum,key)=>sum+fixtures['/dashboard/issues'].issues.find(issue=>issue.key===key).count,0);
    assert.ok(!detailsAttrs.includes('open'),'Groups start collapsed for a compact panel');
-   assert.ok(header.includes(`${label}: ${total} alerts`)&&header.includes(`<span class="dashboard-issue-count">${total}</span>`),'Combined counter is always visible in the disclosure summary');
+   assert.ok(header.includes(`${label}: ${total} alerts`)&&header.includes(`<span class="dashboard-issue-count dashboard-issue-count-${total>0?'positive':'neutral'}">${total}</span>`),'Combined counter is always visible in the disclosure summary');
    for(const key of keys)assert.ok(body.includes(`?dashboardIssue=${key}`),`${key} retains its individual link`);
    assert.ok(!header.includes('<a ')&&!header.includes('<button'),'Native summary is the only header control');
   }
   assert.equal((fullIssues.match(/class="[^"]*dashboard-issue-chevron[^"]*"/g)||[]).length,dashboardIssueDefinitions.length+4);
   assert.match(fullIssues,/<span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span>/,'Zero count must be neutral');
-  assert.match(fullIssues,/<span class="dashboard-issue-count">1<\/span>/,'Positive count should use its priority tone');
+  assert.match(fullIssues,/<span class="dashboard-issue-count dashboard-issue-count-positive">1<\/span>/,'Positive count should use its priority tone');
   assert.match(fullIssues,/aria-label="Incomplete attendance: 0"/,'Preserve accessible count in issue link');
   const scopedIssues=await render('pages/Dashboard.jsx','DashboardContent',{
    data:fixtures['/dashboard'],
@@ -450,7 +450,7 @@ try{
   const issueKey='pending_vacancy_applications',issuePath='/dashboard/issues/'+issueKey;
   fixtures[issuePath]={date:'2026-12-21',total:1,items:[{id:'73',employeeCode:'E-1',employeeId:1,name:'Example Employee',detail:'Target vacancy',status:'shortlisted',date:'2026-12-21',recordId:73,vacancyId:42}]};
   fixtures['/vacancies/42/applications']={items:[],total:1,vacancy:{id:42,title:'Target vacancy'}};
-  fixtures['/vacancies/42/applications/73']={id:73,employeeProfileId:null,status:'shortlisted',version:2,appliedAt:'2026-12-20T22:00:00Z',profile:{...person,positionHistory:[]}};
+  fixtures['/vacancies/42/applications/73']={id:73,employeeProfileId:null,canReview:true,status:'shortlisted',version:2,appliedAt:'2026-12-20T22:00:00Z',profile:{...person,positionHistory:[]}};
   const vacancyIssues=await render('App.jsx','default',{},'/hr/vacancies?dashboardIssue='+issueKey);
   assertTableFields(vacancyIssues,'Vacancy applications awaiting decision',{'Employee ID':'E-1','Candidate':'Example Employee','Vacancy':'Target vacancy','Status':'Shortlisted','Applied on':'2026-12-21'});
   assert.ok(vacancyIssues.includes('/hr/vacancies?vacancyId=42&amp;applicationId=73'));
@@ -523,13 +523,13 @@ try{
   const prioritySections=['dashboard-urgent-title','dashboard-pending-title','dashboard-upcoming-title','Pending leave requests'];
   const priorityStarts=prioritySections.map(id=>issues.indexOf(id));
   assert.ok(priorityStarts.every((start,i)=>start>=0&&(i===0||start>priorityStarts[i-1])),'Essential issues should show urgent, pending and upcoming summaries before existing leave records');
-  assert.match(issues,/<dt>Retirement age reached<\/dt><dd><span class="dashboard-issue-count">2<\/span><\/dd>/);
+  assert.match(issues,/<dt>Retirement age reached<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-positive">2<\/span><\/dd>/);
   assert.match(issues,/<dt>Leave requests<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span><\/dd>/);
-  assert.match(issues,/<dt>Retirement within 3 months<\/dt><dd><span class="dashboard-issue-count">4<\/span><\/dd>/);
+  assert.match(issues,/<dt>Retirement within 3 months<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-positive">4<\/span><\/dd>/);
   const issueData={...fixtures['/dashboard'],stats:{...fixtures['/dashboard'].stats,pendingLeave:17},retirement:{retirementAge:60,passed:0,nearing:0},pendingLeave:[{id:1,employeeName:'Example Employee',leaveType:'Annual leave',start:'2026-12-21',end:'2026-12-23',days:3}]};
   const populated=await render('pages/Dashboard.jsx','DashboardContent',{data:issueData},'/finance');
   const summary=populated.slice(populated.indexOf('<aside id="dashboard-essential-issues"'));
-  assert.match(summary,/<dt>Leave requests<\/dt><dd><span class="dashboard-issue-count">17<\/span><\/dd>/,'Use the existing total, not the limited table row count');
+  assert.match(summary,/<dt>Leave requests<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-positive">17<\/span><\/dd>/,'Use the existing total, not the limited table row count');
   assert.match(summary,/<dt>Retirement age reached<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span><\/dd>/);
   assert.match(summary,/<dt>Retirement within 3 months<\/dt><dd><span class="dashboard-issue-count dashboard-issue-count-neutral">0<\/span><\/dd>/);
   assert.ok(summary.includes('Example Employee')&&summary.includes('Annual leave')&&summary.includes('2026-12-21')&&summary.includes('2026-12-23')&&summary.includes('href="/finance/leave"'),'Preserve existing request rows and workspace link');
@@ -1052,7 +1052,7 @@ try{
  globalThis.__compactReview.calls=undefined;
  if(previousCandidateProfile===undefined)delete fixtures[candidateResource];else fixtures[candidateResource]=previousCandidateProfile;
  if(previousCandidateAttachments===undefined)delete fixtures[candidateAttachments];else fixtures[candidateAttachments]=previousCandidateAttachments;
- const photoProps={profile:{...adminProfile,canManage:true,photoVersion:0},onPhotoSaved(){}};
+ const photoProps={profile:{...adminProfile,canManage:true,canManagePhoto:true,photoVersion:0},onPhotoSaved(){}};
  const emptyPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',photoProps);
  assert.match(emptyPhoto,/<div class="employee-photo-frame employee-photo-frame-editable"><div class="employee-profile-avatar" aria-hidden="true">[^<]+<\/div><button type="button" class="employee-photo-edit" aria-label="Upload photo" title="Upload photo"><svg[^>]*>[\s\S]*?<\/svg><\/button><\/div>/,'Upload must be an accessible, icon-only camera control attached to the avatar');
  assert.ok(!emptyPhoto.includes('>Upload photo<'),'No photo text button below the avatar');
@@ -1061,7 +1061,7 @@ try{
  assert.ok(!existingPhoto.includes('>Change photo<'));
  const readOnlyPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,readOnly:true,profile:{...photoProps.profile,photoVersion:1}});
  assert.ok(!readOnlyPhoto.includes('Change photo')&&!readOnlyPhoto.includes('Upload photo'),'Vacancy review cannot edit a portrait');
- const restrictedPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,profile:{...photoProps.profile,canManage:false,photoVersion:1}});
+ const restrictedPhoto=await render('pages/EmployeeProfile.jsx','EmployeeProfileDetails',{...photoProps,profile:{...photoProps.profile,canManage:false,canManagePhoto:false,photoVersion:1}});
  assert.ok(!restrictedPhoto.includes('Change photo'),'Read-only managers cannot edit photos');
  const portalPhoto=await render('pages/portal/Profile.jsx','ProfileDetails',{...ownProps,profile:{...ownProfile,photoVersion:1}},'/portal/profile');
  assert.ok(!portalPhoto.includes('Change photo')&&!portalPhoto.includes('Upload photo'),'Self-service portrait is view-only');

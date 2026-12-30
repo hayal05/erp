@@ -125,3 +125,50 @@ test('embedded attachment and compensation tables keep controls usable without w
   // Allowance reports still have automatic layout, and print stays unchanged.
   css.walkRules(r=>{if(r.selector==='.table-wrap > .table:not(.allowance-edit-table)')assert.equal(r.parent.params,'screen');});
 });
+
+test('all screen tables have compact typography and rectangular edges, independently of theme', () => {
+  const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+  const rule=(selector,media='screen')=>{
+    let result;css.walkRules(r=>{if(r.selector===selector&&(media?r.parent.name==='media'&&r.parent.params===media:r.parent.type==='root'))result=r;});
+    assert.ok(result,selector);
+    return Object.fromEntries(result.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  };
+  const tokens=rule(':root');
+  assert.equal(tokens['--type-table'],'.8125rem');
+  assert.equal(tokens['--table-standard-y'],'4px');
+  assert.equal(tokens['--table-compact-y'],'3px');
+  assert.equal(tokens['--table-embedded-y'],'2px');
+  assert.equal(rule('.table-wrap, .report-results, .analytics-analysis-table')['border-radius'],'0');
+  assert.equal(rule('.table')['--type-status'],'.75rem');
+  assert.equal(rule('.table')['line-height'],'1.4');
+  assert.equal(rule('.table')['--cell-y'],'var(--table-compact-y)');
+  assert.equal(rule('.table[data-density="standard"]')['--cell-y'],'var(--table-standard-y)');
+  assert.equal(rule('.allowance-table :is(th,td), .allowance-table .allowance-header')['padding-block'],'var(--table-compact-y)');
+  // Headers have the same density as body rows, not an independent large padding.
+  css.walkRules(r=>{assert.notEqual(r.selector,'.table[data-density="compact"] thead th');});
+  // Screen refinements must not bleed into printed documents or ordinary cards.
+  assert.equal(rule(':root',null)['--type-table'],'.92rem');
+  assert.equal(rule('.table-wrap',null)['border-radius'],'var(--radius)');
+});
+
+test('in-table desktop controls keep usable minimums without reducing touch or non-table controls', () => {
+  const css=postcss.parse(readFileSync(new URL('../src/styles.css',import.meta.url),'utf8'));
+  const desktop='screen and (min-width: 701px) and (hover: hover) and (pointer: fine)';
+  const find=(selector,media)=>{
+    let result;css.walkRules(r=>{if(r.selector===selector&&(media?r.parent.name==='media'&&r.parent.params===media:r.parent.type==='root'))result=r;});
+    assert.ok(result,selector);
+    return Object.fromEntries(result.nodes.filter(n=>n.type==='decl').map(d=>[d.prop,d.value]));
+  };
+  const table=find('.table',desktop);
+  assert.equal(table['--tap'],'26px');
+  assert.equal(table['--control-sm'],'26px');
+  assert.equal(table['--type-control'],'var(--type-table)');
+  assert.equal(find('.table .btn',desktop)['padding-block'],'2px');
+  const mobile=find(':root','(max-width: 700px), (pointer: coarse)');
+  assert.equal(mobile['--tap'],'44px');
+  assert.equal(mobile['--control-sm'],'44px');
+  // Table sizing overrides are not applied to touch/print or outside tables.
+  assert.equal(find(':root',null)['--control-sm'],'32px');
+  assert.equal(find('.table','screen')['--tap'],undefined);
+  assert.equal(find('.table','screen')['--control-sm'],undefined);
+});

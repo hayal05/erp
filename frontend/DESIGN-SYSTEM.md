@@ -19,7 +19,7 @@ each module. Screen-only refinements and the day/night palettes are in
 | Body type | 15 px, system font |
 | Page / section / subheading | 1.45 / 1.1 / 1 rem |
 | Screen button and input type | 0.9 rem, 1.4 line height |
-| Table / badge type | 0.92 / 0.8 rem |
+| Screen table / in-table badge type | 0.8125 / 0.75 rem (13 / 12 px) |
 | Card / dialog padding | 12 / 16 px |
 
 Use the shared Button, Field, Table, Badge and Modal components. The regular
@@ -78,14 +78,17 @@ Do not use it for page links, unrelated buttons or ordinary filters.
 
 ## Phase 3: data tables and pagination
 
-Use the shared `Table` for navigable data. Its screen density is compact by
-default (6 px vertical / 8 px horizontal cell padding, 8 px header padding).
-Keep the `standard` (8 / 12 px) option for tables needing extra breathing room,
-and `embedded` (4 / 6 px) for attachments and tight embedded lists. Attachment
-document type/document seams, editable allowance/benefit tables and print
-styles retain their established specialized layouts. Use scrollable wrappers
-and retain necessary minimum widths for wide financial or operational tables
-rather than clipping important information.
+Use the shared `Table` for navigable data. All screen tables have sharp
+rectangular boundaries and 13 px type with a 1.4 line height. Compact density
+uses 3 px vertical / 8 px horizontal cell padding in both headers and rows.
+The `standard` option uses 4 / 12 px; `embedded` uses 2 / 6 px. The allowance
+and benefit grids use compact vertical padding at every screen size, preserving
+their established horizontal alignment. Table controls on wide fine-pointer
+screens have a 26 px minimum height; narrow screens and touch input retain
+44 px controls. Non-table controls, cards and printed document styles keep
+their established geometry. Use scrollable wrappers and retain necessary
+minimum widths for wide financial or operational tables rather than clipping
+important information.
 
 Use `align: 'num'` for right-aligned numeric data and `align: 'action'` only
 for actual control columns. Both preserve any additional column class. Keep
