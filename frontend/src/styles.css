@@ -1373,10 +1373,25 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
    Dense financial sheets keep their scrollable widths; embedded attachment
    and allowance editors keep their deliberately compact columns. */
 @media screen {
+  /* Table-only screen tokens: keep printed documents and non-table typography unchanged. */
+  :root {
+    --type-table: .8125rem;
+    --table-standard-y: 4px;
+    --table-compact-y: 3px;
+    --table-embedded-y: 2px;
+  }
+  .table-wrap, .report-results, .analytics-analysis-table { border-radius: 0; }
+  .table {
+    --cell-y: var(--table-compact-y); --cell-x: var(--table-compact-x);
+    --type-status: .75rem;
+    line-height: 1.4;
+  }
   .table[data-density="compact"] { --cell-y: var(--table-compact-y); --cell-x: var(--table-compact-x); }
-  .table[data-density="standard"] { --cell-y: 8px; --cell-x: 12px; }
+  .table[data-density="standard"] { --cell-y: var(--table-standard-y); --cell-x: 12px; }
   .table[data-density="embedded"] { --cell-y: var(--table-embedded-y); --cell-x: var(--table-embedded-x); }
-  .table[data-density="compact"] thead th { padding-block: var(--space-sm); }
+  /* Specialized grids retain their horizontal column alignment, even at narrow widths. */
+  .allowance-table :is(th,td), .allowance-table .allowance-header { padding-block: var(--table-compact-y); }
+  .allowance-table th.allowance-toggle-cell, .allowance-table .allowance-header-inner strong { font-size: inherit; }
   .table .table-action-cell { width: 1%; text-align: right; white-space: nowrap; }
   .table .table-action-cell > .row { justify-content: flex-end; flex-wrap: nowrap; }
   .row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); }
@@ -1386,6 +1401,17 @@ body.modal-open .hr-shell > .content, body.modal-open .hr-shell > .sidebar { ove
   .modal .row-actions-menu { z-index: 55; }
   .pager { font-size: var(--type-control); min-width: 0; }
   .pager-controls { gap: var(--space-xs); justify-content: flex-end; max-width: 100%; min-width: 0; flex-wrap: wrap; }
+}
+/* Compact controls inside desktop tables prevent action buttons and inline
+   editors from forcing tall rows. Touch and narrow layouts keep 44px controls. */
+@media screen and (min-width: 701px) and (hover: hover) and (pointer: fine) {
+  .table {
+    --tap: 26px; --control-sm: 26px;
+    --type-control: var(--type-table); --button-type: var(--type-table);
+    --control-line-height: 1.4; --field-block: 3px;
+  }
+  .table .btn { padding-block: 2px; }
+  .table :is(.salary-cell,.salary-name) { padding-block: 2px; min-height: var(--tap); }
 }
 /* Fine-pointer pagination only: halve the normal 32px controls. Keep 8px
    separation between the small targets, and retain touch and print sizing. */
